@@ -35,7 +35,7 @@ Send each coin only on the network listed next to it.
 
 - **AirPlay music** with lossless ALAC and AAC, a full-screen Now Playing view with artwork, an artwork-colored background, progress and codec info.
 - **Screen mirroring** from iPhone, iPad and Mac, decoded by the TV's hardware H.264 decoder.
-- **Video and photo sharing** (AirPlay URL playback and photos).
+- **Video and photo sharing:** AirPlay video from apps, including the YouTube app (HLS up to 1080p H.264), and photos.
 - **32-band graphic equalizer**, 20 Hz–20 kHz, ±12 dB, with presets and automatic headroom. It processes in 64-bit floating point with dither and is bit-perfect when flat or off. Settings are saved on the TV.
 - **One sender at a time.** A new device takes over cleanly. Skipping tracks keeps the connection.
 - **Remote-first UI.** Arrows, OK and Back reach every control. A pointer or mouse works too.

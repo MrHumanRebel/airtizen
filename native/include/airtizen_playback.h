@@ -4,10 +4,12 @@
 typedef struct {
     unsigned generation,command;
     int active,ready,failed;
-    double fraction,position,duration,rate,seek;
+    double fraction,start,position,duration,rate,seek;
     char url[2049];
 } airtizen_playback_state;
 int airtizen_playback_play(const char *url,double start_fraction);
+/* Start at an absolute position in seconds (AirPlay Start-Position-Seconds). */
+int airtizen_playback_play_at(const char *url,double start_seconds);
 void airtizen_playback_stop(void);
 int airtizen_playback_rate(double rate);
 int airtizen_playback_seek(double position);

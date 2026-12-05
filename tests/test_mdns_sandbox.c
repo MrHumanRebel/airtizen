@@ -112,13 +112,13 @@ ssize_t __wrap_sendto(int fd, const void *body, size_t size, int flags,
             assert(position + 10 + data_size <= size);
             assert(has_txt(payload, data_size, "pk=5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a"));
             if (i == 2) {
-                assert(has_txt(payload, data_size, expected_uxplay ? "ft=0x5A7FFEE6,0x0" : "ft=0x4803a383,0x0"));
+                assert(has_txt(payload, data_size, expected_uxplay ? "ft=0x5A7FFEF7,0x0" : "ft=0x4803a393,0x0"));
                 assert(has_txt(payload, data_size, expected_uxplay ? "am=AppleTV3,2" : "am=AirTizen1,1"));
                 assert(has_txt(payload, data_size, expected_uxplay ? "cn=0,1,2,3" : "cn=1,2,3"));
                 assert(has_txt(payload, data_size, "rhd=5.6.0.0") == expected_uxplay);
                 assert(has_txt(payload, data_size, "sv=false") == expected_uxplay);
             } else {
-                assert(has_txt(payload, data_size, expected_uxplay ? "features=0x5A7FFEE6,0x0" : "features=0x4803a383,0x0"));
+                assert(has_txt(payload, data_size, expected_uxplay ? "features=0x5A7FFEF7,0x0" : "features=0x4803a393,0x0"));
                 assert(has_txt(payload, data_size, expected_uxplay ? "model=AppleTV3,2" : "model=AirTizen1,1"));
             }
         }

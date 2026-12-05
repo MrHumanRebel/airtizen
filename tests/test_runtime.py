@@ -239,7 +239,7 @@ class Runtime(unittest.TestCase):
         self.assertEqual(info['model'],'AirTizen1,1')
         self.assertEqual(len(info['pk']),32)
         self.assertNotEqual(info['deviceID'],'A1:B2:C3:D4:E5:F6')
-        self.assertEqual(info['features'],0x4803a383)
+        self.assertEqual(info['features'],0x4803a393)
         self.assertEqual({entry['type'] for entry in info['audioFormats']},{100,101})
         self.assertTrue(all(entry['audioOutputFormats']==0x1d40000 for entry in info['audioFormats']))
         display=info['displays'][0]
@@ -411,6 +411,78 @@ class Runtime(unittest.TestCase):
         with urllib.request.urlopen('http://127.0.0.1:5000/server-info',timeout=3) as response:
             self.assertEqual(plistlib.loads(response.read())['model'],'AirTizen1,1')
 
+    def test_youtube_hls_over_fcup(self):
+        """iOS YouTube app: playlists arrive over the reverse channel, the TV player gets local URLs."""
+        session='87654321-4321-4321-4321-CBA987654321'
+        master=(b'#EXTM3U\n'
+            b'#EXT-X-MEDIA:URI="mlhls://localhost/itag/233/audio.m3u8",TYPE=AUDIO,GROUP-ID="a",NAME="en",DEFAULT=YES\n'
+            b'#EXT-X-STREAM-INF:BANDWIDTH=4000000,CODECS="avc1.640028,mp4a.40.2",RESOLUTION=1920x1080,AUDIO="a"\n'
+            b'mlhls://localhost/itag/137/video.m3u8\n'
+            b'#EXT-X-STREAM-INF:BANDWIDTH=9000000,CODECS="vp09.00.51.08,mp4a.40.2",RESOLUTION=1920x1080,AUDIO="a"\n'
+            b'mlhls://localhost/itag/248/video.m3u8\n')
+        media=(b'#EXTM3U\n#EXT-X-TARGETDURATION:5\n'
+            b'#YT-EXT-CONDENSED-URL:BASE-URI="https://rr1.googlevideo.com/videoplayback/id/x",PARAMS="begin,len",PREFIX="s/"\n'
+            b'#EXTINF:5.0,\ns/0/5000\n#EXT-X-ENDLIST\n')
+        def command(method,path,body=b''):
+            req=urllib.request.Request('http://127.0.0.1:5000'+path,data=body,method=method,headers={'X-Apple-Session-ID':session,'Content-Type':'application/x-apple-binary-plist'})
+            with urllib.request.urlopen(req,timeout=3) as response:
+                self.assertEqual(response.status,200);return response.read()
+        with socket.create_connection(('127.0.0.1',5000),timeout=3) as reverse:
+            pending=b''
+            def message():
+                nonlocal pending
+                while b'\r\n\r\n' not in pending:
+                    block=reverse.recv(4096)
+                    if not block:self.fail('Reverse channel closed')
+                    pending+=block
+                header,pending=pending.split(b'\r\n\r\n',1)
+                fields=dict(line.split(b': ',1) for line in header.split(b'\r\n')[1:])
+                length=int(fields.get(b'Content-Length',b'0'))
+                while len(pending)<length:pending+=reverse.recv(4096)
+                body,pending=pending[:length],pending[length:]
+                return header,body
+            reverse.sendall(('POST /reverse HTTP/1.1\r\nHost: 127.0.0.1:5000\r\nX-Apple-Session-ID: '+session+'\r\nUpgrade: PTTH/1.0\r\nConnection: Upgrade\r\nContent-Length: 0\r\n\r\n').encode())
+            self.assertIn(b'101 Switching Protocols',message()[0])
+            command('POST','/play',plistlib.dumps({'Content-Location':'mlhls://localhost/master.m3u8','Start-Position-Seconds':12.0,'uuid':'u1','clientProcName':'YouTube;'},fmt=plistlib.FMT_BINARY))
+            served=[]
+            for _ in range(3):
+                while True:
+                    header,body=message()
+                    self.assertTrue(header.startswith(b'POST /event HTTP/1.1'))
+                    request=plistlib.loads(body)
+                    if 'category' not in request: break
+                    reverse.sendall(b'HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n')  # playback state event
+                self.assertIn(('X-Apple-Session-ID: '+session).encode(),header)
+                self.assertEqual(request.get('type'),'unhandledURLRequest',request)
+                url=request['request']['FCUP_Response_URL'];served.append(url)
+                self.assertEqual(request['request']['FCUP_Response_Headers']['X-Playback-Session-Id'],session)
+                reverse.sendall(b'HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n')
+                data=master if url.endswith('/master.m3u8') else media
+                command('POST','/action',plistlib.dumps({'type':'unhandledURLResponse','params':{'FCUP_Response_URL':url,'FCUP_Response_Data':data,'FCUP_Response_StatusCode':200,'FCUP_Response_RequestID':request['request']['FCUP_Response_RequestID']}},fmt=plistlib.FMT_BINARY))
+            # The VP9 variant is filtered out, so it is never requested.
+            self.assertEqual(served,['mlhls://localhost/master.m3u8','mlhls://localhost/itag/233/audio.m3u8','mlhls://localhost/itag/137/video.m3u8'])
+            playback=http()[1]['playback']
+            self.assertTrue(playback['active']);self.assertEqual(playback['start'],12)
+            self.assertRegex(playback['url'],r'^http://127\.0\.0\.1:45110/hls/\d+/master\.m3u8$')
+            local=playback['url'][len('http://127.0.0.1:45110'):]
+            req=urllib.request.Request('http://127.0.0.1:45110'+local,headers={'X-AirTizen-Control':'1'})
+            with urllib.request.urlopen(req,timeout=3) as response:
+                self.assertEqual(response.headers['Content-Type'],'application/vnd.apple.mpegurl')
+                text=response.read().decode()
+            self.assertNotIn('mlhls://',text);self.assertNotIn('vp09',text)
+            self.assertIn(local.replace('master.m3u8','1.m3u8'),text)
+            req=urllib.request.Request('http://127.0.0.1:45110'+local.replace('master','1'),headers={'X-AirTizen-Control':'1'})
+            with urllib.request.urlopen(req,timeout=3) as response:
+                self.assertIn('https://rr1.googlevideo.com/videoplayback/id/x/begin/0/len/5000',response.read().decode())
+            self.assertEqual(http(local.replace('master','9'),'GET',{'X-AirTizen-Control':'1'})[0],404)
+            self.assertEqual(plistlib.loads(command('PUT','/setProperty?selectedMediaArray',plistlib.dumps({'value':[]},fmt=plistlib.FMT_BINARY)))['errorCode'],0)
+            command('POST','/getProperty?playbackAccessLog')
+            info=plistlib.loads(urllib.request.urlopen('http://127.0.0.1:5000/playback-info',timeout=3).read())
+            self.assertIn('playbackLikelyToKeepUp',info)
+            command('POST','/stop')
+            self.assertFalse(http()[1]['playback']['active'])
+            self.assertEqual(http(local,'GET',{'X-AirTizen-Control':'1'})[0],404)
+
     def test_raop_options(self):
         response = rtsp('OPTIONS')
         self.assertIn(b'RTSP/1.0 200 OK', response)
@@ -465,7 +537,7 @@ class Runtime(unittest.TestCase):
         self.assertEqual(http('/discovery/invalid','POST',{'X-AirTizen-Control':'1'})[0],404)
         self.assertEqual(http('/discovery/native')[0],405)
         try:
-            for profile,features,model in (('uxplay-test',0x5a7ffee6,'AppleTV3,2'),('native',0x4803a383,'AirTizen1,1')):
+            for profile,features,model in (('uxplay-test',0x5a7ffef7,'AppleTV3,2'),('native',0x4803a393,'AirTizen1,1')):
                 with socket.create_connection(('127.0.0.1',5000),timeout=2) as previous:
                     previous.sendall(b'OPTIONS * RTSP/1.0\r\nCSeq: 1\r\n\r\n')
                     old=b''
@@ -477,7 +549,7 @@ class Runtime(unittest.TestCase):
                 self.assertEqual(state['service'],'running')
                 self.assertEqual(state['discovery']['profile'],profile)
                 self.assertIn('Discovery profile='+profile,'\n'.join(state['logs']))
-                self.assertEqual(state['discovery']['implementedFeatures'],'0x4803a383,0x0')
+                self.assertEqual(state['discovery']['implementedFeatures'],'0x4803a393,0x0')
                 self.assertEqual(state['discovery']['experimental'],profile=='uxplay-test')
                 self.assertFalse(state['capabilities']['productionReady'])
                 current=info();server=info('/server-info')
@@ -548,7 +620,7 @@ class Runtime(unittest.TestCase):
                     length=payload[pos];texts.append(payload[pos+1:pos+1+length].decode());pos+=length+1
         self.assertEqual(sorted(types),[1,12,12,16,16,33,33])
         self.assertIn('cn=1,2,3',texts)
-        self.assertIn('ft=0x4803a383,0x0',texts)
+        self.assertIn('ft=0x4803a393,0x0',texts)
         self.assertIn('am=AirTizen1,1',texts)
         feature=[v for v in texts if v.startswith('features=')][0]
         bits=int(feature.split('=')[1].split(',')[0],16)

@@ -117,7 +117,9 @@ on_body(http_parser *parser, const char *at, size_t length)
 	http_request_t *request = parser->data;
 
 	/* Bound unauthenticated request bodies before allocating (AirTizen). */
-	size_t limit = request->parser.method == HTTP_PUT && request->url && !strcmp(request->url, "/photo") ? 8U * 1024U * 1024U : 1024U * 1024U;
+	/* Photos and HLS playlist replies (POST /action, AirPlay video) may be larger. */
+	size_t limit = (request->parser.method == HTTP_PUT && request->url && !strcmp(request->url, "/photo")) ||
+		(request->parser.method == HTTP_POST && request->url && !strcmp(request->url, "/action")) ? 8U * 1024U * 1024U : 1024U * 1024U;
 	if (length > limit || (size_t)request->datalen > limit - length) return -1;
 
 	request->data = realloc(request->data, request->datalen+length);

@@ -17,6 +17,13 @@ int airtizen_playback_play(const char *url,double fraction) {
     state.active=1;state.rate=1;state.seek=-1;state.fraction=fraction;memcpy(state.url,url,strlen(url)+1);
     pthread_mutex_unlock(&lock);return 0;
 }
+int airtizen_playback_play_at(const char *url,double seconds){
+    int rc;
+    if(!isfinite(seconds) || seconds<0 || seconds>604800)seconds=0;
+    rc=airtizen_playback_play(url,0);
+    if(!rc){pthread_mutex_lock(&lock);state.start=seconds;pthread_mutex_unlock(&lock);}
+    return rc;
+}
 void airtizen_playback_stop(void){unsigned generation;pthread_mutex_lock(&lock);generation=state.generation+1;memset(&state,0,sizeof(state));state.generation=generation;state.seek=-1;pthread_mutex_unlock(&lock);}
 int airtizen_playback_rate(double rate){if(rate!=0 && rate!=1)return -1;pthread_mutex_lock(&lock);state.rate=rate;++state.command;pthread_mutex_unlock(&lock);return 0;}
 int airtizen_playback_seek(double position){if(!isfinite(position) || position<0 || position>604800)return -1;pthread_mutex_lock(&lock);state.seek=position;++state.command;pthread_mutex_unlock(&lock);return 0;}

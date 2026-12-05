@@ -109,7 +109,7 @@ const char *airtizen_runtime_status_json(void) {
         "\"video\":{\"available\":%s,\"generation\":%u,\"start\":%llu,\"latest\":%llu,\"width\":%u,\"height\":%u,\"mime\":%s,\"framesReceived\":%llu},"
         "\"nowPlaying\":{\"title\":%s,\"artist\":%s,\"album\":%s,\"artwork\":%u,\"positionSamples\":%u,\"durationSamples\":%u},"
         "\"photo\":{\"active\":%s,\"generation\":%u,\"width\":%u,\"height\":%u,\"dissolve\":%s,\"ready\":%s,\"failed\":%s},"
-        "\"playback\":{\"active\":%s,\"generation\":%u,\"command\":%u,\"url\":%s,\"fraction\":%.9g,\"rate\":%.9g,\"seek\":%.9g},"
+        "\"playback\":{\"active\":%s,\"generation\":%u,\"command\":%u,\"url\":%s,\"fraction\":%.9g,\"start\":%.9g,\"rate\":%.9g,\"seek\":%.9g},"
         "\"status\":{\"mdns\":\"%s\",\"raop\":\"%s\",\"pair\":\"%s\",\"audio\":%s,\"connected\":%s,\"device\":%s,"
         "\"codec\":%s,\"rate\":\"%u\",\"buffer\":\"adaptive\",\"detail\":\"%s\",\"lastError\":%s},\"logs\":%s}",
         g_started ? "running" : g_error[0] ? "failed" : "offline", receiver,
@@ -127,7 +127,7 @@ const char *airtizen_runtime_status_json(void) {
         video.available ? "true" : "false",video.generation,(unsigned long long)video.start,(unsigned long long)video.latest,video.width,video.height,mime,(unsigned long long)state.video_frames,
         title,artist,album,metadata.artwork,metadata.progress,metadata.total,
         photo.active?"true":"false",photo.generation,photo.width,photo.height,photo.dissolve?"true":"false",photo.ready?"true":"false",photo.failed?"true":"false",
-        playback.active ? "true" : "false",playback.generation,playback.command,share_url,playback.fraction,playback.rate,playback.seek,
+        playback.active ? "true" : "false",playback.generation,playback.command,share_url,playback.fraction,playback.start,playback.rate,playback.seek,
         mdns ? "advertising" : "offline", state.running ? "listening" : "offline", state.paired ? "verified" : "idle", audio,
         state.connected ? "true" : "false", device, codec, state.sample_rate,
         g_error[0] ? "Receiver startup failed. Open diagnostics." : g_started ? "Receiver running. Open AirPlay on your Apple device." : "Receiver stopped.", error, logs);

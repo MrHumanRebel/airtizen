@@ -39,7 +39,7 @@ One WGT supports two profiles under Settings, with Developer mode enabled:
 
 | Field | Native (default) | UxPlay test |
 | --- | --- | --- |
-| AirPlay `features`, RAOP `ft` | `0x4803a383,0x0` | `0x5A7FFEE6,0x0` |
+| AirPlay `features`, RAOP `ft` | `0x4803a393,0x0` | `0x5A7FFEF7,0x0` |
 | AirPlay `model`, RAOP `am` | `AirTizen1,1` | `AppleTV3,2` |
 | RAOP `cn` | `1,2,3` | `0,1,2,3` |
 | RAOP `rhd`, `sv` | absent | `5.6.0.0`, `false` |
@@ -158,7 +158,7 @@ after an OPTIONS probe **without** a challenge, the absent RSA response
 cannot explain that probe's failure; retain its request/status and closure
 counters for the next investigation. `Clear local log` intentionally clears
 the web log only, so use timestamps to distinguish retained native entries.
-Feature mask `0x4803a383,0x0` and model `AirTizen1,1` remain unchanged; adding
+Model `AirTizen1,1` remains unchanged. The native feature mask is now `0x4803a393,0x0` (bit 4, HTTP Live Streaming, was added with YouTube HLS support); adding
 unimplemented authentication/clock features would not supply those protocols.
 
 ## 2.2.29: discovery succeeds, but the iPhone disconnects
@@ -202,7 +202,7 @@ The handshake compatibility update addresses concrete omissions:
 Protocol comparison used [UxPlay's handlers at
 dbb8a8f451597aa5f2e56c830ce41c4a655a8f98](https://github.com/FDH2/UxPlay/blob/dbb8a8f451597aa5f2e56c830ce41c4a655a8f98/lib/raop_handlers.h)
 and the [AirPlay feature reference](https://github.com/openairplay/airplay-spec/blob/master/features.md).
-The feature mask stays `0x4803a383,0x0`; copying a larger mask would advertise
+The native feature mask is `0x4803a393,0x0` (it originally was `0x4803a383,0x0`; bit 4 was added for YouTube HLS); copying a larger mask would advertise
 unimplemented authentication, DRM or AirPlay 2 features.
 
 Host integration checks verify real Ed25519/X25519 pair verification over

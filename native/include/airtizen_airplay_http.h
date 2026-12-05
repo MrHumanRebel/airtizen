@@ -2,6 +2,7 @@
 #include "airtizen_playback.h"
 #include "airtizen_photo.h"
 #include "airtizen_video.h"
+#include "airtizen_hls.h"
 #include <math.h>
 static void airtizen_http_reply(http_response_t **response,int code,const char *type,const char *data,int size){
     *response=http_response_init("HTTP/1.1",code,code==200?"OK":code==404?"Not Found":code==501?"Not Implemented":code==412?"Precondition Failed":code==413?"Content Too Large":code==503?"Service Unavailable":"Bad Request");
@@ -34,8 +35,8 @@ static int airtizen_airplay_http(http_request_t *request,http_response_t **respo
     }
     if(!strcmp(method,"POST") && !strcmp(url,"/play")){
         plist_t root=NULL;char *location=NULL;double fraction=0;int result=-1;
-        if(data && length>=40 && length<=8192 && !memcmp(data,"bplist00",8)){
-            plist_t position;
+        if(data && length>=40 && length<=65536 && !memcmp(data,"bplist00",8)){
+            plist_t position,seconds_node;double seconds=-1;
             plist_from_bin(data,(uint32_t)length,&root);
             if(root && plist_get_node_type(root)==PLIST_DICT){
                 plist_get_string_val(plist_dict_get_item(root,"Content-Location"),&location);
@@ -43,7 +44,19 @@ static int airtizen_airplay_http(http_request_t *request,http_response_t **respo
                 if(position && plist_get_node_type(position)==PLIST_REAL)plist_get_real_val(position,&fraction);
                 else if(position && plist_get_node_type(position)==PLIST_UINT){uint64_t value=0;plist_get_uint_val(position,&value);fraction=(double)value;}
                 else if(position)fraction=NAN;
-                result=airtizen_playback_play(location,fraction);
+                seconds_node=plist_dict_get_item(root,"Start-Position-Seconds");
+                if(seconds_node && plist_get_node_type(seconds_node)==PLIST_REAL)plist_get_real_val(seconds_node,&seconds);
+                else if(seconds_node && plist_get_node_type(seconds_node)==PLIST_UINT){uint64_t value=0;plist_get_uint_val(seconds_node,&value);seconds=(double)value;}
+                if(airtizen_hls_is_fcup_location(location)){
+                    /* YouTube: playlists come over the reverse channel (FCUP). The
+                     * player starts once every playlist has arrived (/action). */
+                    const char *session=http_request_get_header(request,"X-Apple-Session-ID");
+                    airtizen_playback_stop();airtizen_video_reset();
+                    result=session && session[0] ? airtizen_hls_begin(location,session,seconds>0?seconds:0) : -1;
+                } else {
+                    airtizen_hls_stop();
+                    result=seconds>0 && fraction==0 ? airtizen_playback_play_at(location,seconds) : airtizen_playback_play(location,fraction);
+                }
             }
             free(location);plist_free(root);
         } else if(data && length>0 && length<=8192 && !memchr(data,0,(size_t)length)){
@@ -66,7 +79,35 @@ static int airtizen_airplay_http(http_request_t *request,http_response_t **respo
         if(result==0)airtizen_photo_reset();
         airtizen_http_reply(response,result==0?200:400,NULL,NULL,0);return 1;
     }
-    if(!strcmp(method,"POST") && !strcmp(url,"/stop")){airtizen_playback_stop();airtizen_photo_reset();airtizen_http_reply(response,200,NULL,NULL,0);return 1;}
+    if(!strcmp(method,"POST") && !strcmp(url,"/action")){
+        /* FCUP replies (playlists) and playlist changes from the sender. */
+        plist_t root=NULL,params,node;char *type=NULL;int code=400;
+        if(data && length>=8 && !memcmp(data,"bplist00",8))plist_from_bin(data,(uint32_t)length,&root);
+        if(root && plist_get_node_type(root)==PLIST_DICT){
+            plist_get_string_val(plist_dict_get_item(root,"type"),&type);
+            params=plist_dict_get_item(root,"params");
+            if(type && !strcmp(type,"unhandledURLResponse") && params && plist_get_node_type(params)==PLIST_DICT){
+                char *fcup_url=NULL,*fcup_data=NULL;uint64_t fcup_size=0;int done;
+                node=plist_dict_get_item(params,"FCUP_Response_URL");if(node && plist_get_node_type(node)==PLIST_STRING)plist_get_string_val(node,&fcup_url);
+                node=plist_dict_get_item(params,"FCUP_Response_Data");if(node && plist_get_node_type(node)==PLIST_DATA)plist_get_data_val(node,&fcup_data,&fcup_size);
+                done=fcup_url && fcup_data ? airtizen_hls_response(fcup_url,fcup_data,(size_t)fcup_size) : -1;
+                if(done==1){
+                    char local[96];snprintf(local,sizeof(local),"http://127.0.0.1:45110/hls/%u/master.m3u8",airtizen_hls_generation());
+                    if(!airtizen_playback_play_at(local,airtizen_hls_start()))airtizen_photo_reset();
+                }
+                code=done<0?400:200;free(fcup_url);free(fcup_data);
+            } else if(type && !strcmp(type,"playlistRemove")){airtizen_playback_rate(0);code=200;}
+            else code=200; /* playlistInsert and others: acknowledged */
+        }
+        free(type);plist_free(root);
+        airtizen_http_reply(response,code,NULL,NULL,0);return 1;
+    }
+    if(!strcmp(method,"PUT") && !strncmp(url,"/setProperty",12)){
+        static const char ok[]="<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\"><dict><key>errorCode</key><integer>0</integer></dict></plist>\n";
+        airtizen_http_reply(response,200,"text/x-apple-plist+xml",ok,(int)sizeof(ok)-1);return 1;
+    }
+    if(!strcmp(method,"POST") && !strncmp(url,"/getProperty",12)){airtizen_http_reply(response,200,NULL,NULL,0);return 1;}
+    if(!strcmp(method,"POST") && !strcmp(url,"/stop")){airtizen_hls_stop();airtizen_playback_stop();airtizen_photo_reset();airtizen_http_reply(response,200,NULL,NULL,0);return 1;}
     if(!strcmp(method,"POST") && (!strncmp(url,"/rate?value=",12)||!strncmp(url,"/scrub?position=",16))){
         int seek=!strncmp(url,"/scrub?position=",16);char *end=NULL;const char *value=url+(seek?16:12);
         double number=strtod(value,&end);int result=-1;
@@ -87,6 +128,18 @@ static int airtizen_airplay_http(http_request_t *request,http_response_t **respo
         plist_dict_set_item(info,"readyToPlay",plist_new_bool(playback.ready));
         plist_dict_set_item(info,"playbackBufferEmpty",plist_new_bool(!playback.ready));
         plist_dict_set_item(info,"playbackBufferFull",plist_new_bool(playback.ready));
+        plist_dict_set_item(info,"playbackLikelyToKeepUp",plist_new_bool(1));
+        if(playback.duration>0){
+            plist_t loaded=plist_new_array(),seekable=plist_new_array(),range=plist_new_dict(),all=plist_new_dict();
+            plist_dict_set_item(range,"start",plist_new_real(playback.position));
+            plist_dict_set_item(range,"duration",plist_new_real(playback.duration-playback.position));
+            plist_array_append_item(loaded,range);
+            plist_dict_set_item(all,"start",plist_new_real(0));
+            plist_dict_set_item(all,"duration",plist_new_real(playback.duration));
+            plist_array_append_item(seekable,all);
+            plist_dict_set_item(info,"loadedTimeRanges",loaded);
+            plist_dict_set_item(info,"seekableTimeRanges",seekable);
+        }
         plist_to_xml(info,&encoded,&size);plist_free(info);
         airtizen_http_reply(response,200,"text/x-apple-plist+xml",encoded,(int)size);free(encoded);return 1;
     }

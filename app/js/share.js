@@ -27,11 +27,17 @@
     }
     if (state.rate === 0) video.pause(); else if (video.paused && !video.ended) play();
   }
+  /* YouTube (AirPlay HLS) playlists are served by the receiver itself and
+   * need the per-app control token; other URLs are fetched as sent. */
+  function source(url) {
+    return url.indexOf('http://127.0.0.1:45110/') === 0 && global.AirTizenControl ? global.AirTizenControl.url(url) : url;
+  }
   global.AirTizenShare = {
     start: function () {
       video = document.getElementById('shared-video'); overlay = document.getElementById('share-overlay'); hint = document.getElementById('share-play-hint');
       video.addEventListener('loadedmetadata', function () {
-        if (state && isFinite(video.duration) && state.fraction > 0) video.currentTime = video.duration * state.fraction;
+        if (state && state.start > 0) video.currentTime = state.start;
+        else if (state && isFinite(video.duration) && state.fraction > 0) video.currentTime = video.duration * state.fraction;
         apply(); report();
       });
       video.addEventListener('playing', function () { hint.className = 'hidden'; report(); });
@@ -46,7 +52,7 @@
         if (overlay) overlay.className = 'hidden'; return;
       }
       overlay.className = '';
-      if (changed) { command = -1; lastReport = 0; hint.className = 'hidden'; video.src = state.url; video.load(); log('Shared media session started'); }
+      if (changed) { command = -1; lastReport = 0; hint.className = 'hidden'; video.src = source(state.url); video.load(); log('Shared media session started'); }
       apply();
     },
     play: play,

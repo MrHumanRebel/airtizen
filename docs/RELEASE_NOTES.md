@@ -1,6 +1,15 @@
 AirTizen 2.3.3: single-WGT AirPlay receiver for Samsung Tizen 3.0 TVs.
 Installation: see the README's Installation section.
 
+Since 2.3.3:
+- YouTube video over AirPlay. The receiver now advertises AirPlay video
+  and HTTP Live Streaming (feature bits 0 and 4); before, the YouTube app
+  only sent audio. The app's "mlhls" playlists are requested from the
+  iPhone over the reverse channel (FCUP), filtered to H.264 up to 1080p
+  with one audio track, rewritten to local URLs and played by the TV's
+  native HLS player; segments come straight from YouTube's servers.
+  Start position, pause, seek and stop are supported.
+
 2.3.3:
 - Motion: staggered entrances for Home and Now Playing, artwork crossfade
   and text re-entry on track changes, animated "Playing" indicator,

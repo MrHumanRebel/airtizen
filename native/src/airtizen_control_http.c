@@ -1,6 +1,7 @@
 #include "airtizen_control_http.h"
 #include "airtizen_runtime.h"
 #include "airtizen_eq.h"
+#include "airtizen_hls.h"
 #include "airtizen_video.h"
 #include "airtizen_playback.h"
 #include "airtizen_photo.h"
@@ -81,6 +82,7 @@ static void handle_client(int fd) {
     int playback_report=0;unsigned report_generation=0;double report_position=0,report_duration=0;int report_ready=0,report_failed=0,report_ended=0;
     int photo=0,photo_report=0,photo_failed=0;unsigned photo_generation=0;
     int artwork=0;unsigned artwork_version=0;
+    int share_hls=0;unsigned share_generation=0;char share_name[24];
     int hls_manifest=0,hls_init=0,hls_segment=0;unsigned hls_generation=0;unsigned long long hls_first=0,hls_last=0;
     int media_init=0,media_segment=0;uint64_t media_sequence=0;
     struct timeval timeout = {1, 0};
@@ -122,6 +124,7 @@ static void handle_client(int fd) {
     {int parsed=0;photo=sscanf(path,"/photo/%u%n",&photo_generation,&parsed)==1 && !path[parsed];}
     {int parsed=0;photo_report=sscanf(path,"/photo/report?generation=%u&failed=%d%n",&photo_generation,&photo_failed,&parsed)==2 && !path[parsed] && (photo_failed==0 || photo_failed==1);}
     hls_manifest=!strcmp(path,"/video/live.m3u8");
+    {int parsed=0;share_hls=sscanf(path,"/hls/%u/%19[0-9a-z.]%n",&share_generation,share_name,&parsed)==2 && !path[parsed];}
     {int parsed=0;hls_segment=sscanf(path,"/video/hls/%u/%llu/%llu%n",&hls_generation,&hls_first,&hls_last,&parsed)==3 && !path[parsed];}
     {int parsed=0;hls_init=sscanf(path,"/video/hls/%u/init%n",&hls_generation,&parsed)==1 && parsed>0 && !path[parsed];}
     media_init=!strcmp(path,"/video/init");
@@ -165,7 +168,7 @@ static void handle_client(int fd) {
     if(g_token[0] && !control && !query_auth){respond(fd,"403 Forbidden","{\"ok\":false,\"error\":\"unauthorized\"}");return;}
     discovery_profile = !strcmp(path, "/discovery/native") || !strcmp(path, "/discovery/uxplay-test");
     eq_settings = !strncmp(path, "/eq/", 4);
-    if (!eq_settings && !photo && !photo_report && !artwork && !playback_report && !media_init && !media_segment && !hls_manifest && !hls_init && !hls_segment && !discovery_profile && strcmp(path, "/status") && strcmp(path, "/start") && strcmp(path, "/stop")) {
+    if (!share_hls && !eq_settings && !photo && !photo_report && !artwork && !playback_report && !media_init && !media_segment && !hls_manifest && !hls_init && !hls_segment && !discovery_profile && strcmp(path, "/status") && strcmp(path, "/start") && strcmp(path, "/stop")) {
         respond(fd, "404 Not Found", "{\"ok\":false,\"error\":\"not_found\"}"); return;
     }
     if(!strcmp(method,"GET") && photo){
@@ -190,6 +193,13 @@ static void handle_client(int fd) {
             respond(fd,"200 OK","{\"ok\":true}");
         else respond(fd,"409 Conflict","{\"ok\":false}");
         return;
+    }
+    if(!strcmp(method,"GET") && share_hls) {
+        /* AirPlay HLS (YouTube) playlists received over FCUP, rewritten with local URLs. */
+        char *body=NULL;size_t size=airtizen_hls_copy(share_generation,share_name,g_token,&body);
+        if(size)respond_bytes(fd,"200 OK","application/vnd.apple.mpegurl",body,size,share_generation);
+        else respond(fd,"404 Not Found","{\"ok\":false}");
+        free(body);return;
     }
     if(!strcmp(method,"GET") && hls_manifest) {
         char *body=NULL;size_t size=airtizen_video_hls_manifest(g_token,&body);
