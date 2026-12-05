@@ -1,5 +1,11 @@
-AirTizen 2.3.1: single-WGT AirPlay receiver for Samsung Tizen 3.0 TVs.
+AirTizen 2.3.2: single-WGT AirPlay receiver for Samsung Tizen 3.0 TVs.
 Installation: see the README's Installation section.
+
+2.3.2:
+- Smooth Now Playing progress bar: one GPU transition to the end of the
+  track instead of per-second steps. It re-syncs only on play/pause or a
+  real position change (seek, new track), so it never jumps back.
+- Time labels change exactly on the second and use fixed-width digits.
 
 2.3.1 fixes:
 - Next/previous track no longer drops the iPhone. The RTSP parser closed
