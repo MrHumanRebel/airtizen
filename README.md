@@ -46,7 +46,7 @@ Only one sender streams at a time. A new sender's session evicts the previous co
 
 ## Build and release
 
-GitHub Actions validates native code, browser behavior and release tooling. Successful main-branch builds then sign a staged WGT and publish an **experimental prerelease**, with automatic numeric versioning and SHA-256 checksums. A failed build, failed test or invalid configured signing identity blocks the release. There is no unsigned fallback and no forced tag update.
+GitHub Actions validates native code, browser behavior and release tooling. It runs only on demand: start it manually (Actions → Run workflow on `main`, which publishes an **experimental prerelease**) or publish a GitHub release, which attaches the signed WGT and SHA-256 checksums to that release. Pushes and pull requests do not start a build; run the commands in Development locally instead. A failed build, failed test or invalid configured signing identity blocks the release. There is no unsigned fallback and no forced tag update.
 
 The default build needs no signing secrets: it uses a stable public AirTizen community author and the SDK public distributor, like the Jellyfin sideload workflow. Optional private author and Samsung distributor identities are documented in [BUILD_GITHUB_ACTIONS.md](docs/BUILD_GITHUB_ACTIONS.md). `SIGNING-MODE.txt` identifies which mode produced the artifact. The workflow cross-compiles and validates the ARM NaCl receiver, packages it with the UI, and refuses to release a WGT without that module. Dependency sources and notices accompany the release.
 

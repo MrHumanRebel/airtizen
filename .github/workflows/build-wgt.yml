@@ -1,10 +1,12 @@
 name: Validate, build and release AirTizen
 
+# Builds only on demand: no runs on push or pull request (Actions minutes are
+# limited). Run it manually from the Actions tab, or publish a GitHub release;
+# a release run attaches the signed WGT to that release.
 on:
-  pull_request:
-  push:
-    branches: [main]
   workflow_dispatch:
+  release:
+    types: [published]
 
 permissions:
   contents: read
@@ -103,7 +105,7 @@ jobs:
       contents: read
       actions: read
     needs: [validate, native-wgt]
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'release' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-22.04
     timeout-minutes: 25
     outputs:
@@ -195,11 +197,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.signed-wgt.outputs.version }}
           COMMIT: ${{ github.sha }}
+          EVENT: ${{ github.event_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
           set -euo pipefail
           cd release
           sha256sum -c SHA256SUMS
           cd ..
+          files=(release/AirTizen.wgt release/SHA256SUMS release/SIGNING-MODE.txt release/*source.tar.gz release/SOURCE-README.txt)
+          if [ "$EVENT" = release ]; then
+            # Attach to the release the user published; its tag, title and notes stay as they are.
+            gh release upload "$RELEASE_TAG" "${files[@]}" --clobber
+            exit 0
+          fi
           if gh release view "v$VERSION" >/dev/null 2>&1; then
             echo "::notice::Release v$VERSION already exists; leaving its artifacts unchanged."
             exit 0

@@ -54,7 +54,7 @@ class Mirroring(unittest.TestCase):
                 page.screenshot(path='/tmp/airtizen-mirror.png')
                 self.assertEqual(errors,[])
                 # Back stops the owned receiver rather than exiting the TV app mid-session.
-                ui.locator('#receiver-action').focus();page.keyboard.press('Escape')
+                ui.locator('#video-overlay').click();page.keyboard.press('Escape')
                 expect(ui.get_by_role('heading',name='Receiver stopped',exact=True)).to_be_visible(timeout=5000)
                 expect(ui.locator('#video-overlay')).not_to_be_visible(timeout=5000)
                 browser.close()

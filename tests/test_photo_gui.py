@@ -127,6 +127,8 @@ class PhotoShare(unittest.TestCase):
                         head, _ = frame(reverse); self.assertIn(b'101', head)
                         # Let its polling thread observe the active photo session.
                         page.wait_for_timeout(300)
+                        # Keys reach a cross-origin iframe only after user interaction.
+                        ui.locator('#photo-overlay').click()
                         page.keyboard.press('Escape')
                         expect(ui.locator('#photo-overlay')).not_to_be_visible()
                         # Stopping the whole app closes reverse connections; exercise

@@ -151,6 +151,10 @@ class GUI(unittest.TestCase):
         return self.ui.evaluate('document.activeElement && document.activeElement.id')
 
     def test_remote_navigation_and_layout(self):
+        # Chrome blocks script focus in a cross-origin iframe until the user
+        # interacts with it; the TV app is a top-level document. Click first.
+        self.ui.locator('#hero-status').click()
+        self.ui.locator('#menu-button').focus()
         self.assertEqual(self.focused(),'menu-button')
         self.page.keyboard.press('Enter')
         expect(self.ui.locator('#sidebar')).to_have_attribute('aria-hidden','false')
@@ -203,7 +207,8 @@ class GUI(unittest.TestCase):
         # Remote keys continue from the pointer position; focus loss recovers.
         self.page.keyboard.press('ArrowUp')
         expect(self.ui.locator('#eq-band-value')).to_have_text('+0.5 dB')
-        self.ui.evaluate('document.activeElement.blur()')
+        self.ui.locator('#eq-title').click()  # clicking a non-control drops focus to <body>
+        self.assertEqual(self.focused(),'')
         self.page.keyboard.press('ArrowDown')
         self.assertEqual(self.focused(),'eq-toggle')
         self.ui.locator('#eq-reset').click()
