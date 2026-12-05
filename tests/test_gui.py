@@ -330,6 +330,35 @@ class GUI(unittest.TestCase):
             self.assertLessEqual(box['y']+box['height'],1080)
         self.assertIsNone(self.ui.evaluate('window.injected'))
 
+    def test_now_playing_progress_moves_smoothly(self):
+        with urllib.request.urlopen('http://127.0.0.1:45110/status') as response:
+            data=json.load(response)
+        data['status'].update(connected=True,device='iPhone',audio='playing',codec='ALAC',rate='44100')
+        data['nowPlaying']={'title':'Track','artist':'Artist','album':'Album','artwork':0,'positionSamples':44100*60,'durationSamples':44100*200}
+        self.page.route('http://127.0.0.1:45110/status',lambda route:route.fulfill(status=200,content_type='application/json',headers={'Access-Control-Allow-Origin':'null'},body=json.dumps(data)))
+        expect(self.ui.locator('#now')).to_be_visible()
+        self.ui.wait_for_timeout(300)
+        samples=self.ui.evaluate("""() => new Promise(done => { const out=[]; const bar=document.getElementById('progress-fill');
+            (function take(){ out.push(new DOMMatrix(getComputedStyle(bar).transform).a); if(out.length<25) setTimeout(take,80); else done(out); })(); })""")
+        steps=[b-a for a,b in zip(samples,samples[1:])]
+        self.assertTrue(all(step>=-1e-6 for step in steps),steps)
+        # 80 ms of a 200 s track is 0.0004 of the bar: many small steps, never a 1 s jump.
+        self.assertGreater(sum(1 for step in steps if step>0),18,steps)
+        self.assertLess(max(steps),0.0025,steps)
+        self.assertAlmostEqual(samples[-1],0.3+2/200,delta=0.01)
+        self.assertRegex(self.ui.locator('#time-elapsed').inner_text(),r'^1:0[0-3]$')
+        # A status update with the same position must not move the bar back.
+        before=self.ui.evaluate("new DOMMatrix(getComputedStyle(document.getElementById('progress-fill')).transform).a")
+        self.ui.wait_for_timeout(1500)
+        after=self.ui.evaluate("new DOMMatrix(getComputedStyle(document.getElementById('progress-fill')).transform).a")
+        self.assertGreater(after,before)
+        # Pause freezes the bar where it is.
+        data['status']['audio']='idle'
+        self.ui.wait_for_timeout(1800)
+        frozen=self.ui.evaluate("new DOMMatrix(getComputedStyle(document.getElementById('progress-fill')).transform).a")
+        self.ui.wait_for_timeout(500)
+        self.assertAlmostEqual(self.ui.evaluate("new DOMMatrix(getComputedStyle(document.getElementById('progress-fill')).transform).a"),frozen,places=4)
+
     def test_control_error_reason_is_visible_without_response_secrets(self):
         endpoint='http://127.0.0.1:45110/start'
         def reject(route):

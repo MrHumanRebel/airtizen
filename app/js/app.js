@@ -4,7 +4,7 @@
   var developer = false, running = false, wasRunning = false, busy = false;
   var menuOpen = false, panel = '', zone = 'home', timer, tickTimer, lastResult, pendingControl = null;
   var artwork = -1, ambientFront = 'ambient-a', hideTimer, nowVisible = false;
-  var progress = { pos: 0, dur: 0, at: 0, rate: 44100, playing: false, key: '' };
+  var progress = { pos: 0, dur: 0, at: 0, playing: false, visible: false, key: '' };
   var LOGO = 'assets/airtizen-logo.svg';
 
   function $(id) { return document.getElementById(id); }
@@ -143,24 +143,56 @@
     var m = Math.floor(seconds / 60), s = seconds % 60;
     return m + ':' + (s < 10 ? '0' : '') + s;
   }
+  /* The bar is one compositor transition from "now" to the end of the track:
+   * perfectly smooth, no per-frame JavaScript. It is re-planned only when the
+   * play state changes or the sender's position differs by more than 1.5 s
+   * (seek or new track); small status jitter never moves it. */
+  function elapsedNow() {
+    var t = progress.pos + (progress.playing ? (Date.now() - progress.at) / 1000 : 0);
+    return Math.max(0, Math.min(t, progress.dur));
+  }
+  function setBar(fraction, seconds) {
+    var bar = $('progress-fill'), value = 'scaleX(' + fraction.toFixed(5) + ')';
+    bar.style.webkitTransition = bar.style.transition = 'none';
+    bar.style.webkitTransform = bar.style.transform = value;
+    if (seconds > 0) {
+      void bar.offsetWidth; /* commit the start point before animating */
+      bar.style.webkitTransition = '-webkit-transform ' + seconds.toFixed(3) + 's linear';
+      bar.style.transition = 'transform ' + seconds.toFixed(3) + 's linear';
+      bar.style.webkitTransform = bar.style.transform = 'scaleX(1)';
+    }
+  }
+  function planBar() {
+    var elapsed = elapsedNow();
+    if (!nowVisible || !progress.dur) { setBar(0, 0); return; }
+    setBar(elapsed / progress.dur, progress.playing ? progress.dur - elapsed : 0);
+  }
   function tick() {
-    var elapsed, fraction;
+    var elapsed;
+    clearTimeout(tickTimer);
     if (!nowVisible) return;
-    if (!progress.dur) { text('time-elapsed', ''); text('time-remaining', ''); $('progress-fill').style.webkitTransform = $('progress-fill').style.transform = 'scaleX(0)'; return; }
-    elapsed = progress.pos / progress.rate + (progress.playing ? (Date.now() - progress.at) / 1000 : 0);
-    fraction = Math.min(1, elapsed / (progress.dur / progress.rate));
-    elapsed = Math.min(elapsed, progress.dur / progress.rate);
+    if (!progress.dur) { text('time-elapsed', ''); text('time-remaining', ''); return; }
+    elapsed = elapsedNow();
     text('time-elapsed', clock(elapsed));
-    text('time-remaining', '-' + clock(progress.dur / progress.rate - elapsed));
-    $('progress-fill').style.webkitTransform = $('progress-fill').style.transform = 'scaleX(' + fraction.toFixed(4) + ')';
+    text('time-remaining', '-' + clock(progress.dur - Math.floor(elapsed)));
+    /* Next update exactly when the displayed second changes. */
+    if (progress.playing) tickTimer = setTimeout(tick, Math.max(50, (1 - (elapsed % 1)) * 1000 + 20));
   }
   function updateProgress(track, s, playing) {
-    var rate = Number(s.rate) || 44100, key = (track.positionSamples || 0) + '/' + (track.durationSamples || 0);
-    if (key !== progress.key) { progress.key = key; progress.pos = track.positionSamples || 0; progress.dur = track.durationSamples || 0; progress.at = Date.now(); }
-    else if (progress.playing && !playing) { progress.pos += (Date.now() - progress.at) / 1000 * progress.rate; progress.at = Date.now(); }
-    else if (!progress.playing && playing) progress.at = Date.now();
-    progress.rate = rate > 0 ? rate : 44100; progress.playing = playing;
-    tick();
+    var rate = Number(s.rate) > 0 ? Number(s.rate) : 44100;
+    var dur = (track.durationSamples || 0) / rate, pos = (track.positionSamples || 0) / rate;
+    var key = (track.positionSamples || 0) + '/' + (track.durationSamples || 0), replan = false;
+    if (key !== progress.key) {
+      progress.key = key;
+      if (Math.abs(dur - progress.dur) > 0.5 || Math.abs(pos - elapsedNow()) > 1.5) {
+        progress.pos = pos; progress.dur = dur; progress.at = Date.now(); replan = true;
+      }
+    }
+    if (playing !== progress.playing) {
+      progress.pos = elapsedNow(); progress.at = Date.now(); progress.playing = playing; replan = true;
+    }
+    if (nowVisible !== progress.visible) { progress.visible = nowVisible; replan = true; }
+    if (replan) { planBar(); tick(); }
   }
   function quality(s) {
     var codec = s.codec || '', rate = Number(s.rate) || 0, parts = [];
@@ -313,7 +345,6 @@
       };
     }
     setDeveloper(developer); updateClock(); setInterval(updateClock, 10000);
-    tickTimer = setInterval(tick, 1000);
     document.addEventListener('keydown', key, false);
     /* Mouse/pointer remotes: hovering moves the same focus the arrow keys move,
      * so there is one highlight and keys continue from where the pointer was. */
@@ -340,5 +371,5 @@
     $('menu-button').focus(); refresh();
     if (window.AirTizenVideo) window.AirTizenVideo.start();
   };
-  window.onunload = function () { clearTimeout(timer); clearInterval(tickTimer); if (window.AirTizenVideo) window.AirTizenVideo.stop(); };
+  window.onunload = function () { clearTimeout(timer); clearTimeout(tickTimer); if (window.AirTizenVideo) window.AirTizenVideo.stop(); };
 })();
