@@ -1,4 +1,5 @@
-Experimental single-WGT AirTizen receiver for Samsung Tizen 3.0.
+AirTizen 2.3.0: single-WGT AirPlay receiver for Samsung Tizen 3.0 TVs.
+Installation: see the README's Installation section.
 
 New TV interface: a lightweight "liquid glass" design built for Tizen 3.0
 GPUs (no backdrop blur; only transform/opacity animations). A full-screen

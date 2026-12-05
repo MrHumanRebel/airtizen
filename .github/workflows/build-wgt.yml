@@ -1,10 +1,14 @@
 name: Validate, build and release AirTizen
 
-# Builds only on demand: no runs on push or pull request (Actions minutes are
-# limited). Run it manually from the Actions tab, or publish a GitHub release;
-# a release run attaches the signed WGT to that release.
+# Builds only on demand: no runs on branch pushes or pull requests (Actions
+# minutes are limited). Start it by:
+#   - pushing a version tag (vX.Y.Z): builds and publishes release X.Y.Z;
+#   - publishing a GitHub release: attaches the signed WGT to that release;
+#   - running it manually on main: publishes an experimental prerelease.
 on:
   workflow_dispatch:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
   release:
     types: [published]
 
@@ -105,7 +109,7 @@ jobs:
       contents: read
       actions: read
     needs: [validate, native-wgt]
-    if: github.event_name == 'release' || github.ref == 'refs/heads/main'
+    if: github.event_name == 'release' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-22.04
     timeout-minutes: 25
     outputs:
@@ -129,6 +133,9 @@ jobs:
         run: |
           set -euo pipefail
           version="$(python3 scripts/version.py)"
+          if [ "${GITHUB_EVENT_NAME}" = push ] && [ "${GITHUB_REF_TYPE}" = tag ] && [ "v$version" != "${GITHUB_REF_NAME}" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match computed version $version"; exit 1
+          fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
           gh run download "$GITHUB_RUN_ID" --name native-wgt-payload --dir "$RUNNER_TEMP/native-payload"
           mkdir -p "$RUNNER_TEMP/airtizen-web" app/release
@@ -208,6 +215,16 @@ jobs:
           if [ "$EVENT" = release ]; then
             # Attach to the release the user published; its tag, title and notes stay as they are.
             gh release upload "$RELEASE_TAG" "${files[@]}" --clobber
+            exit 0
+          fi
+          if [ "${GITHUB_REF_TYPE}" = tag ]; then
+            # Version tag pushed: publish it as a regular (non-pre) release.
+            if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+              gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber
+            else
+              gh release create "$GITHUB_REF_NAME" "${files[@]}" --verify-tag \
+                --title "AirTizen $VERSION" --notes-file docs/RELEASE_NOTES.md
+            fi
             exit 0
           fi
           if gh release view "v$VERSION" >/dev/null 2>&1; then
