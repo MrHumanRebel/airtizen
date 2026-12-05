@@ -420,6 +420,24 @@ class Runtime(unittest.TestCase):
         self.assertNotIn(b'PAUSE',response)
         self.assertIn(b'501 Not Implemented',rtsp('PAUSE'))
 
+    def test_unknown_session_requests_keep_sender_connected(self):
+        """A track change must never be turned into a dropped sender."""
+        def exchange(sock, method, path='*', cseq=1):
+            sock.sendall(f'{method} {path} RTSP/1.0\r\nCSeq: {cseq}\r\nContent-Length: 0\r\n\r\n'.encode())
+            data=b''
+            while b'\r\n\r\n' not in data:
+                block=sock.recv(8192)
+                if not block: return data
+                data+=block
+            return data
+        with socket.create_connection(('127.0.0.1', 5000), timeout=4) as sock:
+            for cseq, method in enumerate(('SETRATEANCHORTIME','FLUSHBUFFERED','SETPEERS','SETPEERSX','SETMAGICCOOKIE'), 10):
+                self.assertIn(b'200 OK', exchange(sock,method,cseq=cseq), method)
+            self.assertIn(b'501 Not Implemented', exchange(sock,'PAUSE',cseq=1))
+            self.assertIn(b'200 OK', exchange(sock,'POST','/audioMode',cseq=2))
+            self.assertIn(b'404 Not Found', exchange(sock,'POST','/unknown',cseq=3))
+            self.assertIn(b'200 OK', exchange(sock,'OPTIONS',cseq=4))
+
     def test_options_header_diagnostics_redact_identifiers(self):
         secret='never-print-device-identity-0123456789'
         headers={'User-Agent':'AirPlay/901.33.7 ('+secret+')','DACP-ID':secret,

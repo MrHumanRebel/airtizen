@@ -35,6 +35,8 @@ def verify(path,version,require_embedded=False):
             embedded=importlib.util.module_from_spec(spec);spec.loader.exec_module(embedded)
             embedded.check_embedded(archive.read)
         if ET.fromstring(archive.read('config.xml')).get('version')!=version: raise ValueError('Version mismatch')
+        icon=ET.fromstring(archive.read('config.xml')).find('{http://www.w3.org/ns/widgets}icon')
+        if icon is not None and icon.get('src') not in names: raise ValueError('Launcher icon missing: '+str(icon.get('src')))
         covered=set()
         for name in ('author-signature.xml','signature1.xml'):
             signature=ET.fromstring(archive.read(name))

@@ -16,6 +16,8 @@ static int airtizen_validate_request(raop_conn_t *conn, http_request_t *request)
             return length == 68 && data && (data[0] == 0 || data[0] == 1) ? 0 : 400;
         if (!strcmp(url, "/fp-setup")) return length == 16 || length == 164 ? 0 : 400;
         if (!strcmp(url, "/feedback")) return 0;
+        /* AirPlay 2 senders send these during sessions; acknowledge them. */
+        if (!strcmp(url, "/audioMode") || !strcmp(url, "/command")) return length <= 65536 ? 0 : 400;
         return 404;
     }
     if (!strcmp(method, "SETUP") || (!strcmp(method, "TEARDOWN") && length)) {
@@ -48,7 +50,7 @@ static int airtizen_validate_request(raop_conn_t *conn, http_request_t *request)
                 valid=conn->raop_rtp_mirror && identifier && plist_get_node_type(identifier)==PLIST_UINT;
                 plist_free(root);return valid ? 0 : 400;
             }
-            valid = stream_type == 96 && conn->raop_rtp;
+            valid = stream_type == 96 && (conn->raop_rtp || conn->session_saved);
             if (valid) {
                 unsigned ct,frames,rate,channels;
                 valid=airtizen_audio_parameters(stream,&ct,&frames,&rate,&channels)==0;
@@ -64,6 +66,11 @@ static int airtizen_validate_request(raop_conn_t *conn, http_request_t *request)
     if (!strcmp(method, "OPTIONS") || !strcmp(method, "RECORD") ||
         !strcmp(method, "FLUSH") || !strcmp(method, "GET_PARAMETER") ||
         !strcmp(method, "SET_PARAMETER") || !strcmp(method, "TEARDOWN")) return 0;
+    /* AirPlay 2 session control sent around track changes and pauses. They
+     * are acknowledged so the sender keeps its session; realtime audio does
+     * not depend on their timing anchors. */
+    if (!strcmp(method, "FLUSHBUFFERED") || !strcmp(method, "SETRATEANCHORTIME") ||
+        !strcmp(method, "SETPEERS") || !strcmp(method, "SETPEERSX") || !strcmp(method, "SETMAGICCOOKIE")) return 0;
     return 501;
 }
 #endif

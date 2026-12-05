@@ -67,9 +67,15 @@ handlers = """static void airtizen_release_streams(raop_conn_t *conn) {
 static void airtizen_claim_session(raop_conn_t *conn) {
     raop_conn_t *owner = conn->raop->owner;
     if (owner && owner != conn) {
-        logger_log(conn->raop->logger, LOGGER_INFO, "New AirPlay sender took over; previous sender disconnected");
+        /* The same device may open a fresh RTSP connection for a new session
+         * (for example on a track change) and still use the old one: stop the
+         * old streams but keep its socket. A different device is disconnected. */
+        int same = owner->remotelen == conn->remotelen && !memcmp(owner->remote, conn->remote, (size_t)conn->remotelen);
         airtizen_release_streams(owner);
-        owner->evicted = 1;
+        if (!same) {
+            owner->evicted = 1;
+            logger_log(conn->raop->logger, LOGGER_INFO, "New AirPlay sender took over; previous sender disconnected");
+        } else logger_log(conn->raop->logger, LOGGER_INFO, "Sender started a new session on another connection");
     }
     /* A repeated session SETUP on one connection replaces its old streams. */
     airtizen_release_streams(conn);
@@ -77,6 +83,27 @@ static void airtizen_claim_session(raop_conn_t *conn) {
 }
 """ + handlers
 handlers = handlers.replace("        conn->raop_rtp = raop_rtp_init(", "        airtizen_claim_session(conn);\n        conn->raop_rtp = raop_rtp_init(", 1)
+# Keep the negotiated session keys: after a full TEARDOWN a sender may set up
+# only a new audio stream (track change) on the same connection.
+handlers = handlers.replace("""\t\t\taeskey, ecdh_secret, timing_rport);
+\t\tif (name != NULL) {""", """\t\t\taeskey, ecdh_secret, timing_rport);
+\t\tmemcpy(conn->saved_aeskey, aeskey, 16); memcpy(conn->saved_aesiv, aesiv, 16); memcpy(conn->saved_ecdh, ecdh_secret, 32);
+\t\tconn->saved_timing = (unsigned short)timing_rport;
+\t\tsnprintf(conn->saved_name, sizeof(conn->saved_name), "%s", name ? name : "");
+\t\tsnprintf(conn->saved_device, sizeof(conn->saved_device), "%s", deviceId ? deviceId : "");
+\t\tconn->session_saved = conn->raop_rtp != NULL;
+\t\tif (name != NULL) {""", 1)
+assert "conn->session_saved = conn->raop_rtp != NULL;" in handlers
+handlers = handlers.replace("""        if (conn->raop_rtp) {
+            unsigned ct=8,frames=480,rate=44100,channels=2;""", """        if (!conn->raop_rtp && conn->session_saved) {
+            airtizen_claim_session(conn);
+            conn->raop_rtp = raop_rtp_init(conn->raop->logger, &conn->raop->callbacks, conn->remote, conn->remotelen,
+                conn->saved_name, conn->saved_device, conn->saved_aeskey, conn->saved_aesiv, conn->saved_ecdh, conn->saved_timing);
+            logger_log(conn->raop->logger, LOGGER_INFO, "Audio stream re-created after TEARDOWN");
+        }
+        if (conn->raop_rtp) {
+            unsigned ct=8,frames=480,rate=44100,channels=2;""", 1)
+assert "Audio stream re-created after TEARDOWN" in handlers
 # Track changes may re-SETUP the audio stream without TEARDOWN. Restart the
 # stream instead of rejecting the request and dropping the sender.
 handlers = handlers.replace("            if (raop_rtp_configure_audio(conn->raop_rtp,", "            raop_rtp_stop(conn->raop_rtp);\n            if (raop_rtp_configure_audio(conn->raop_rtp,", 1)
@@ -92,7 +119,7 @@ write("raop_handlers.generated.h", handlers)
 raop = read("raop.c").replace('"raop_handlers.h"', '"raop_handlers.generated.h"')
 raop += '\nvoid raop_get_public_key(raop_t *raop, unsigned char key[32]) { pairing_get_public_key(raop->pairing, key); }\n'
 raop = raop.replace('struct raop_s {', 'struct raop_s {\n    struct raop_conn_s *owner;')
-raop = raop.replace('struct raop_conn_s {', 'struct raop_conn_s {\n    int evicted;\n    int photo_seen;\n    unsigned photo_session;\n    int reverse, event_waiting, event_state;\n    unsigned event_generation;\n    uint64_t event_time;\n    char event_session[65];')
+raop = raop.replace('struct raop_conn_s {', 'struct raop_conn_s {\n    int session_saved;\n    unsigned short saved_timing;\n    unsigned char saved_aeskey[16], saved_aesiv[16], saved_ecdh[32];\n    char saved_name[128], saved_device[128];\n    int evicted;\n    int photo_seen;\n    unsigned photo_session;\n    int reverse, event_waiting, event_state;\n    unsigned event_generation;\n    uint64_t event_time;\n    char event_session[65];')
 raop = raop.replace('#include "raop_handlers.generated.h"', '#include "raop_handlers.generated.h"\n#include "airtizen_raop_guard.h"\n#include "airtizen_airplay_http.h"\n#include "airtizen_reverse.h"\n#include "airtizen_raop_challenge.h"')
 raop = raop.replace('if (!method || !cseq) {', """if (conn->reverse) { if (!url) conn->event_waiting=0; else conn->reverse=-1; return; }
     if (airtizen_reverse_upgrade(conn, request, response)) return;
@@ -104,6 +131,11 @@ raop = raop.replace('if (!method || !cseq) {', """if (conn->reverse) { if (!url)
     }
     if (!method || !url) {""")
 raop = raop.replace('!strcmp(url, "/info")', 'airtizen_info_path(url)')
+# FLUSHBUFFERED (AirPlay 2) also empties the realtime audio buffer.
+raop = raop.replace("""\t} else if (!strcmp(method, "TEARDOWN")) {""", """\t} else if (!strcmp(method, "FLUSHBUFFERED")) {
+\t\tif (conn->raop_rtp) raop_rtp_flush(conn->raop_rtp, -1);
+\t} else if (!strcmp(method, "TEARDOWN")) {""", 1)
+assert 'strcmp(method, "FLUSHBUFFERED")' in raop
 raop = raop.replace('http_response_add_header(*response, "CSeq", cseq);', 'if (cseq) http_response_add_header(*response, "CSeq", cseq);')
 raop = raop.replace('http_response_add_header(*response, "Server", "AirTunes/845.5.1");',
     'http_response_add_header(*response, "Server", "AirTunes/" AIRTIZEN_SOURCE_VERSION);\n    if (airtizen_raop_challenge(conn, request, response)) return;')
@@ -112,7 +144,9 @@ raop = raop.replace('*response = http_response_init("RTSP/1.0", 200, "OK");', ""
         *response = http_response_init(http_request_get_protocol(request), validation,
             validation == 501 ? "Not Implemented" : validation == 404 ? "Not Found" : "Bad Request");
         if (cseq) http_response_add_header(*response, "CSeq", cseq);
-        http_response_set_disconnect(*response, 1);
+        /* Only malformed requests end the connection; an unknown AirPlay
+         * method must not drop an active sender. */
+        if (validation == 400) http_response_set_disconnect(*response, 1);
         http_response_finish(*response, NULL, 0);
         return;
     }
@@ -159,6 +193,16 @@ buffer = buffer[:start] + """    entry->audio_buffer_len=(int)(raop_buffer->code
     entry->sample_rate=raop_buffer->configured_rate;
     entry->channels=(uint16_t)raop_buffer->configured_channels;entry->bits_per_sample=16;
 """ + buffer[end:]
+# A sender that restarts its RTP sequence after a FLUSH (track change) would
+# otherwise be dropped as "late" forever: silence. Far-behind packets resync.
+old_late = """\tif (!raop_buffer->is_empty && seqnum_cmp(seqnum, raop_buffer->first_seqnum) < 0) {
+\t\treturn 0;
+\t}"""
+assert old_late in buffer
+buffer = buffer.replace(old_late, """\tif (!raop_buffer->is_empty && seqnum_cmp(seqnum, raop_buffer->first_seqnum) < 0) {
+\t\tif (seqnum_cmp(seqnum, raop_buffer->first_seqnum) > -RAOP_BUFFER_LENGTH) return 0;
+\t\traop_buffer_flush(raop_buffer, seqnum);
+\t}""")
 buffer = buffer.replace('unsigned codec_type, configured_rate, configured_channels;', 'unsigned codec_type, configured_rate, configured_channels, configured_frames;')
 buffer = buffer.replace('raop_buffer->configured_channels=2;', 'raop_buffer->configured_channels=2;raop_buffer->configured_frames=480;', 1)
 # A lost packet becomes one packet of silence in the negotiated format, not an

@@ -1,5 +1,18 @@
-AirTizen 2.3.0: single-WGT AirPlay receiver for Samsung Tizen 3.0 TVs.
+AirTizen 2.3.1: single-WGT AirPlay receiver for Samsung Tizen 3.0 TVs.
 Installation: see the README's Installation section.
+
+2.3.1 fixes:
+- Next/previous track no longer drops the iPhone. The RTSP parser closed
+  the connection on AirPlay 2 session methods (FLUSHBUFFERED,
+  SETRATEANCHORTIME, SETPEERS, SETPEERSX, SETMAGICCOOKIE); they are now
+  understood and acknowledged. Unsupported requests answer 404/501 without
+  disconnecting. An audio stream can be set up again after a full TEARDOWN
+  on the same connection, a new session from the same device no longer
+  closes its other connection, and a restarted RTP sequence resynchronizes
+  instead of staying silent.
+- The TV menu shows the new AirTizen icon: the launcher icon moved to a new
+  file name so upgrades refresh the cached icon.
+
 
 New TV interface: a lightweight "liquid glass" design built for Tizen 3.0
 GPUs (no backdrop blur; only transform/opacity animations). A full-screen

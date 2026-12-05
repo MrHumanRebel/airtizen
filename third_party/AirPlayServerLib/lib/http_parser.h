@@ -216,6 +216,13 @@ enum http_status
   XX(43, RECORD,      RECORD)       \
   /* RAOP */                        \
   XX(44, FLUSH,       FLUSH)        \
+  /* AirPlay 2 session methods (AirTizen): unknown methods are parse errors \
+   * that close the RTSP connection and drop the sender mid-session. */ \
+  XX(45, FLUSHBUFFERED, FLUSHBUFFERED) \
+  XX(46, SETRATEANCHORTIME, SETRATEANCHORTIME) \
+  XX(47, SETPEERS,    SETPEERS)     \
+  XX(48, SETPEERSX,   SETPEERSX)    \
+  XX(49, SETMAGICCOOKIE, SETMAGICCOOKIE) \
 
 enum http_method
   {
