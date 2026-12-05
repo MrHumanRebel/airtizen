@@ -131,6 +131,7 @@ class PhotoShare(unittest.TestCase):
                         expect(ui.locator('#photo-overlay')).not_to_be_visible()
                         # Stopping the whole app closes reverse connections; exercise
                         # protocol /stop separately after restarting the receiver.
+                    ui.locator('#menu-button').click(); ui.locator('#nav-receiver').click()
                     ui.get_by_role('button', name='Start receiver', exact=True).click()
                     expect(ui.get_by_role('button', name='Stop receiver', exact=True)).to_be_visible()
                     self.assertEqual(photo(png()), 200)

@@ -1,5 +1,24 @@
 Experimental single-WGT AirTizen receiver for Samsung Tizen 3.0.
 
+New TV interface: a lightweight "liquid glass" design built for Tizen 3.0
+GPUs (no backdrop blur; only transform/opacity animations). A full-screen
+Now Playing view shows large artwork, a gradient taken from the artwork,
+track/artist/album, interpolated progress and codec badges. Every control,
+including developer diagnostics, lives in an animated sidebar opened from
+the top-left menu button (OK, Left or Red on the remote). New AirTizen logo
+and launcher icons.
+
+Audio: a 32-band graphic equalizer (20 Hz–20 kHz, ±12 dB, 0.5 dB steps,
+presets, automatic headroom) runs in the native PCM path in 64-bit floating
+point with TPDF dither and gain correction so each band lands on its slider
+value. Disabled or flat settings are bit-exact with the previous output.
+Settings are saved on the TV and re-applied whenever the receiver starts.
+
+Sessions: a repeated audio SETUP (for example on a manual track change or
+skip) restarts the audio stream instead of rejecting the request and dropping
+the sender. Only one sender streams at a time: a new device's session takes
+over and the previous sender's connection is closed cleanly.
+
 Preserves PR #27's direct PPAPI hardware H.264 decoder, GLES2 rendering,
 TV-local HLS fallback and mirror transport reconnection. That contributor
 verified 1728×1080 macOS mirroring and separate audio on QE49Q7CAM/Q7C.

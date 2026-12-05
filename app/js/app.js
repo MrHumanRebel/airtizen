@@ -1,134 +1,328 @@
+/* AirTizen TV shell: home, now playing, sidebar menu and panels. ES5 only. */
 (function () {
   'use strict';
-  var overlay = '', developer = false, running = false, busy = false, focusIndex = 0;
-  var timer, savedFocus, lastResult, pendingControl = null, artwork = -1;
+  var developer = false, running = false, wasRunning = false, busy = false;
+  var menuOpen = false, panel = '', zone = 'home', timer, tickTimer, lastResult, pendingControl = null;
+  var artwork = -1, ambientFront = 'ambient-a', hideTimer, nowVisible = false;
+  var progress = { pos: 0, dur: 0, at: 0, rate: 44100, playing: false, key: '' };
+  var LOGO = 'assets/airtizen-logo.svg';
+
   function $(id) { return document.getElementById(id); }
-  function text(id, value) { var el = $(id); if (el) el.textContent = value == null ? '' : String(value); }
-  function visible(el, show) { el.className = el.className.replace(/\s*\bhidden\b/g, '') + (show ? '' : ' hidden'); }
-  function buttons() {
-    var root = overlay ? $(overlay) : $('shell'), all = root.getElementsByTagName('button'), result = [], i;
-    for (i = 0; i < all.length; i++) if (!all[i].disabled && all[i].className.indexOf('hidden') === -1) result.push(all[i]);
+  /* Weak TV CPUs: never touch the DOM when nothing changed. */
+  function text(id, value) { var el = $(id), next = value == null ? '' : String(value); if (el && el.textContent !== next) el.textContent = next; }
+  function hasClass(el, name) { return (' ' + el.className + ' ').indexOf(' ' + name + ' ') !== -1; }
+  function setClass(el, name, on) {
+    if (!el) return;
+    var cleaned = (' ' + el.className + ' ').replace(' ' + name + ' ', ' ').replace(/^\s+|\s+$/g, '');
+    var next = on ? (cleaned ? cleaned + ' ' : '') + name : cleaned;
+    if (el.className !== next) el.className = next;
+  }
+  function visible(el, show) { setClass(el, 'hidden', !show); }
+
+  /* ---------- Focus zones ---------- */
+  function listButtons(root) {
+    var all = root.querySelectorAll('button, #eq-bands'), result = [], i;
+    for (i = 0; i < all.length; i++) {
+      var el = all[i], node = el, hidden = false;
+      if (el.disabled) continue;
+      while (node && node !== document.body) { if (hasClass(node, 'hidden')) { hidden = true; break; } node = node.parentNode; }
+      if (!hidden) result.push(el);
+    }
     return result;
   }
-  function focus(index) {
-    var list = buttons();
+  function focusables() {
+    if (zone === 'panel' && panel) return listButtons($(panel));
+    if (zone === 'nav') return listButtons($('sidebar'));
+    return [$('menu-button')];
+  }
+  function focusAt(index) {
+    var list = focusables();
     if (!list.length) return;
-    focusIndex = (index + list.length) % list.length;
-    list[focusIndex].focus();
+    index = (index + list.length) % list.length;
+    list[index].focus();
   }
-  function show(id) {
-    if (overlay) visible($(overlay), false);
-    else savedFocus = document.activeElement;
-    overlay = id; visible($(id), true); focus(0);
+  function currentIndex() {
+    var list = focusables(), i;
+    for (i = 0; i < list.length; i++) if (document.activeElement === list[i]) return i;
+    return -1;
+  }
+
+  /* ---------- Sidebar and panels ---------- */
+  function openMenu() {
+    var sidebar = $('sidebar');
+    clearTimeout(hideTimer);
+    sidebar.style.visibility = 'visible';
+    visible($('scrim'), true);
+    void sidebar.offsetWidth; /* commit start position so the slide animates */
+    setClass(sidebar, 'open', true);
+    sidebar.setAttribute('aria-hidden', 'false');
+    $('menu-button').setAttribute('aria-expanded', 'true');
+    menuOpen = true; zone = 'nav';
+    var active = panel ? document.querySelector('#sidebar [data-panel="' + panel + '"]') : null;
+    if (active && !hasClass(active, 'hidden')) active.focus(); else focusAt(0);
+  }
+  function closePanel() {
+    if (panel) visible($(panel), false);
+    var navs = document.querySelectorAll('#sidebar .nav'), i;
+    for (i = 0; i < navs.length; i++) setClass(navs[i], 'active', false);
+    panel = '';
+  }
+  function closeMenu() {
+    var sidebar = $('sidebar');
+    closePanel();
+    setClass(sidebar, 'open', false);
+    sidebar.setAttribute('aria-hidden', 'true');
+    $('menu-button').setAttribute('aria-expanded', 'false');
+    visible($('scrim'), false);
+    menuOpen = false; zone = 'home';
+    hideTimer = setTimeout(function () { if (!menuOpen) sidebar.style.visibility = 'hidden'; }, 420);
+    $('menu-button').focus();
+  }
+  function showPanel(id) {
+    if (!menuOpen) openMenu();
+    if (panel !== id) {
+      closePanel();
+      panel = id; visible($(id), true);
+      var nav = document.querySelector('#sidebar [data-panel="' + id + '"]');
+      if (nav) setClass(nav, 'active', true);
+    }
+    zone = 'panel';
     if (lastResult) render(lastResult);
+    focusAt(0);
   }
-  function close() {
-    if (!overlay) return;
-    visible($(overlay), false); overlay = '';
-    if (savedFocus && !savedFocus.disabled) savedFocus.focus(); else focus(0);
+  function backFromPanel() {
+    var nav = document.querySelector('#sidebar [data-panel="' + panel + '"]');
+    zone = 'nav';
+    if (nav && !hasClass(nav, 'hidden')) nav.focus(); else focusAt(0);
   }
+
+  /* ---------- Settings ---------- */
   function setDeveloper(value) {
     developer = value;
     try { localStorage.setItem('airtizen.developer', value ? '1' : '0'); } catch (ignore) {}
     text('developer-toggle', 'Developer mode: ' + (value ? 'On' : 'Off'));
     $('developer-toggle').setAttribute('aria-pressed', value ? 'true' : 'false');
-    visible($('diagnostics-action'), value);
+    visible($('diagnostics-action'), value); visible($('open-diagnostics'), value);
     visible($('discovery-toggle'), value); visible($('discovery-note'), value);
+    if (!value && panel === 'log-overlay') backFromPanel();
   }
+
+  /* ---------- Artwork and ambient gradient ---------- */
+  /* Artwork reduced to 4×4 colours, then bilinearly widened to 48×27; the
+   * compositor stretches that to full screen. One cheap draw per new cover. */
+  var ambientSeed;
+  function paintAmbient(img) {
+    var back = ambientFront === 'ambient-a' ? 'ambient-b' : 'ambient-a', canvas = $(back), ctx;
+    try {
+      if (!ambientSeed) { ambientSeed = document.createElement('canvas'); ambientSeed.width = 4; ambientSeed.height = 4; }
+      ambientSeed.getContext('2d').drawImage(img, 0, 0, 4, 4);
+      ctx = canvas.getContext('2d');
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(ambientSeed, 0, 0, canvas.width, canvas.height);
+    } catch (ignore) { return; }
+    setClass(canvas, 'on', true); setClass($(ambientFront), 'on', false);
+    ambientFront = back;
+  }
+  function clearAmbient() { setClass($('ambient-a'), 'on', false); setClass($('ambient-b'), 'on', false); }
+  function setArtwork(id) {
+    var url, img;
+    if (id === artwork) return;
+    artwork = id;
+    if (!id) { $('cover-art').src = LOGO; clearAmbient(); return; }
+    url = 'http://127.0.0.1:45110/artwork/' + id;
+    if (window.AirTizenControl) url = window.AirTizenControl.url(url);
+    img = new Image();
+    img.onload = function () { if (artwork !== id) return; $('cover-art').src = url; paintAmbient(img); };
+    img.onerror = function () { if (artwork === id) { $('cover-art').src = LOGO; clearAmbient(); } };
+    img.src = url;
+  }
+
+  /* ---------- Progress (interpolated between status polls) ---------- */
+  function clock(seconds) {
+    seconds = Math.max(0, Math.floor(seconds));
+    var m = Math.floor(seconds / 60), s = seconds % 60;
+    return m + ':' + (s < 10 ? '0' : '') + s;
+  }
+  function tick() {
+    var elapsed, fraction;
+    if (!nowVisible) return;
+    if (!progress.dur) { text('time-elapsed', ''); text('time-remaining', ''); $('progress-fill').style.webkitTransform = $('progress-fill').style.transform = 'scaleX(0)'; return; }
+    elapsed = progress.pos / progress.rate + (progress.playing ? (Date.now() - progress.at) / 1000 : 0);
+    fraction = Math.min(1, elapsed / (progress.dur / progress.rate));
+    elapsed = Math.min(elapsed, progress.dur / progress.rate);
+    text('time-elapsed', clock(elapsed));
+    text('time-remaining', '-' + clock(progress.dur / progress.rate - elapsed));
+    $('progress-fill').style.webkitTransform = $('progress-fill').style.transform = 'scaleX(' + fraction.toFixed(4) + ')';
+  }
+  function updateProgress(track, s, playing) {
+    var rate = Number(s.rate) || 44100, key = (track.positionSamples || 0) + '/' + (track.durationSamples || 0);
+    if (key !== progress.key) { progress.key = key; progress.pos = track.positionSamples || 0; progress.dur = track.durationSamples || 0; progress.at = Date.now(); }
+    else if (progress.playing && !playing) { progress.pos += (Date.now() - progress.at) / 1000 * progress.rate; progress.at = Date.now(); }
+    else if (!progress.playing && playing) progress.at = Date.now();
+    progress.rate = rate > 0 ? rate : 44100; progress.playing = playing;
+    tick();
+  }
+  function quality(s) {
+    var codec = s.codec || '', rate = Number(s.rate) || 0, parts = [];
+    if (!codec || codec === '—') return '';
+    parts.push(codec === 'ALAC' ? 'ALAC' : 'AAC');
+    if (rate) parts.push((rate / 1000).toFixed(rate % 1000 ? 1 : 0) + ' kHz');
+    parts.push('16-bit');
+    if (codec === 'ALAC') parts.push('Lossless');
+    return parts.join(' · ');
+  }
+
+  /* ---------- Render ---------- */
   function render(res) {
     var s = res.status || {}, caps = res.capabilities || {}, track = res.nowPlaying || {};
+    var video = window.AirTizenVideo && window.AirTizenVideo.isActive && window.AirTizenVideo.isActive();
+    var playing = s.audio === 'playing' || s.audio === 'host_stub', name = res.receiverName || 'AirTizen TV';
     running = res.ok && res.service === 'running';
     lastResult = res;
+    if (running && !wasRunning && window.AirTizenEq) window.AirTizenEq.resend();
+    wasRunning = running;
+
     text('discovery-toggle', 'Discovery profile: ' + (res.discovery && res.discovery.experimental ? 'UxPlay test' : 'Native'));
-    text('receiver-name', res.receiverName || 'AirTizen TV');
-    text('hero-status', !res.ok ? 'Receiver unavailable' : res.service === 'failed' ? 'Receiver startup failed' : s.connected ? 'You’re connected' : running ? (caps.audioOutput === 'host_stub' ? 'Receiver test mode' : 'Audio service running') : 'Receiver stopped');
-    text('hero-detail', s.detail || 'Open diagnostics to check the receiver service.');
+    text('receiver-name', name); text('receiver-name-step', name); text('info-name', name);
+    text('hero-status', !res.ok ? 'Receiver unavailable' : res.service === 'failed' ? 'Receiver startup failed' : s.connected ? 'You’re connected' : running ? (caps.audioOutput === 'host_stub' ? 'Receiver test mode' : 'Ready for AirPlay') : 'Receiver stopped');
+    text('hero-detail', !res.ok ? 'The receiver is starting. Open Diagnostics in the menu if this persists.' : running ? 'Stream music, mirror your screen or share photos and videos.' : res.service === 'failed' ? (s.detail || 'Open Diagnostics in the menu.') : 'Start the receiver from the menu to accept AirPlay.');
     text('receiver-action', running ? 'Stop receiver' : 'Start receiver');
     $('receiver-action').setAttribute('data-action', running ? 'stop' : 'start');
-    text('connection-state', res.ok ? (running ? 'Service connected' : 'Service stopped') : 'Service unavailable');
-    $('connection-state').className = running ? 'online' : '';
-    text('capability-note', !res.ok ? 'Waiting for receiver capabilities. Open diagnostics for connection errors.' : caps.mirroring ? (caps.photos ? 'Screen mirroring, music, video and photos' : 'Screen mirroring and audio') : 'Audio receiver · Screen mirroring is not available in this build.');
+    var chipText = !res.ok ? 'Service unavailable' : s.connected ? 'Connected' : running ? 'Ready' : 'Stopped';
+    text('connection-state', chipText); text('side-state', chipText + (s.connected && s.device ? ' · ' + s.device : ''));
+    var chipClass = !res.ok ? 'off' : s.connected ? 'live' : running ? 'online' : '';
+    if ($('status-chip').className !== chipClass) $('status-chip').className = chipClass;
+    text('info-service', !res.ok ? 'Unavailable' : running ? 'Running' : res.service === 'failed' ? 'Failed' : 'Stopped');
+    text('info-device', s.connected ? (s.device || 'AirPlay device') : 'None');
+    text('info-audio', s.connected ? (quality(s) || s.audio) : '—');
+    text('capability-note', !res.ok ? 'Waiting for the receiver…' : caps.mirroring ? (caps.photos ? 'Music · Screen mirroring · Video · Photos' : 'Screen mirroring and audio') : 'Audio receiver');
     if (caps.audioOutput === 'host_stub') text('capability-note', 'Host test mode · Audio output is silent; video uses the browser decoder.');
-    visible($('now'), !!s.connected);
+
+    /* Now playing takes the whole screen while a sender streams audio. */
+    nowVisible = !!s.connected && !video;
+    visible($('now'), nowVisible); visible($('home'), !nowVisible);
+    if ($('shell').className !== (nowVisible ? 'mode-now' : 'mode-home')) $('shell').className = nowVisible ? 'mode-now' : 'mode-home';
     text('device-name', s.device || 'AirPlay device');
     text('track-title', track.title || 'AirPlay audio');
-    text('track-artist', [track.artist, track.album].filter(function (value) { return !!value; }).join(' · '));
-    if ((track.artwork || 0) !== artwork) {
-      artwork = track.artwork || 0;
-      var artworkUrl = artwork ? 'http://127.0.0.1:45110/artwork/' + artwork : 'assets/airtizen-logo.png';
-      $('cover-art').src = artwork && window.AirTizenControl ? window.AirTizenControl.url(artworkUrl) : artworkUrl;
-    }
-    text('media-state', s.audio === 'playing' ? 'Playing audio' : s.audio === 'host_stub' ? 'Audio received by host test output' : 'Connected');
+    text('track-artist', track.artist || '');
+    text('track-album', track.album || '');
+    text('quality-badge', quality(s));
+    text('media-state', s.audio === 'playing' ? 'Playing' : s.audio === 'host_stub' ? 'Test output' : 'Paused');
+    text('eq-badge', window.AirTizenEq ? window.AirTizenEq.summary() : '');
+    visible($('eq-badge'), !!(window.AirTizenEq && window.AirTizenEq.state().enabled));
+    setArtwork(nowVisible ? (track.artwork || 0) : 0);
+    updateProgress(track, s, playing && nowVisible);
+
     var platform = window.AirTizenPlatform || {}, embedded = window.AirTizenEmbedded || {};
     if (!res.ok && embedded.error) text('hero-detail', embedded.error);
-    text('runtime-details', 'Embedded receiver: ' + (embedded.phase || 'not loaded') + '\n' + 'Platform: ' + (platform.version || 'unknown') + '   WebAssembly: ' + !!platform.webAssembly + '   MediaSource: ' + !!platform.mediaSource + '\n' + (platform.userAgent || '') + '\n' + 'mDNS: ' + s.mdns + '   RAOP: ' + s.raop + '   Pairing: ' + s.pair + '\nAudio: ' + s.audio + '   Rate: ' + s.rate + '\nLast error: ' + (s.lastError || 'none'));
-    if (developer) {
+    text('about-platform', 'Tizen ' + (platform.version || 'unknown'));
+    if (panel === 'log-overlay' || developer) {
+      text('runtime-details', 'Embedded receiver: ' + (embedded.phase || 'not loaded') + '\n' + 'Platform: ' + (platform.version || 'unknown') + '   WebAssembly: ' + !!platform.webAssembly + '   MediaSource: ' + !!platform.mediaSource + '\n' + (platform.userAgent || '') + '\n' + 'mDNS: ' + s.mdns + '   RAOP: ' + s.raop + '   Pairing: ' + s.pair + '\nAudio: ' + s.audio + '   Codec: ' + s.codec + '   Rate: ' + s.rate + '\nEQ: ' + (window.AirTizenEq ? window.AirTizenEq.csv() : 'n/a') + '\nLast error: ' + (s.lastError || 'none'));
       if (res.discovery) $('runtime-details').textContent += '\nDiscovery: ' + res.discovery.profile + '   Model: ' + res.discovery.model + '\nAdvertised: ' + res.discovery.features + '   Implemented: ' + res.discovery.implementedFeatures;
       if (window.AirTizenVideo && window.AirTizenVideo.debugSnapshot) {
         var presentation = window.AirTizenVideo.debugSnapshot(), metrics = presentation.metrics || {};
         $('runtime-details').textContent += '\nVideo: ' + presentation.mode + '   State: ' + (metrics.state || 'idle') + (metrics.code != null ? '   Code: ' + metrics.code : '');
         if (metrics.frames != null) $('runtime-details').textContent += '\nPresented: ' + metrics.frames + '   Queued: ' + metrics.queuedFrames + '   Dropped pictures: ' + metrics.droppedPictures + '\nTV presentation average: ' + metrics.averageMs + ' ms   Last: ' + metrics.lastMs + ' ms (excludes sender/network/panel)';
       }
-      text('full-log', res.log || 'No recent log entries.');
-      $('full-log').scrollTop = $('full-log').scrollHeight;
+      if (panel === 'log-overlay') {
+        text('full-log', res.log || 'No recent log entries.');
+        $('full-log').scrollTop = $('full-log').scrollHeight;
+      }
     }
   }
+
+  /* ---------- Receiver control ---------- */
   function refresh() {
-    if (busy) { timer = setTimeout(refresh, 1600); return; }
+    if (busy) { timer = setTimeout(refresh, 1200); return; }
     busy = true;
     window.AirTizenBridge.status(function (res) {
-      busy = false; render(res); timer = setTimeout(refresh, 1600);
+      busy = false; render(res); timer = setTimeout(refresh, 1200);
       if (pendingControl) { var command = pendingControl; pendingControl = null; control(command); }
     });
   }
-  function control(action) {
-    if (busy) { pendingControl = action; return; }
+  function control(name) {
+    if (busy) { pendingControl = name; return; }
     busy = true; clearTimeout(timer); $('receiver-action').disabled = true;
     var complete = function (res) {
       busy = false; $('receiver-action').disabled = false; render(res);
-      timer = setTimeout(refresh, 1600);
+      if (zone === 'panel' && panel === 'receiver-panel' && document.activeElement === document.body) $('receiver-action').focus();
+      timer = setTimeout(refresh, 1200);
     };
-    if (action === 'discovery') window.AirTizenBridge.discovery(lastResult && lastResult.discovery && lastResult.discovery.experimental ? 'native' : 'uxplay-test', complete);
-    else window.AirTizenBridge[action](complete);
+    if (name === 'discovery') window.AirTizenBridge.discovery(lastResult && lastResult.discovery && lastResult.discovery.experimental ? 'native' : 'uxplay-test', complete);
+    else window.AirTizenBridge[name](complete);
   }
-  function action(name) {
-    if (name === 'start' || name === 'stop') control(name);
-    else if (name === 'settings') show('settings-overlay');
+  function action(name, el) {
+    var eq = window.AirTizenEq;
+    if (name === 'menu') { if (menuOpen) closeMenu(); else openMenu(); }
+    else if (name === 'home') closeMenu();
+    else if (name === 'panel') showPanel(el.getAttribute('data-panel'));
+    else if (name === 'start' || name === 'stop') control(name);
     else if (name === 'developer') setDeveloper(!developer);
-    else if (name === 'diagnostics' && developer) show('log-overlay');
     else if (name === 'discovery' && developer) control('discovery');
-    else if (name === 'close') close();
     else if (name === 'clear') { window.AirTizenBridge.clearLog(); text('full-log', 'Local log cleared. Service logs are retained.'); }
+    else if (name === 'eq-toggle' && eq) eq.toggle();
+    else if (name === 'eq-preset' && eq) eq.nextPreset();
+    else if (name === 'eq-headroom' && eq) eq.toggleHeadroom();
+    else if (name === 'eq-reset' && eq) eq.reset();
+  }
+  function back() {
+    var active = document.activeElement;
+    if (active && active.id === 'eq-bands') { focusAt(currentIndex() - 1); return; }
+    if (zone === 'panel') { backFromPanel(); return; }
+    if (menuOpen) { closeMenu(); return; }
+    if (window.AirTizenVideo && window.AirTizenVideo.isActive()) { control('stop'); return; }
+    try { window.tizen.application.getCurrentApplication().exit(); } catch (ignore) {}
   }
   function key(e) {
-    var code = e.keyCode || e.which, list = buttons(), i;
-    for (i = 0; i < list.length; i++) if (document.activeElement === list[i]) focusIndex = i;
-    if (code === 10009 || code === 27) {
-      if (overlay) close();
-      else if (window.AirTizenVideo && window.AirTizenVideo.isActive()) control('stop');
-      else { try { window.tizen.application.getCurrentApplication().exit(); } catch (ignore) {} }
-    } else if (code === 38 || code === 37) focus(focusIndex - 1);
-    else if (code === 40 || code === 39) focus(focusIndex + 1);
-    else if (code === 13) { if (!overlay && window.AirTizenShare && window.AirTizenShare.isActive()) { window.AirTizenShare.play(); e.preventDefault(); return; } if (document.activeElement) action(document.activeElement.getAttribute('data-action')); }
-    else if (code === 406 && developer) show('log-overlay');
+    var code = e.keyCode || e.which, active = document.activeElement, index = currentIndex();
+    if (code === 10009 || code === 27) back();
+    else if (active && active.id === 'eq-bands' && window.AirTizenEq && window.AirTizenEq.key(code)) { /* band strip consumed it */ }
+    else if (active && active.id === 'eq-bands' && code === 37) focusAt(index - 1);
+    else if (code === 37 || code === 38 || code === 39 || code === 40) {
+      if (zone === 'home') { if (code === 37 || index === -1) openMenu(); else $('menu-button').focus(); }
+      else if (zone === 'nav') { if (code === 39) { if (active && active.getAttribute('data-panel')) showPanel(active.getAttribute('data-panel')); } else if (code === 37) closeMenu(); else focusAt(index + (code === 38 ? -1 : 1)); }
+      else if ((code === 37 || code === 38) && index <= 0) backFromPanel();
+      else focusAt(index + (code === 37 || code === 38 ? -1 : 1));
+    }
+    else if (code === 13) {
+      if (zone === 'home' && window.AirTizenShare && window.AirTizenShare.isActive()) { window.AirTizenShare.play(); e.preventDefault(); return; }
+      if (zone === 'home' && (!active || active === document.body)) { openMenu(); e.preventDefault(); return; }
+      if (active && active.tagName === 'BUTTON') action(active.getAttribute('data-action'), active);
+    }
+    else if (code === 406 && developer) showPanel('log-overlay');
+    else if (code === 403) { if (menuOpen) closeMenu(); else openMenu(); }
     else return;
     e.preventDefault();
   }
-  function clock() {
+  function updateClock() {
     var now = new Date(), h = now.getHours(), m = now.getMinutes();
     text('clock', (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m);
   }
+
   window.onload = function () {
     try { developer = localStorage.getItem('airtizen.developer') === '1'; } catch (ignore) {}
-    $('cover-art').onerror = function () { if (this.getAttribute('src') !== 'assets/airtizen-logo.png') this.src = 'assets/airtizen-logo.png'; };
-    setDeveloper(developer); clock(); setInterval(clock, 10000);
+    $('cover-art').onerror = function () { if (this.getAttribute('src') !== LOGO) this.src = LOGO; };
+    $('sidebar').style.visibility = 'hidden';
+    text('about-version', $('app-version').textContent);
+    if (window.AirTizenEq) {
+      window.AirTizenEq.init();
+      window.AirTizenEq.onChange = function () {
+        text('eq-badge', window.AirTizenEq.summary());
+        visible($('eq-badge'), window.AirTizenEq.state().enabled);
+      };
+    }
+    setDeveloper(developer); updateClock(); setInterval(updateClock, 10000);
+    tickTimer = setInterval(tick, 1000);
     document.addEventListener('keydown', key, false);
     document.addEventListener('click', function (e) {
-      if (e.target && e.target.tagName === 'BUTTON') action(e.target.getAttribute('data-action'));
+      var target = e.target;
+      while (target && target !== document.body && target.tagName !== 'BUTTON') target = target.parentNode;
+      if (e.target && e.target.id === 'scrim') { closeMenu(); return; }
+      if (target && target.tagName === 'BUTTON') action(target.getAttribute('data-action'), target);
     }, false);
-    try { window.tizen.tvinputdevice.registerKey('ColorF3Blue'); } catch (ignore2) {}
-    focus(0); refresh();
+    try { window.tizen.tvinputdevice.registerKey('ColorF3Blue'); window.tizen.tvinputdevice.registerKey('ColorF0Red'); } catch (ignore2) {}
+    $('menu-button').focus(); refresh();
     if (window.AirTizenVideo) window.AirTizenVideo.start();
   };
-  window.onunload = function () { clearTimeout(timer); if (window.AirTizenVideo) window.AirTizenVideo.stop(); };
+  window.onunload = function () { clearTimeout(timer); clearInterval(tickTimer); if (window.AirTizenVideo) window.AirTizenVideo.stop(); };
 })();

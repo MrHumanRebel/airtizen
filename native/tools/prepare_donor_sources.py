@@ -58,11 +58,41 @@ handlers = handlers.replace('raop_rtp_start_audio(conn->raop_rtp, use_udp, remot
 # still decrypting. Stop/join first; start_mirror then returns fresh live ports.
 handlers = handlers.replace('raop_rtp_init_mirror_aes(conn->raop_rtp_mirror, streamConnectionID);',
     'raop_rtp_mirror_stop(conn->raop_rtp_mirror);\n            raop_rtp_init_mirror_aes(conn->raop_rtp_mirror, streamConnectionID);')
+# Single active sender: a new streaming session (SETUP with eiv) evicts the
+# previous owner connection instead of mixing two senders into one output.
+handlers = """static void airtizen_release_streams(raop_conn_t *conn) {
+    if (conn->raop_rtp) { raop_rtp_destroy(conn->raop_rtp); conn->raop_rtp = NULL; }
+    if (conn->raop_rtp_mirror) { raop_rtp_mirror_destroy(conn->raop_rtp_mirror); conn->raop_rtp_mirror = NULL; }
+}
+static void airtizen_claim_session(raop_conn_t *conn) {
+    raop_conn_t *owner = conn->raop->owner;
+    if (owner && owner != conn) {
+        logger_log(conn->raop->logger, LOGGER_INFO, "New AirPlay sender took over; previous sender disconnected");
+        airtizen_release_streams(owner);
+        owner->evicted = 1;
+    }
+    /* A repeated session SETUP on one connection replaces its old streams. */
+    airtizen_release_streams(conn);
+    conn->raop->owner = conn;
+}
+""" + handlers
+handlers = handlers.replace("        conn->raop_rtp = raop_rtp_init(", "        airtizen_claim_session(conn);\n        conn->raop_rtp = raop_rtp_init(", 1)
+# Track changes may re-SETUP the audio stream without TEARDOWN. Restart the
+# stream instead of rejecting the request and dropping the sender.
+handlers = handlers.replace("            if (raop_rtp_configure_audio(conn->raop_rtp,", "            raop_rtp_stop(conn->raop_rtp);\n            if (raop_rtp_configure_audio(conn->raop_rtp,", 1)
+start = handlers.index("raop_handler_teardown(")
+end = handlers.index("\n}", start)
+teardown = handlers[start:end]
+teardown = teardown.replace("raop_rtp_stop(conn->raop_rtp);", "if (conn->raop_rtp) raop_rtp_stop(conn->raop_rtp);")
+teardown = teardown.replace("raop_rtp_mirror_stop(conn->raop_rtp_mirror);", "if (conn->raop_rtp_mirror) raop_rtp_mirror_stop(conn->raop_rtp_mirror);")
+teardown = teardown.replace('"teardown client");', '"teardown client");\n\t\tif (conn->raop->owner == conn) conn->raop->owner = NULL;')
+handlers = handlers[:start] + teardown + handlers[end:]
 write("raop_handlers.generated.h", handlers)
 
 raop = read("raop.c").replace('"raop_handlers.h"', '"raop_handlers.generated.h"')
 raop += '\nvoid raop_get_public_key(raop_t *raop, unsigned char key[32]) { pairing_get_public_key(raop->pairing, key); }\n'
-raop = raop.replace('struct raop_conn_s {', 'struct raop_conn_s {\n    int photo_seen;\n    unsigned photo_session;\n    int reverse, event_waiting, event_state;\n    unsigned event_generation;\n    uint64_t event_time;\n    char event_session[65];')
+raop = raop.replace('struct raop_s {', 'struct raop_s {\n    struct raop_conn_s *owner;')
+raop = raop.replace('struct raop_conn_s {', 'struct raop_conn_s {\n    int evicted;\n    int photo_seen;\n    unsigned photo_session;\n    int reverse, event_waiting, event_state;\n    unsigned event_generation;\n    uint64_t event_time;\n    char event_session[65];')
 raop = raop.replace('#include "raop_handlers.generated.h"', '#include "raop_handlers.generated.h"\n#include "airtizen_raop_guard.h"\n#include "airtizen_airplay_http.h"\n#include "airtizen_reverse.h"\n#include "airtizen_raop_challenge.h"')
 raop = raop.replace('if (!method || !cseq) {', """if (conn->reverse) { if (!url) conn->event_waiting=0; else conn->reverse=-1; return; }
     if (airtizen_reverse_upgrade(conn, request, response)) return;
@@ -87,7 +117,18 @@ raop = raop.replace('*response = http_response_init("RTSP/1.0", 200, "OK");', ""
         return;
     }
     *response = http_response_init(http_request_get_protocol(request), 200, "OK");""")
-raop = raop.replace("httpd_cbs.conn_destroy = &conn_destroy;", "httpd_cbs.conn_destroy = &conn_destroy;\n    httpd_cbs.conn_poll = &airtizen_reverse_poll;")
+raop = raop.replace("httpd_cbs.conn_destroy = &conn_destroy;", "httpd_cbs.conn_destroy = &conn_destroy;\n    httpd_cbs.conn_poll = &airtizen_conn_poll;")
+raop = raop.replace("static void\nconn_destroy(void *ptr)\n{\n\traop_conn_t *conn = ptr;\n", "static void\nconn_destroy(void *ptr)\n{\n\traop_conn_t *conn = ptr;\n\tif (conn->raop->owner == conn) conn->raop->owner = NULL;\n", 1)
+assert "conn->raop->owner == conn) conn->raop->owner = NULL;\n" in raop
+raop = raop.replace("raop_t *\nraop_init(", """static int airtizen_conn_poll(void *opaque, http_response_t **event) {
+    raop_conn_t *conn = opaque;
+    if (conn->evicted) return -1;
+    return airtizen_reverse_poll(opaque, event);
+}
+
+raop_t *
+raop_init(""", 1)
+
 write("raop.generated.c", raop)
 
 buffer = read("raop_buffer.c").replace("#include <sha512.h>", '#include "ed25519/sha512.h"')
@@ -118,6 +159,15 @@ buffer = buffer[:start] + """    entry->audio_buffer_len=(int)(raop_buffer->code
     entry->sample_rate=raop_buffer->configured_rate;
     entry->channels=(uint16_t)raop_buffer->configured_channels;entry->bits_per_sample=16;
 """ + buffer[end:]
+buffer = buffer.replace('unsigned codec_type, configured_rate, configured_channels;', 'unsigned codec_type, configured_rate, configured_channels, configured_frames;')
+buffer = buffer.replace('raop_buffer->configured_channels=2;', 'raop_buffer->configured_channels=2;raop_buffer->configured_frames=480;', 1)
+# A lost packet becomes one packet of silence in the negotiated format, not an
+# oversized block with an invalid (zero) sample rate.
+buffer = buffer.replace("""		*length = entry->audio_buffer_size;
+		memset(entry->audio_buffer, 0, *length);""", """		*length = (int)(raop_buffer->configured_frames * raop_buffer->configured_channels * 2);
+		if (*length > entry->audio_buffer_size) *length = entry->audio_buffer_size;
+		memset(entry->audio_buffer, 0, *length);
+		*sample_rate = raop_buffer->configured_rate; *channels = (uint16_t)raop_buffer->configured_channels; *bits_per_sample = 16;""")
 buffer = buffer.replace('/* Update the raop_buffer seqnums */', 'if (!entry->audio_buffer_len) { free(packetbuf);entry->available=0;return 0; }\n    /* Update the raop_buffer seqnums */')
 start = buffer.index('raop_buffer_flush(raop_buffer_t *raop_buffer, int next_seq)')
 assertion = buffer.index('assert(raop_buffer);', start) + len('assert(raop_buffer);')
@@ -131,7 +181,7 @@ int raop_buffer_configure_audio(raop_buffer_t *buffer,unsigned ct,unsigned frame
     else return -1;
     raop_buffer_flush(buffer,-1);airtizen_alac_destroy(buffer->alac);airtizen_aac_destroy(buffer->phandle);
     buffer->alac=alac;buffer->phandle=aac;buffer->codec_type=ct;
-    buffer->configured_rate=rate;buffer->configured_channels=channels;return 0;
+    buffer->configured_rate=rate;buffer->configured_channels=channels;buffer->configured_frames=frames;return 0;
 }
 """
 write("raop_buffer.generated.c", buffer)

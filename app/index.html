@@ -8,39 +8,125 @@
   <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
-  <div id="shell">
-    <header><img src="assets/airtizen-logo.png" alt="" class="logo"><span class="brand">AirTizen</span><span id="clock">--:--</span></header>
-    <main>
-      <p class="eyebrow">AIRPLAY FOR YOUR TV.</p>
+  <div id="shell" class="mode-home">
+    <div id="backdrop" aria-hidden="true">
+      <div id="ambient-base"></div>
+      <canvas id="ambient-a" class="ambient" width="48" height="27"></canvas>
+      <canvas id="ambient-b" class="ambient" width="48" height="27"></canvas>
+      <div id="ambient-shade"></div>
+    </div>
+
+    <header id="topbar">
+      <button id="menu-button" data-action="menu" aria-label="Menu" aria-expanded="false"><span class="burger"><i></i><i></i><i></i></span></button>
+      <div class="wordmark"><img src="assets/airtizen-logo.svg" alt="" class="logo"><span class="brand">AirTizen</span></div>
+      <div id="status-chip"><span class="dot"></span><span id="connection-state">Checking service</span></div>
+      <span id="clock">--:--</span>
+    </header>
+
+    <main id="home">
+      <img class="hero-logo" src="assets/airtizen-logo.svg" alt="">
+      <p class="eyebrow">AirPlay Receiver</p>
       <h1 id="hero-status" aria-live="polite">Connecting to receiver…</h1>
       <p id="hero-detail">Checking the AirTizen service.</p>
-      <div id="receiver-name">AirTizen TV</div>
-      <div class="instructions"><span class="step">1</span>Connect your Apple device to the same Wi-Fi.<br><span class="step">2</span>Open AirPlay and choose the receiver above.</div>
-      <div id="now" class="hidden"><img id="cover-art" src="assets/airtizen-logo.png" alt="Album artwork"><div class="music-copy"><div class="eyebrow">NOW PLAYING</div><div id="track-title"></div><div id="track-artist"></div><div id="device-name"></div><div id="media-state"></div></div></div>
+      <div id="receiver-card" class="glass">
+        <span class="card-label">Select this TV in AirPlay</span>
+        <span id="receiver-name">AirTizen TV</span>
+      </div>
+      <ol class="steps">
+        <li><b>1</b>Join the same Wi-Fi</li>
+        <li><b>2</b>Open AirPlay on iPhone, iPad or Mac</li>
+        <li><b>3</b>Choose <em id="receiver-name-step">AirTizen TV</em></li>
+      </ol>
       <p id="capability-note">Experimental receiver · TV compatibility has not been verified.</p>
-      <div class="actions"><button id="receiver-action" data-action="start">Start receiver</button><button id="settings-action" data-action="settings" class="secondary">Settings</button></div>
     </main>
-    <footer><span id="connection-state">Checking service</span><span>AirTizen · <span id="app-version">2.2.2</span></span></footer>
+
+    <section id="now" class="hidden" aria-live="polite">
+      <div class="art-wrap"><img id="cover-art" src="assets/airtizen-logo.svg" alt="Album artwork"><div class="art-shine"></div></div>
+      <div class="music-copy">
+        <div class="source"><span class="eyebrow">Now playing</span><span id="device-name"></span></div>
+        <div id="track-title"></div>
+        <div id="track-artist"></div>
+        <div id="track-album"></div>
+        <div class="progress"><div id="progress-fill"></div></div>
+        <div class="times"><span id="time-elapsed"></span><span id="time-remaining"></span></div>
+        <div class="badges"><span id="quality-badge" class="badge"></span><span id="eq-badge" class="badge accent hidden">EQ</span><span id="media-state" class="badge"></span></div>
+      </div>
+    </section>
+
+    <footer><span id="footer-hint">Press OK to open the menu</span><span>AirTizen · <span id="app-version">2.2.2</span></span></footer>
   </div>
+
   <div id="photo-overlay" class="hidden"><img id="photo-a" alt="Shared AirPlay photo"><img id="photo-b" alt="Shared AirPlay photo"></div>
   <div id="share-overlay" class="hidden"><video id="shared-video" autoplay playsinline></video><div id="share-play-hint" class="hidden">Press OK to play</div></div>
   <div id="video-overlay" class="hidden"><video id="mirror-video" autoplay muted playsinline></video></div>
-  <section id="settings-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title">
-    <h2 id="settings-title">Settings</h2>
-    <p>Keep the receiver on this screen while streaming.</p>
-    <button id="developer-toggle" data-action="developer" aria-pressed="false">Developer mode: Off</button>
-    <p class="muted">Show service details and recent logs when troubleshooting.</p>
-    <button id="diagnostics-action" data-action="diagnostics" class="secondary hidden">Open diagnostics</button>
-    <button id="discovery-toggle" data-action="discovery" class="secondary hidden">Discovery profile: Native</button>
-    <p id="discovery-note" class="muted hidden">UxPlay test copies discovery metadata for compatibility testing. It does not add the advertised codecs or protocols. Switching disconnects active streams; reopen the iPhone AirPlay picker.</p>
-    <button data-action="close" class="secondary">Done</button>
+
+  <div id="scrim" class="hidden"></div>
+  <nav id="sidebar" aria-label="AirTizen menu" aria-hidden="true">
+    <div class="side-brand"><img src="assets/airtizen-logo.svg" alt="" class="logo"><span>AirTizen</span></div>
+    <button class="nav" id="nav-home" data-action="home"><i class="ico ico-home"></i>Home</button>
+    <button class="nav" id="nav-eq" data-action="panel" data-panel="eq-panel"><i class="ico ico-eq"></i>Equalizer</button>
+    <button class="nav" id="nav-receiver" data-action="panel" data-panel="receiver-panel"><i class="ico ico-receiver"></i>Receiver</button>
+    <button class="nav" id="settings-action" data-action="panel" data-panel="settings-overlay"><i class="ico ico-settings"></i>Settings</button>
+    <button class="nav hidden" id="diagnostics-action" data-action="panel" data-panel="log-overlay"><i class="ico ico-dev"></i>Diagnostics</button>
+    <button class="nav" id="nav-about" data-action="panel" data-panel="about-panel"><i class="ico ico-about"></i>About</button>
+    <div class="side-foot"><span id="side-state">Checking service</span></div>
+  </nav>
+
+  <section id="receiver-panel" class="panel hidden" role="dialog" aria-labelledby="receiver-title">
+    <h2 id="receiver-title">Receiver</h2>
+    <div class="rows">
+      <div class="row"><span>AirPlay name</span><b id="info-name">AirTizen TV</b></div>
+      <div class="row"><span>Service</span><b id="info-service">—</b></div>
+      <div class="row"><span>Sender</span><b id="info-device">None</b></div>
+      <div class="row"><span>Audio</span><b id="info-audio">—</b></div>
+    </div>
+    <button id="receiver-action" data-action="start">Start receiver</button>
+    <p class="muted">Only one sender plays at a time. A new device takes over and the previous one is disconnected.</p>
   </section>
-  <section id="log-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="log-title">
-    <h2 id="log-title">Developer diagnostics</h2>
+
+  <section id="eq-panel" class="panel wide hidden" role="dialog" aria-labelledby="eq-title">
+    <div class="panel-head"><h2 id="eq-title">Equalizer</h2><span class="muted">32-band graphic EQ · 64-bit processing · bit-perfect when flat</span></div>
+    <div class="toolbar">
+      <button id="eq-toggle" data-action="eq-toggle" aria-pressed="false">EQ: Off</button>
+      <button id="eq-preset" data-action="eq-preset">Preset: Flat</button>
+      <button id="eq-headroom" data-action="eq-headroom">Headroom: Auto</button>
+      <button id="eq-reset" data-action="eq-reset">Reset</button>
+    </div>
+    <div id="eq-stage">
+      <canvas id="eq-curve" width="1216" height="300"></canvas>
+      <div id="eq-bands" tabindex="0" role="slider" aria-label="Equalizer bands" aria-valuemin="-12" aria-valuemax="12" aria-valuenow="0"></div>
+    </div>
+    <div id="eq-readout"><span id="eq-band-label">1 kHz</span><span id="eq-band-value">0.0 dB</span><span id="eq-preamp">Preamp 0.0 dB</span><span class="muted">◀ ▶ band · ▲ ▼ gain · Back to exit</span></div>
+  </section>
+
+  <section id="settings-overlay" class="panel hidden" role="dialog" aria-labelledby="settings-title">
+    <h2 id="settings-title">Settings</h2>
+    <p class="muted">Keep AirTizen open while streaming. All settings are saved on this TV.</p>
+    <button id="developer-toggle" data-action="developer" aria-pressed="false">Developer mode: Off</button>
+    <p class="muted">Shows diagnostics, receiver logs and protocol options.</p>
+    <button id="open-diagnostics" data-action="panel" data-panel="log-overlay" class="hidden">Open diagnostics</button>
+    <button id="discovery-toggle" data-action="discovery" class="hidden">Discovery profile: Native</button>
+    <p id="discovery-note" class="muted hidden">UxPlay test copies discovery metadata for compatibility testing. It does not add the advertised codecs or protocols. Switching disconnects active streams; reopen the iPhone AirPlay picker.</p>
+  </section>
+
+  <section id="log-overlay" class="panel wide hidden" role="dialog" aria-labelledby="log-title">
+    <h2 id="log-title">Diagnostics</h2>
     <div id="runtime-details"></div>
     <pre id="full-log"></pre>
-    <div class="diagnostic-actions"><button data-action="clear" class="secondary">Clear local log</button><button data-action="close" class="secondary">Back</button></div>
+    <div class="diagnostic-actions"><button data-action="clear">Clear local log</button></div>
   </section>
+
+  <section id="about-panel" class="panel hidden" role="dialog" aria-labelledby="about-title">
+    <img src="assets/airtizen-logo.svg" alt="" class="about-logo">
+    <h2 id="about-title">AirTizen</h2>
+    <p class="muted">AirPlay audio, screen mirroring, video and photos for Samsung Tizen TVs.</p>
+    <div class="rows">
+      <div class="row"><span>Version</span><b id="about-version">2.2.2</b></div>
+      <div class="row"><span>Platform</span><b id="about-platform">—</b></div>
+    </div>
+    <button data-action="home">Back to Home</button>
+  </section>
+
   <script src="js/platform.js"></script>
   <script src="js/embedded-receiver.js"></script>
   <script src="js/native-bridge.js"></script>
@@ -48,6 +134,7 @@
   <script src="js/share.js"></script>
   <script src="js/video-mse.js"></script>
   <script src="js/video.js"></script>
+  <script src="js/eq.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

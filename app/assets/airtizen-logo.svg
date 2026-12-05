@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="base" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1a1f3d"/>
+      <stop offset="0.55" stop-color="#0d1126"/>
+      <stop offset="1" stop-color="#05060f"/>
+    </linearGradient>
+    <radialGradient id="glowA" cx="0.22" cy="0.18" r="0.75">
+      <stop offset="0" stop-color="#5b8cff" stop-opacity="0.85"/>
+      <stop offset="1" stop-color="#5b8cff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowB" cx="0.9" cy="0.95" r="0.7">
+      <stop offset="0" stop-color="#c25bff" stop-opacity="0.75"/>
+      <stop offset="1" stop-color="#c25bff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.34"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="wave" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#8fd3ff"/>
+      <stop offset="0.5" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#d6a8ff"/>
+    </linearGradient>
+    <linearGradient id="prism" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#dfe6ff"/>
+    </linearGradient>
+    <clipPath id="tile"><rect width="512" height="512" rx="116"/></clipPath>
+  </defs>
+  <g clip-path="url(#tile)">
+    <rect width="512" height="512" fill="url(#base)"/>
+    <rect width="512" height="512" fill="url(#glowA)"/>
+    <rect width="512" height="512" fill="url(#glowB)"/>
+    <path d="M0 0H512V196C392 236 128 236 0 186Z" fill="url(#sheen)"/>
+  </g>
+  <rect x="3" y="3" width="506" height="506" rx="113" fill="none" stroke="#ffffff" stroke-opacity="0.22" stroke-width="6"/>
+  <g fill="none" stroke="url(#wave)" stroke-linecap="round">
+    <path d="M131 318A132 132 0 1 1 381 318" stroke-width="22" stroke-opacity="0.55"/>
+    <path d="M181 300A80 80 0 1 1 331 300" stroke-width="22"/>
+  </g>
+  <path fill-rule="evenodd" fill="url(#prism)" d="M256 258C262 258 266 261 269 266L339 382C345 393 338 404 326 404H292C287 404 284 402 282 398L256 352L230 398C228 402 225 404 220 404H186C174 404 167 393 173 382L243 266C246 261 250 258 256 258ZM256 304L235 340H277Z"/>
+</svg>

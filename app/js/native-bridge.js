@@ -163,6 +163,14 @@
     });
   };
 
+  NativeBridge.prototype.eq = function(settings, cb){
+    if (!/^[01],-?\d{1,3}(,-?\d{1,3}){32}$/.test(settings)) { if (cb) cb({ok:false,error:'invalid eq settings'}); return; }
+    xhrJson('POST', '/eq/' + settings, null, function(res){
+      if (!res || !res.ok) log('eq update failed: ' + (res && res.error ? res.error : 'unknown'));
+      if (cb) cb(res || {ok:false});
+    });
+  };
+
   NativeBridge.prototype.status = function(cb){
     var self = this;
     if (cb) self.statusWaiters.push(cb);

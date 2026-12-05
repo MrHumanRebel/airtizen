@@ -5,6 +5,7 @@
 #include "airtizen_photo.h"
 #include "airtizen_playback.h"
 #include "airtizen_mdns.h"
+#include "airtizen_eq.h"
 #include "raop.h"
 #include <pthread.h>
 #include <stdio.h>
@@ -113,13 +114,12 @@ static void cb_audio_process(void *cls, pcm_data_struct *data, const char *name,
     if (rc != 0) { pthread_mutex_unlock(&g_audio_lock); fail("audio_open_failed"); return; }
     length = (size_t)data->data_len;
     while (offset < length) {
-        size_t bytes = length - offset, i, written = 0;
+        size_t bytes = length - offset, written = 0;
         if (bytes > sizeof(scaled)) bytes = sizeof(scaled);
-        for (i = 0; i < bytes / 2; ++i) {
-            int16_t sample;
-            memcpy(&sample, (const unsigned char *)data->data + offset + i * 2, 2);
-            scaled[i] = (int16_t)(sample * gain);
-        }
+        bytes -= bytes % (2 * data->channels);
+        memcpy(scaled, (const unsigned char *)data->data + offset, bytes);
+        /* Graphic EQ; flat/disabled settings keep the exact legacy gain path. */
+        airtizen_eq_process(scaled, bytes / (2 * data->channels), data->channels, data->sample_rate, gain);
         while (written < bytes) {
             rc = airtizen_audio_write((unsigned char *)scaled + written, bytes - written);
             if (rc <= 0 || (size_t)rc > bytes - written) {

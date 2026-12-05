@@ -55,8 +55,14 @@ class GUI(unittest.TestCase):
         self.assertEqual(self.errors,[])
         self.context.close()
 
+    def open_panel(self, nav):
+        if self.ui.locator('#sidebar').get_attribute('aria-hidden')=='true':
+            self.ui.locator('#menu-button').click()
+        self.ui.locator(nav).click()
+
     def test_real_bridge_and_control(self):
         self.assertIn('Host test mode',self.ui.locator('#capability-note').inner_text())
+        self.open_panel('#nav-receiver')
         self.ui.get_by_role('button',name='Stop receiver',exact=True).click()
         self.ui.get_by_role('heading',name='Receiver stopped',exact=True).wait_for()
         self.ui.get_by_role('button',name='Start receiver',exact=True).click()
@@ -64,7 +70,7 @@ class GUI(unittest.TestCase):
 
     def test_developer_toggle_and_logs(self):
         self.assertFalse(self.ui.locator('#log-overlay').is_visible())
-        self.ui.get_by_role('button',name='Settings',exact=True).click()
+        self.open_panel('#settings-action')
         self.assertFalse(self.ui.locator('#diagnostics-action').is_visible())
         self.assertFalse(self.ui.locator('#discovery-toggle').is_visible())
         self.ui.get_by_role('button',name='Developer mode: Off').click()
@@ -72,14 +78,15 @@ class GUI(unittest.TestCase):
         self.ui.get_by_role('button',name='Open diagnostics').click()
         self.assertIn('RAOP listener started',self.ui.locator('#full-log').inner_text())
         self.assertIn('WebAssembly:',self.ui.locator('#runtime-details').inner_text())
-        self.page.keyboard.press('Escape')
+        self.assertTrue(self.ui.locator('#diagnostics-action').is_visible())
+        self.page.keyboard.press('Escape');self.page.keyboard.press('Escape')
         self.assertFalse(self.ui.locator('#log-overlay').is_visible())
-        self.ui.get_by_role('button',name='Settings',exact=True).click()
+        self.open_panel('#settings-action')
         self.assertTrue(self.ui.get_by_role('button',name='Developer mode: On').is_visible())
 
     def test_developer_discovery_profile_switch(self):
         try:
-            self.ui.get_by_role('button',name='Settings',exact=True).click()
+            self.open_panel('#settings-action')
             self.ui.get_by_role('button',name='Developer mode: Off').click()
             expect(self.ui.locator('#discovery-note')).to_be_visible()
             expect(self.ui.get_by_role('button',name='Discovery profile: UxPlay test')).to_be_visible()
@@ -97,8 +104,8 @@ class GUI(unittest.TestCase):
             panel=self.ui.locator('#log-overlay').bounding_box()
             for button in self.ui.locator('#log-overlay button').all():
                 box=button.bounding_box();self.assertLessEqual(box['y']+box['height'],panel['y']+panel['height'])
-            self.page.keyboard.press('Escape')
-            self.ui.get_by_role('button',name='Settings',exact=True).click()
+            self.page.keyboard.press('Escape');self.page.keyboard.press('Escape')
+            self.open_panel('#settings-action')
             self.ui.get_by_role('button',name='Discovery profile: UxPlay test').click()
             expect(self.ui.get_by_role('button',name='Discovery profile: Native')).to_be_visible()
             for button in self.ui.locator('#settings-overlay button:visible').all():
@@ -140,21 +147,78 @@ class GUI(unittest.TestCase):
         self.assertEqual(restores,['http://127.0.0.1:45110/discovery/uxplay-test'])
         self.assertEqual(self.page.evaluate("localStorage.getItem('airtizen.discovery-profile')"),'uxplay-test')
 
+    def focused(self):
+        return self.ui.evaluate('document.activeElement && document.activeElement.id')
+
     def test_remote_navigation_and_layout(self):
-        self.ui.locator('#receiver-action').focus()
-        self.page.keyboard.press('ArrowRight')
-        self.assertEqual(self.ui.locator(':focus').get_attribute('id'),'settings-action')
+        self.assertEqual(self.focused(),'menu-button')
         self.page.keyboard.press('Enter')
+        expect(self.ui.locator('#sidebar')).to_have_attribute('aria-hidden','false')
+        self.assertEqual(self.focused(),'nav-home')
+        for _ in range(3): self.page.keyboard.press('ArrowDown')
+        self.assertEqual(self.focused(),'settings-action')
+        self.page.keyboard.press('ArrowRight')
         self.assertTrue(self.ui.locator('#settings-overlay').is_visible())
+        self.assertEqual(self.focused(),'developer-toggle')
         self.page.keyboard.press('Escape')
-        self.assertEqual(self.ui.locator(':focus').get_attribute('id'),'settings-action')
-        for selector in ('header','main','footer','#receiver-action','#settings-action'):
+        self.assertEqual(self.focused(),'settings-action')
+        self.page.keyboard.press('ArrowUp');self.page.keyboard.press('ArrowUp')
+        self.assertEqual(self.focused(),'nav-eq')
+        self.page.keyboard.press('Enter')
+        self.assertTrue(self.ui.locator('#eq-panel').is_visible())
+        self.assertFalse(self.ui.locator('#settings-overlay').is_visible())
+        for _ in range(4): self.page.keyboard.press('ArrowRight')
+        self.assertEqual(self.focused(),'eq-bands')
+        for selector in ('#eq-panel','#eq-stage','#eq-readout'):
+            box=self.ui.locator(selector).bounding_box()
+            self.assertGreaterEqual(box['x'],0);self.assertLessEqual(box['x']+box['width'],1920);self.assertLessEqual(box['y']+box['height'],1080)
+        self.page.keyboard.press('Escape');self.page.keyboard.press('Escape');self.page.keyboard.press('Escape')
+        expect(self.ui.locator('#sidebar')).to_have_attribute('aria-hidden','true')
+        self.assertEqual(self.focused(),'menu-button')
+        for selector in ('#topbar','#home','footer','#menu-button'):
             box=self.ui.locator(selector).bounding_box()
             self.assertGreaterEqual(box['x'],0)
             self.assertGreaterEqual(box['y'],0)
             self.assertLessEqual(box['x']+box['width'],1920)
             self.assertLessEqual(box['y']+box['height'],1080)
         self.page.screenshot(path='/tmp/airtizen-ui.png')
+
+    def test_graphic_eq_persists_and_reaches_receiver(self):
+        origin='http://127.0.0.1:'+str(self.server.server_port)
+        sent=[]
+        def proxy(route):
+            if '/eq/' in route.request.url: sent.append(route.request.url.split('/eq/',1)[1])
+            response=route.fetch(headers=dict(route.request.headers,origin='null'))
+            route.fulfill(response=response,headers=dict(response.headers,**{'access-control-allow-origin':origin}))
+        self.page.route('http://127.0.0.1:45110/**',proxy)
+        self.page.goto(origin+'/index.html')
+        expect(self.page.get_by_role('heading',name='Receiver test mode')).to_be_visible()
+        self.page.locator('#menu-button').click();self.page.locator('#nav-eq').click()
+        expect(self.page.locator('#eq-bands .band')).to_have_count(32)
+        self.page.locator('#eq-preset').click()
+        expect(self.page.locator('#eq-preset')).to_have_text('Preset: Bass Boost')
+        expect(self.page.locator('#eq-toggle')).to_have_text('EQ: On')
+        self.page.locator('#eq-bands').focus()
+        for _ in range(4): self.page.keyboard.press('ArrowRight')
+        self.page.keyboard.press('ArrowUp');self.page.keyboard.press('ArrowUp')
+        expect(self.page.locator('#eq-band-value')).to_have_text('+1.0 dB')
+        expect(self.page.locator('#eq-preset')).to_have_text('Preset: Custom')
+        saved=json.loads(self.page.evaluate("localStorage.getItem('airtizen.eq')"))
+        self.assertTrue(saved['enabled']);self.assertEqual(len(saved['gains']),32);self.assertEqual(saved['gains'][19],10)
+        expected=self.page.evaluate('AirTizenEq.csv()')
+        for _ in range(40):
+            if sent and sent[-1]==expected: break
+            self.page.wait_for_timeout(50)
+        self.assertEqual(sent[-1],expected)
+        sent.clear();self.page.reload()
+        expect(self.page.get_by_role('heading',name='Receiver test mode')).to_be_visible()
+        for _ in range(40):
+            if sent: break
+            self.page.wait_for_timeout(50)
+        self.assertEqual(sent[-1],expected)
+        self.page.evaluate("localStorage.removeItem('airtizen.eq')")
+        flat=urllib.request.Request('http://127.0.0.1:45110/eq/0,0'+',0'*32,method='POST',headers={'X-AirTizen-Control':'1'})
+        urllib.request.urlopen(flat,timeout=3).close()
 
     def test_embedded_module_uses_tv_network(self):
         self.context.add_init_script("""window.tizen={systeminfo:{getPropertyValue:function(name,ok,error){
@@ -227,7 +291,9 @@ class GUI(unittest.TestCase):
         self.assertEqual(self.ui.locator('#device-name img').count(),0)
         expect(self.ui.locator('#track-title')).to_have_text(data['nowPlaying']['title'])
         self.assertEqual(self.ui.locator('#track-title script').count(),0)
-        for selector in ('#now', '#track-title', '#track-artist', 'footer'):
+        expect(self.ui.locator('#now')).to_be_visible()
+        expect(self.ui.locator('#home')).not_to_be_visible()
+        for selector in ('#now', '#track-title', '#track-artist', '#cover-art', '.progress'):
             box=self.ui.locator(selector).bounding_box()
             self.assertGreaterEqual(box['x'],0)
             self.assertLessEqual(box['x']+box['width'],1920)

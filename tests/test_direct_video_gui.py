@@ -184,13 +184,15 @@ class DirectVideo(unittest.TestCase):
                 module = ui.locator('#receiver-module')
                 expect(module).to_have_css('width', '1920px')
                 self.assertEqual(ui.evaluate('nativeCommands'), ['airtizen-video-on'])
-                ui.locator('#settings-action').focus()
+                # Remote keys, as on the TV: the native video layer covers the page.
+                ui.locator('#menu-button').focus()
                 page.keyboard.press('Enter')
+                ui.locator('#settings-action').click()
                 ui.get_by_role('button',name='Developer mode: Off').click()
                 ui.get_by_role('button',name='Open diagnostics').click()
                 expect(ui.locator('#runtime-details')).to_contain_text('TV presentation average: 178.327 ms')
                 expect(ui.locator('#runtime-details')).to_contain_text('excludes sender/network/panel')
-                page.keyboard.press('Escape')
+                page.keyboard.press('Escape');page.keyboard.press('Escape')
                 photo = urllib.request.Request('http://127.0.0.1:5000/photo', method='PUT',
                     data=(ROOT/'tests/fixtures/photo.jpg').read_bytes(), headers={'X-Apple-Session-ID':'direct-photo','X-Apple-AssetKey':'one'})
                 urllib.request.urlopen(photo, timeout=3).close()

@@ -38,7 +38,11 @@ curl -fsS -X POST -H 'X-AirTizen-Control: 1' http://127.0.0.1:45110/start
 
 Stop the manually launched runtime before integration tests; tests never kill someone else's service. Host audio is a test sink and produces no audible sound. Status reports `host_stub` rather than pretending audio was played. The control API accepts only its loopback Host and, when supplied, the opaque `null` Origin used by packaged web apps. The WGT creates a fresh 256-bit random control token at startup and passes it directly into the native embed. Status/media requests and POST controls require that token; image URLs carry generation-bound access plus the token. Preflight responses disclose no protected data. Host development retains the header-only test mode unless `AIRTIZEN_CONTROL_TOKEN` is set. See [control-channel authentication](docs/CONTROL_CHANNEL.md). Verify the actual WGT Origin on the TV before enabling additional origins.
 
-The UI keeps diagnostics hidden by default. Settings → Developer mode exposes receiver logs and protocol state; Blue opens diagnostics when developer mode is enabled. Arrows, OK and Back work without a mouse. Developer mode and discovery-profile preferences persist when the platform permits local storage. The UI defaults to the experimental `uxplay-test` profile used successfully in PR #27; selecting Native remains supported. This changes negotiation metadata, not the implemented protocol set.
+The TV UI uses a lightweight "liquid glass" style designed for Tizen 3.0 GPUs: no backdrop blur, no CSS custom properties, and only transform/opacity animations. While a sender streams audio, a full-screen Now Playing view shows the artwork, an artwork-derived gradient, metadata, progress and codec badges. The top-left menu button (OK, Left or Red on the remote) opens an animated sidebar holding every control: Equalizer, Receiver start/stop, Settings, Diagnostics (developer mode only) and About. Arrows, OK and Back work without a mouse. Developer mode, discovery profile and equalizer preferences persist in local storage. The UI defaults to the experimental `uxplay-test` profile used successfully in PR #27; selecting Native remains supported. This changes negotiation metadata, not the implemented protocol set.
+
+The 32-band graphic equalizer (20 Hz–20 kHz, ±12 dB) runs in the native PCM path in 64-bit floating point with TPDF dither. Iterative gain correction makes the combined response match each slider at its centre frequency. Disabled or flat settings are bit-exact. The UI sends settings to the authenticated control endpoint `POST /eq/<enabled>,<preamp>,<g0>,…,<g31>` (tenths of a dB).
+
+Only one sender streams at a time. A new sender's session evicts the previous connection. A repeated audio SETUP on one connection, such as a track change, restarts the audio stream instead of disconnecting.
 
 ## Build and release
 
@@ -66,4 +70,4 @@ See [production readiness and research](docs/PRODUCTION_READINESS.md) for eviden
 - `tests/`: native, protocol, browser and packaging regression tests.
 - `scripts/`: build, versioning, staging and signed-package validation.
 
-The logo remains the supplied AirTizen artwork. Third-party code has separate licensing obligations; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+The logo source is `app/assets/airtizen-logo.svg`; launcher icons are rasterized from it. Third-party code has separate licensing obligations; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

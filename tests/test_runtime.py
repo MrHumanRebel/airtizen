@@ -131,6 +131,17 @@ class Runtime(unittest.TestCase):
         for path in ('/status-not-a-route', '/start/extra', '/stop?x=1'):
             self.assertEqual(http(path)[0], 404)
 
+    def test_graphic_eq_control(self):
+        flat = '/eq/1,0' + ',0' * 32
+        boosted = '/eq/1,-60' + ',30' * 16 + ',-20' * 16
+        self.assertEqual(http(boosted, 'POST')[0], 403)
+        code, body = http(boosted, 'POST', {'X-AirTizen-Control': '1'})
+        self.assertEqual((code, body['eq']), (200, 'active'))
+        for invalid in ('/eq/1,0', '/eq/3' + ',0' * 33, '/eq/1,0' + ',0' * 31 + ',x', flat + ','):
+            self.assertEqual(http(invalid, 'POST', {'X-AirTizen-Control': '1'})[0], 400)
+        code, body = http(flat, 'POST', {'X-AirTizen-Control': '1'})
+        self.assertEqual((code, body['eq']), (200, 'bypass'))
+
     def test_control_requires_header(self):
         self.assertEqual(http('/stop', 'POST')[0], 403)
         self.assertEqual(http()[1]['service'], 'running')
