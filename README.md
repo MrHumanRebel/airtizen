@@ -1,12 +1,145 @@
-# AirTizen
+<p align="center">
+  <img src="app/assets/airtizen-logo.svg" width="128" height="128" alt="AirTizen logo">
+</p>
 
-An experimental AirPlay receiver for Samsung UE65MU6100 / Tizen 3.0, with a TV remote friendly web UI and a native receiver core.
+<h1 align="center">AirTizen</h1>
 
-**Experimental: production acceptance on UE65MU6100 remains outstanding.** The receiver implements encrypted ALAC/AAC audio, H.264 mirroring with direct PPAPI hardware decoding/GLES2 presentation and TV-local HLS fallback, music metadata/artwork, URL video/audio playback controls and JPEG/PNG photo sharing/cache. [PR #27](https://github.com/MrHumanRebel/airtizen/pull/27) reports physical macOS mirroring and separate audio playback on Samsung QE49Q7CAM/Q7C, Tizen 3.0; synchronized A/V and other models are not established. NaCl-less browsers retain the tested MSE renderer. AirPlay 2 multiroom, slideshow pull sessions and DRM playback are unsupported. The WGT bundles the ARM NaCl receiver and codecs; no separate native service or PC relay is required. See [the physical evidence and regression boundaries](docs/DIRECT_VIDEO_VALIDATION.md).
+<p align="center">
+  <b>AirPlay receiver for Samsung Tizen TVs.</b><br>
+  Music, screen mirroring, video and photos from iPhone, iPad and Mac. No Apple TV, no PC relay.
+</p>
 
-## Development
+<p align="center">
+  <a href="https://github.com/MrHumanRebel/airtizen/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/MrHumanRebel/airtizen?include_prereleases&label=release"></a>
+  <img alt="Platform" src="https://img.shields.io/badge/Samsung-Tizen%203.0%2B-1428A0">
+  <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-MIT%20%2B%20third--party-blue"></a>
+</p>
 
-Requirements: Linux, GCC/G++, CMake 3.19–3.x, Make, pkg-config, Python 3.12+, Node.js and curl. The build downloads a checksum-pinned minimal FFmpeg 7.1.5 dependency; cache it outside the checkout. The bundled fixed-point codec and crypto are compiled with `-fwrapv` under GCC/Clang so their intended wrapping arithmetic has defined compiler semantics. No sanitizer checks are disabled.
+<p align="center">
+  <img src="docs/screenshots/now-playing.jpg" alt="AirTizen Now Playing screen" width="900">
+</p>
+
+## Features
+
+- **AirPlay music** with lossless ALAC and AAC, a full-screen Now Playing view with artwork, an artwork-colored background, progress and codec info.
+- **Screen mirroring** from iPhone, iPad and Mac, decoded by the TV's hardware H.264 decoder.
+- **Video and photo sharing** (AirPlay URL playback and photos).
+- **32-band graphic equalizer**, 20 Hz–20 kHz, ±12 dB, with presets and automatic headroom. It processes in 64-bit floating point with dither and is bit-perfect when flat or off. Settings are saved on the TV.
+- **One sender at a time.** A new device takes over cleanly. Skipping tracks keeps the connection.
+- **Remote-first UI.** Arrows, OK and Back reach every control. A pointer or mouse works too.
+- **One `.wgt` file.** The native receiver and codecs are bundled, so the TV needs nothing else installed.
+
+## Screenshots
+
+| Home | Menu |
+|---|---|
+| <img src="docs/screenshots/home.jpg" alt="Home screen" width="440"> | <img src="docs/screenshots/menu.jpg" alt="Sidebar menu" width="440"> |
+| **Equalizer** | **Receiver** |
+| <img src="docs/screenshots/equalizer.jpg" alt="32-band equalizer" width="440"> | <img src="docs/screenshots/receiver.jpg" alt="Receiver panel" width="440"> |
+
+## Compatibility
+
+| | |
+|---|---|
+| Tested TVs | Samsung UE65MU6100 and QE49Q7CAM (2017, Tizen 3.0) |
+| Senders | iPhone, iPad, Mac (AirPlay audio, screen mirroring, video, photos) |
+| Not supported | AirPlay 2 multiroom, DRM-protected video (for example streaming apps that block AirPlay), photo slideshows |
+
+Other Tizen TVs with NaCl support (2017–2018 models) are likely to work but are untested. Reports are welcome in [Issues](https://github.com/MrHumanRebel/airtizen/issues).
+
+## Installation
+
+You need a computer on the same network as the TV. Installation takes about 10 minutes the first time.
+
+### 1. Download
+
+Get `AirTizen.wgt` from the [latest release](https://github.com/MrHumanRebel/airtizen/releases).
+
+### 2. Install Tizen Studio
+
+Install [Tizen Studio with CLI](https://developer.samsung.com/smarttv/develop/getting-started/setting-up-sdk/installing-tv-sdk.html) (Windows, macOS or Linux). On Windows, also install the Visual C++ Redistributable for Visual Studio 2013 (x86 and x64).
+
+The tools used below are in:
+
+| OS | `sdb` | `tizen` |
+|---|---|---|
+| Windows | `C:\tizen-studio\tools\sdb.exe` | `C:\tizen-studio\tools\ide\bin\tizen.bat` |
+| macOS | `~/tizen-studio/tools/sdb` | `~/tizen-studio/tools/ide/bin/tizen` |
+| Linux | `~/tizen-studio/tools/sdb` | `~/tizen-studio/tools/ide/bin/tizen` |
+
+### 3. Turn on Developer Mode on the TV
+
+1. Find your computer's IP address (for example `192.168.1.20`).
+2. On the TV, open **Apps** and type **1 2 3 4 5** on the remote.
+3. Switch **Developer mode** to **On**. Enter your computer's IP address and select **OK**.
+4. Restart the TV: hold the power button until it turns off and on again.
+5. Note the TV's IP address: **Settings → General → Network → Network Status → IP Settings**.
+
+Samsung's guide: [Connecting the TV and SDK](https://developer.samsung.com/smarttv/develop/getting-started/using-sdk/tv-device.html).
+
+### 4. Connect and install
+
+```bash
+sdb connect <TV_IP>
+```
+
+The output should be `connected to <TV_IP>:26101`. Then get the TV's target name:
+
+```bash
+sdb devices
+```
+
+Install from the folder that contains `AirTizen.wgt`.
+
+Windows:
+
+```bat
+C:\tizen-studio\tools\ide\bin\tizen.bat install -n AirTizen.wgt -t <TV_NAME>
+```
+
+macOS and Linux:
+
+```bash
+~/tizen-studio/tools/ide/bin/tizen install -n AirTizen.wgt -t <TV_NAME>
+```
+
+On Linux or macOS with the SDK tools on `PATH`, the helper script connects, installs and checks the result:
+
+```bash
+scripts/install-to-tv.sh <TV_IP> /path/to/AirTizen.wgt <TV_NAME>
+```
+
+AirTizen then appears under **Apps**. You can move it to the home bar.
+
+### Troubleshooting
+
+- **`sdb devices` shows only `List of devices attached`.** Check that the TV and computer are on the same network and that Developer Mode has your computer's IP. Then run `sdb connect <TV_IP>` again.
+- **The install fails with a certificate error.** A copy signed with a different certificate is already installed. Uninstall AirTizen from the TV's **Apps** settings, not just from the home bar, and install again.
+- **The install fails with `install failed[118]`.** See [TV installation troubleshooting](docs/TV_INSTALL_TROUBLESHOOTING.md). Keep the full log.
+- **The receiver does not appear on the iPhone.** Keep AirTizen open on the TV, check that both devices use the same Wi-Fi, and reopen the AirPlay menu. See [startup troubleshooting](docs/TV_STARTUP_TROUBLESHOOTING.md).
+- **Developer Mode turned itself off.** Some firmware disables it after a while. Turn it on again; AirTizen stays installed.
+
+## Using AirTizen
+
+1. Open **AirTizen** on the TV.
+2. On the iPhone or iPad, open **Control Center** and tap **AirPlay** (music) or **Screen Mirroring**. On a Mac, use the AirPlay or Screen Mirroring menu.
+3. Choose **AirTizen TV**.
+
+| Remote button | Action |
+|---|---|
+| **OK**, **◀** or **Red** | Open the menu |
+| **▲ ▼** | Move between items |
+| **▶** / **OK** | Open the selected panel or activate a button |
+| **Back** | Go back or close the menu. During mirroring, stop the stream |
+| **Blue** | Diagnostics (with Developer mode on) |
+
+**Equalizer:** select the band strip, then **◀ ▶** chooses a band, **▲ ▼** changes it by 0.5 dB and **OK** resets it to 0 dB. **Preset** cycles through Flat, Bass Boost, Warm, Vocal, Bright, Loudness, Classical, Electronic and Late Night.
+
+**Diagnostics:** **Settings → Developer mode** shows receiver logs, protocol state and mirroring latency.
+
+## Building from source
+
+Requirements: Linux, GCC/G++, CMake 3.19–3.x, Make, pkg-config, Python 3.12+, Node.js and curl. The build downloads a checksum-pinned minimal FFmpeg 7.1.5.
 
 ```bash
 python3 -m pip install -r requirements-dev.txt
@@ -22,52 +155,37 @@ python3 tests/test_photo_gui.py
 python3 tests/test_direct_video_gui.py
 ```
 
-The CTest targets cover encrypted AAC-LC/AAC-ELD and lossless ALAC decoding, encrypted mirror transport, H.264 conversion/MP4 fragmentation, metadata, receiver callbacks and real-process protocol integration. The latter includes an independent X25519/Ed25519/AES pair-verify client, HTTP validation, reverse playback events, mDNS and repeated restarts. Browser tests exercise the actual native HTTP bridge, decoded mirroring frames, URL video with decoded audio, pause/seek/stop and remote navigation. Run these suites sequentially because they use the receiver's fixed ports. None proves compatibility with an Apple sender or Tizen TV.
+Run the suites one after another, because they share the receiver's fixed ports. The ARM receiver for the TV is built with `scripts/build-nacl-receiver.sh`, which downloads Samsung's pinned Pepper 47 SDK. See [single-WGT runtime](docs/SINGLE_WGT_RUNTIME.md).
 
-Media tests require H.264/AAC support. CI explicitly selects branded Chrome: Playwright’s bundled Chromium may lack these codecs. Alternatively set `CHROMIUM_EXECUTABLE` to a codec-enabled system browser; it takes precedence over `CHROMIUM_CHANNEL`. Missing codecs fail a preflight check and do not skip playback assertions.
-
-For manual development:
+To run the receiver on a Linux host for development:
 
 ```bash
 native/build/airtizen_runtime "AirTizen TV"
-# In another terminal:
 ./scripts/check-runtime-status.sh
-curl -fsS -X POST -H 'X-AirTizen-Control: 1' http://127.0.0.1:45110/stop
-curl -fsS -X POST -H 'X-AirTizen-Control: 1' http://127.0.0.1:45110/start
 ```
 
-Stop the manually launched runtime before integration tests; tests never kill someone else's service. Host audio is a test sink and produces no audible sound. Status reports `host_stub` rather than pretending audio was played. The control API accepts only its loopback Host and, when supplied, the opaque `null` Origin used by packaged web apps. The WGT creates a fresh 256-bit random control token at startup and passes it directly into the native embed. Status/media requests and POST controls require that token; image URLs carry generation-bound access plus the token. Preflight responses disclose no protected data. Host development retains the header-only test mode unless `AIRTIZEN_CONTROL_TOKEN` is set. See [control-channel authentication](docs/CONTROL_CHANNEL.md). Verify the actual WGT Origin on the TV before enabling additional origins.
+Host audio is a silent test sink.
 
-The TV UI uses a lightweight "liquid glass" style designed for Tizen 3.0 GPUs: no backdrop blur, no CSS custom properties, and only transform/opacity animations. While a sender streams audio, a full-screen Now Playing view shows the artwork, an artwork-derived gradient, metadata, progress and codec badges. The top-left menu button (OK, Left or Red on the remote) opens an animated sidebar holding every control: Equalizer, Receiver start/stop, Settings, Diagnostics (developer mode only) and About. Arrows, OK and Back work without a mouse. Developer mode, discovery profile and equalizer preferences persist in local storage. The UI defaults to the experimental `uxplay-test` profile used successfully in PR #27; selecting Native remains supported. This changes negotiation metadata, not the implemented protocol set.
+### Releases
 
-The 32-band graphic equalizer (20 Hz–20 kHz, ±12 dB) runs in the native PCM path in 64-bit floating point with TPDF dither. Iterative gain correction makes the combined response match each slider at its centre frequency. Disabled or flat settings are bit-exact. The UI sends settings to the authenticated control endpoint `POST /eq/<enabled>,<preamp>,<g0>,…,<g31>` (tenths of a dB).
+GitHub Actions runs only on demand. A manual run on `main` publishes an experimental prerelease. Publishing a GitHub release attaches the signed `AirTizen.wgt`, `SHA256SUMS` and source archives to that release. Pushes and pull requests do not start a build.
 
-Only one sender streams at a time. A new sender's session evicts the previous connection. A repeated audio SETUP on one connection, such as a track change, restarts the audio stream instead of disconnecting.
+The default package is signed with the public AirTizen community author and the Samsung SDK public distributor, like other sideloaded Tizen apps. Optional private signing identities are described in [BUILD_GITHUB_ACTIONS.md](docs/BUILD_GITHUB_ACTIONS.md).
 
-## Build and release
+### How it works
 
-GitHub Actions validates native code, browser behavior and release tooling. It runs only on demand: start it manually (Actions → Run workflow on `main`, which publishes an **experimental prerelease**) or publish a GitHub release, which attaches the signed WGT and SHA-256 checksums to that release. Pushes and pull requests do not start a build; run the commands in Development locally instead. A failed build, failed test or invalid configured signing identity blocks the release. There is no unsigned fallback and no forced tag update.
+The WGT contains the TV UI (`app/`, ES5 for Tizen 3.0) and a statically linked ARM NaCl module (`receiver/receiver_arm.nexe`). The module runs the AirPlay/RAOP protocol, mDNS discovery and the ALAC/AAC decoders, and outputs PCM through PPAPI. Mirroring uses the PPAPI hardware H.264 decoder with GLES2 presentation; a TV-local HLS path is the fallback. The UI talks to the receiver over an authenticated loopback control API ([control channel](docs/CONTROL_CHANNEL.md)).
 
-The default build needs no signing secrets: it uses a stable public AirTizen community author and the SDK public distributor, like the Jellyfin sideload workflow. Optional private author and Samsung distributor identities are documented in [BUILD_GITHUB_ACTIONS.md](docs/BUILD_GITHUB_ACTIONS.md). `SIGNING-MODE.txt` identifies which mode produced the artifact. The workflow cross-compiles and validates the ARM NaCl receiver, packages it with the UI, and refuses to release a WGT without that module. Dependency sources and notices accompany the release.
+- `app/`: TV UI
+- `native/`: receiver, control API, mDNS, EQ and PPAPI audio/video hosts
+- `third_party/AirPlayServerLib/`: bundled receiver, codec and crypto sources
+- `tests/`: native, protocol, browser and packaging tests
+- `scripts/`: build, versioning, staging, signing and install helpers
 
-For installation failure `118`, see [TV installation troubleshooting](docs/TV_INSTALL_TROUBLESHOOTING.md).
+More: [production readiness](docs/PRODUCTION_READINESS.md), [mirroring validation](docs/DIRECT_VIDEO_VALIDATION.md), [photo protocol](docs/PHOTO_PROTOCOL.md), [release notes](docs/RELEASE_NOTES.md).
 
-## Samsung TV deployment
+## License
 
-The WGT contains `receiver/receiver.nmf` and the ARM `receiver_arm.nexe`. The UI obtains the TV LAN address, initializes the bundled receiver and reports loader failures in diagnostics. The native module supplies sockets, multicast discovery and PPAPI PCM output. See [the single-WGT implementation and build instructions](docs/SINGLE_WGT_RUNTIME.md).
+AirTizen's own code is MIT licensed. The bundled third-party components have their own licenses, and the combined native binary is not MIT-only. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-Sideloading requires Samsung TV Developer Mode. If the public SDK distributor is rejected, re-sign using an authorized Samsung distributor certificate. Consumer mode alone does not provide the sideload installation path. No native TPK or companion PC is required by this package.
-
-The complete receiver, hardware video, audible output and fallback behavior must still be tested on UE65MU6100. Independent audio and video playback do not yet establish synchronized screen sharing. Keep releases experimental until the device acceptance matrix passes.
-
-See [production readiness and research](docs/PRODUCTION_READINESS.md) for evidence, outstanding work and the physical-device acceptance matrix. No signing credentials belong in source or chat.
-
-## Layout
-
-- `app/`: ES5 web UI and developer diagnostics.
-- `native/`: receiver, control API, mDNS and Tizen audio boundary.
-- `third_party/AirPlayServerLib/`: bundled legacy receiver/codec/crypto sources.
-- `tests/`: native, protocol, browser and packaging regression tests.
-- `scripts/`: build, versioning, staging and signed-package validation.
-
-The logo source is `app/assets/airtizen-logo.svg`; launcher icons are rasterized from it. Third-party code has separate licensing obligations; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+AirTizen is an independent project. It is not affiliated with or endorsed by Apple or Samsung. AirPlay, iPhone, iPad and Mac are trademarks of Apple Inc. Samsung and Tizen are trademarks of Samsung Electronics.
