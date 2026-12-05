@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var developer = false, running = false, wasRunning = false, busy = false;
-  var menuOpen = false, panel = '', zone = 'home', timer, tickTimer, lastResult, pendingControl = null;
+  var failedPolls = 0, menuOpen = false, panel = '', zone = 'home', timer, tickTimer, lastResult, pendingControl = null;
   var artwork = -1, ambientFront = 'ambient-a', hideTimer, nowVisible = false;
   var progress = { pos: 0, dur: 0, at: 0, playing: false, visible: false, key: '' };
   var LOGO = 'assets/airtizen-logo.svg';
@@ -132,7 +132,16 @@
     url = 'http://127.0.0.1:45110/artwork/' + id;
     if (window.AirTizenControl) url = window.AirTizenControl.url(url);
     img = new Image();
-    img.onload = function () { if (artwork !== id) return; $('cover-art').src = url; paintAmbient(img); };
+    img.onload = function () {
+      var cover = $('cover-art'), prev = $('cover-prev');
+      if (artwork !== id) return;
+      /* Crossfade: the old cover sits on top and fades out over the new one. */
+      if (cover.getAttribute('src') && cover.getAttribute('src') !== LOGO) {
+        prev.src = cover.src; setClass(prev, 'show', true); void prev.offsetWidth;
+      }
+      cover.src = url; paintAmbient(img);
+      setTimeout(function () { setClass(prev, 'show', false); }, 30);
+    };
     img.onerror = function () { if (artwork === id) { $('cover-art').src = LOGO; clearAmbient(); } };
     img.src = url;
   }
@@ -177,6 +186,14 @@
     text('time-remaining', '-' + clock(progress.dur - Math.floor(elapsed)));
     /* Next update exactly when the displayed second changes. */
     if (progress.playing) tickTimer = setTimeout(tick, Math.max(50, (1 - (elapsed % 1)) * 1000 + 20));
+  }
+  /* Re-run the copy's entrance animation (track change). */
+  var trackKey = '';
+  function replayCopy() {
+    var items = document.querySelectorAll('#now .music-copy > *'), i;
+    for (i = 0; i < items.length; i++) items[i].style.webkitAnimation = items[i].style.animation = 'none';
+    void document.body.offsetWidth;
+    for (i = 0; i < items.length; i++) items[i].style.webkitAnimation = items[i].style.animation = '';
   }
   function updateProgress(track, s, playing) {
     var rate = Number(s.rate) > 0 ? Number(s.rate) : 44100;
@@ -240,6 +257,12 @@
     text('track-album', track.album || '');
     text('quality-badge', quality(s));
     text('media-state', s.audio === 'playing' ? 'Playing' : s.audio === 'host_stub' ? 'Test output' : 'Paused');
+    setClass($('media-state-badge'), 'playing', playing);
+    var key = [track.title, track.artist, track.album].join('|');
+    if (nowVisible && progress.visible && key !== trackKey && trackKey) replayCopy();
+    trackKey = key;
+    var share = window.AirTizenShare && window.AirTizenShare.isActive && window.AirTizenShare.isActive();
+    setClass(document.body, 'fx-paused', !!(video || share || !hasClass($('photo-overlay'), 'hidden')));
     text('eq-badge', window.AirTizenEq ? window.AirTizenEq.summary() : '');
     visible($('eq-badge'), !!(window.AirTizenEq && window.AirTizenEq.state().enabled));
     setArtwork(nowVisible ? (track.artwork || 0) : 0);
@@ -268,7 +291,12 @@
     if (busy) { timer = setTimeout(refresh, 1200); return; }
     busy = true;
     window.AirTizenBridge.status(function (res) {
-      busy = false; render(res); timer = setTimeout(refresh, 1200);
+      busy = false;
+      /* A single slow poll (busy TV CPU) must not flash the UI back to Home:
+       * keep the last good state until three polls in a row fail. */
+      if (res && res.ok) { failedPolls = 0; render(res); }
+      else if (++failedPolls >= 3 || !lastResult || !lastResult.ok) render(res);
+      timer = setTimeout(refresh, 1200);
       if (pendingControl) { var command = pendingControl; pendingControl = null; control(command); }
     });
   }
@@ -285,6 +313,10 @@
   }
   function action(name, el) {
     var eq = window.AirTizenEq;
+    if (el && el.tagName === 'BUTTON') {
+      setClass(el, 'pressed', false); void el.offsetWidth; setClass(el, 'pressed', true);
+      setTimeout(function () { setClass(el, 'pressed', false); }, 260);
+    }
     if (name === 'menu') { if (menuOpen) closeMenu(); else openMenu(); }
     else if (name === 'home') closeMenu();
     else if (name === 'panel') showPanel(el.getAttribute('data-panel'));
@@ -348,7 +380,14 @@
     document.addEventListener('keydown', key, false);
     /* Mouse/pointer remotes: hovering moves the same focus the arrow keys move,
      * so there is one highlight and keys continue from where the pointer was. */
-    document.addEventListener('mouseover', function (e) {
+    /* Only a real pointer movement may move focus: animations sliding
+     * elements under a resting pointer fire mouseover (and sometimes a
+     * synthetic mousemove at the same position), and must never steal the
+     * remote's focus. */
+    var lastX = -1, lastY = -1;
+    document.addEventListener('mousemove', function (e) {
+      if (e.clientX === lastX && e.clientY === lastY) return;
+      lastX = e.clientX; lastY = e.clientY;
       var target = e.target, inPanel = null, inSidebar = false, node;
       while (target && target !== document.body && target.tagName !== 'BUTTON' && target.id !== 'eq-bands') target = target.parentNode;
       if (!target || target === document.body || target.disabled || target === document.activeElement) return;

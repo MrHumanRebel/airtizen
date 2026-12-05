@@ -117,6 +117,7 @@ AirTizen then appears under **Apps**. You can move it to the home bar.
 - **The install fails with a certificate error.** A copy signed with a different certificate is already installed. Uninstall AirTizen from the TV's **Apps** settings, not just from the home bar, and install again.
 - **The install fails with `install failed[118]`.** See [TV installation troubleshooting](docs/TV_INSTALL_TROUBLESHOOTING.md). Keep the full log.
 - **The receiver does not appear on the iPhone.** Keep AirTizen open on the TV, check that both devices use the same Wi-Fi, and reopen the AirPlay menu. See [startup troubleshooting](docs/TV_STARTUP_TROUBLESHOOTING.md).
+- **The TV menu still shows an old AirTizen icon after upgrading.** The TV caches app icons. Uninstall AirTizen, unplug the TV for 30 seconds, then install again.
 - **Developer Mode turned itself off.** Some firmware disables it after a while. Turn it on again; AirTizen stays installed.
 
 ## Using AirTizen

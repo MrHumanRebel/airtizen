@@ -148,13 +148,16 @@
     (global.requestAnimationFrame || function (cb) { return setTimeout(cb, 16); })(draw);
   }
 
+  /* Transform-only band drawing: knob and fills glide on the compositor when a
+   * preset or key repeat changes the value (no layout per frame). */
   function renderBand(k) {
-    var el = bandEls[k], v = state.gains[k] / 10, top = MID - v * PX_PER_DB;
+    var el = bandEls[k], v = state.gains[k] / 10, scale = Math.min(1, Math.abs(v) / 12);
     if (!el) return;
-    el.knob.style.top = top + 'px';
-    el.fill.style.top = Math.min(top, MID) + 'px';
-    el.fill.style.height = Math.max(2, Math.abs(top - MID)) + 'px';
-    el.root.className = 'band' + (k === selected ? ' sel' : '');
+    el.knob.style.webkitTransform = el.knob.style.transform = 'translateY(' + (MID - v * PX_PER_DB).toFixed(1) + 'px)';
+    el.up.style.webkitTransform = el.up.style.transform = 'scaleY(' + (v > 0 ? scale : 0).toFixed(4) + ')';
+    el.down.style.webkitTransform = el.down.style.transform = 'scaleY(' + (v < 0 ? scale : 0).toFixed(4) + ')';
+    var cls = 'band' + (k === selected ? ' sel' : '');
+    if (el.root.className !== cls) el.root.className = cls;
   }
   function render() {
     var k, panel = $('eq-panel');
@@ -179,10 +182,10 @@
     for (k = 0; k < BANDS; k++) {
       root = document.createElement('div'); root.style.left = (k * BAND_W) + 'px';
       root.setAttribute('data-band', String(k));
-      root.innerHTML = '<div class="track"></div><div class="fill"></div><div class="knob"></div><div class="freq"></div>';
+      root.innerHTML = '<div class="track"></div><div class="fill up"></div><div class="fill down"></div><div class="knob"></div><div class="freq"></div>';
       freqEl = root.lastChild; freqEl.textContent = label(k);
       host.appendChild(root);
-      bandEls.push({ root: root, fill: root.childNodes[1], knob: root.childNodes[2] });
+      bandEls.push({ root: root, up: root.childNodes[1], down: root.childNodes[2], knob: root.childNodes[3] });
     }
     /* Pointer (rare on these TVs): hover selects a band, press/drag sets its gain. */
     function pointer(e) {

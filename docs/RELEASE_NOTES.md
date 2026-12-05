@@ -1,5 +1,18 @@
-AirTizen 2.3.2: single-WGT AirPlay receiver for Samsung Tizen 3.0 TVs.
+AirTizen 2.3.3: single-WGT AirPlay receiver for Samsung Tizen 3.0 TVs.
 Installation: see the README's Installation section.
+
+2.3.3:
+- Motion: staggered entrances for Home and Now Playing, artwork crossfade
+  and text re-entry on track changes, animated "Playing" indicator,
+  cascading sidebar items, a live-status ring, OK-press feedback and
+  equalizer knobs that glide between values and presets. Everything is
+  transform/opacity on small layers and pauses during mirroring, video
+  and photos.
+- A single slow status poll no longer flashes the screen back to Home.
+- Launcher icon: full-bleed opaque tile (the TV draws its own tile
+  shape). The TV menu caches app icons; if the old one remains after the
+  upgrade, uninstall AirTizen, unplug the TV for 30 seconds and install
+  again.
 
 2.3.2:
 - Smooth Now Playing progress bar: one GPU transition to the end of the

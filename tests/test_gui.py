@@ -187,6 +187,19 @@ class GUI(unittest.TestCase):
             self.assertLessEqual(box['y']+box['height'],1080)
         self.page.screenshot(path='/tmp/airtizen-ui.png')
 
+    def test_animation_under_resting_pointer_keeps_remote_focus(self):
+        # A pointer parked over the menu area must not take focus when the
+        # sidebar animates in under it; only real movement does.
+        self.ui.locator('#hero-status').click()
+        self.page.mouse.move(200,265)
+        self.ui.wait_for_timeout(300)
+        self.ui.locator('#menu-button').focus()
+        self.page.keyboard.press('Enter')
+        self.ui.wait_for_timeout(700)
+        self.assertEqual(self.focused(),'nav-home')
+        self.page.mouse.move(210,270)
+        self.assertEqual(self.focused(),'nav-eq')
+
     def test_pointer_hover_follows_remote_focus(self):
         self.ui.locator('#menu-button').click()
         self.ui.locator('#nav-receiver').hover()
