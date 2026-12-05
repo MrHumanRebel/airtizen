@@ -19,6 +19,18 @@
   <img src="docs/screenshots/now-playing.jpg" alt="AirTizen Now Playing screen" width="900">
 </p>
 
+## Support development
+
+Donations are welcome and help AirTizen's development.
+
+| Coin | Network | Address |
+|---|---|---|
+| BTC | Bitcoin | `bc1qw8067uqjgn5j95tfmtk3pghn9r94qvsvz936kx` |
+| ETH | Ethereum (ERC-20) | `0x833fDa46498C7346B88C1166053Cb277f2299a38` |
+| USDT | Ethereum (ERC-20) | `0x833fDa46498C7346B88C1166053Cb277f2299a38` |
+
+Send each coin only on the network listed next to it.
+
 ## Features
 
 - **AirPlay music** with lossless ALAC and AAC, a full-screen Now Playing view with artwork, an artwork-colored background, progress and codec info.
