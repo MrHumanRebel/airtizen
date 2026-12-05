@@ -183,6 +183,31 @@ class GUI(unittest.TestCase):
             self.assertLessEqual(box['y']+box['height'],1080)
         self.page.screenshot(path='/tmp/airtizen-ui.png')
 
+    def test_pointer_hover_follows_remote_focus(self):
+        self.ui.locator('#menu-button').click()
+        self.ui.locator('#nav-receiver').hover()
+        self.assertEqual(self.focused(),'nav-receiver')
+        self.page.keyboard.press('ArrowDown')
+        self.assertEqual(self.focused(),'settings-action')
+        self.ui.locator('#nav-eq').click()
+        self.ui.locator('#eq-reset').hover()
+        self.assertEqual(self.focused(),'eq-reset')
+        bands=self.ui.locator('#eq-bands');box=bands.bounding_box()
+        # Drag band 2 up to about +6 dB (11 px per dB above the 150 px centre line).
+        self.page.mouse.move(box['x']+2*38+19,box['y']+150);self.page.mouse.down()
+        self.page.mouse.move(box['x']+2*38+19,box['y']+150-66);self.page.mouse.up()
+        self.assertEqual(self.focused(),'eq-bands')
+        expect(self.ui.locator('#eq-band-value')).to_have_text('+6.0 dB')
+        self.page.keyboard.press('Enter')
+        expect(self.ui.locator('#eq-band-value')).to_have_text('0.0 dB')
+        # Remote keys continue from the pointer position; focus loss recovers.
+        self.page.keyboard.press('ArrowUp')
+        expect(self.ui.locator('#eq-band-value')).to_have_text('+0.5 dB')
+        self.ui.evaluate('document.activeElement.blur()')
+        self.page.keyboard.press('ArrowDown')
+        self.assertEqual(self.focused(),'eq-toggle')
+        self.ui.locator('#eq-reset').click()
+
     def test_graphic_eq_persists_and_reaches_receiver(self):
         origin='http://127.0.0.1:'+str(self.server.server_port)
         sent=[]

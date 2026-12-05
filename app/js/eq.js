@@ -17,7 +17,7 @@
     ['Late Night', [[20, -4], [60, -2], [200, 0], [2000, 1], [6000, 0], [20000, -2]]]
   ];
   var state = { enabled: false, gains: [], preset: 'Flat', headroom: true };
-  var selected = 15, bandEls = [], ctx, drawPending = false, sendTimer, lastSent = '', inFlight = false, queued = false;
+  var dragging = false, selected = 15, bandEls = [], ctx, drawPending = false, sendTimer, lastSent = '', inFlight = false, queued = false;
   var i;
   for (i = 0; i < BANDS; i++) state.gains.push(0);
 
@@ -184,12 +184,27 @@
       host.appendChild(root);
       bandEls.push({ root: root, fill: root.childNodes[1], knob: root.childNodes[2] });
     }
-    host.addEventListener('click', function (e) {
-      var target = e.target;
-      while (target && target !== host && !target.getAttribute('data-band')) target = target.parentNode;
-      if (target && target !== host) { selected = Number(target.getAttribute('data-band')); host.focus(); render(); }
+    /* Pointer (rare on these TVs): hover selects a band, press/drag sets its gain. */
+    function pointer(e) {
+      var box = host.getBoundingClientRect(), x = e.clientX - box.left, yPos = e.clientY - box.top;
+      var band = Math.max(0, Math.min(BANDS - 1, Math.floor(x / BAND_W)));
+      return { band: band, tenths: clamp(Math.round((MID - yPos) / PX_PER_DB * 2) * 5) };
+    }
+    function setFromPointer(e) {
+      var at = pointer(e);
+      selected = at.band;
+      if (at.tenths !== state.gains[selected]) {
+        state.gains[selected] = at.tenths; state.preset = 'Custom'; state.enabled = true; changed();
+      } else render();
+    }
+    host.addEventListener('mousedown', function (e) { dragging = true; host.focus(); setFromPointer(e); e.preventDefault(); }, false);
+    host.addEventListener('mousemove', function (e) {
+      if (dragging) { setFromPointer(e); return; }
+      var band = pointer(e).band;
+      if (band !== selected) { selected = band; render(); }
     }, false);
-    host.addEventListener('wheel', function (e) { adjust(e.deltaY < 0 ? STEP : -STEP); e.preventDefault(); }, false);
+    document.addEventListener('mouseup', function () { dragging = false; }, false);
+    host.addEventListener('wheel', function (e) { selected = pointer(e).band; adjust(e.deltaY < 0 ? STEP : -STEP); e.preventDefault(); }, false);
     try { ctx = canvas.getContext('2d'); } catch (ignore) { ctx = null; }
   }
   function adjust(delta) {
@@ -216,6 +231,7 @@
       if (code === 39) { if (selected < BANDS - 1) selected++; render(); return true; }
       if (code === 38) { adjust(STEP); return true; }
       if (code === 40) { adjust(-STEP); return true; }
+      if (code === 13) { adjust(-state.gains[selected]); return true; } /* OK: band back to 0 dB */
       return false;
     },
     toggle: function () { state.enabled = !state.enabled; changed(); },

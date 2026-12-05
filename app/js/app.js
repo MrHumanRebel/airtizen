@@ -278,6 +278,7 @@
     if (code === 10009 || code === 27) back();
     else if (active && active.id === 'eq-bands' && window.AirTizenEq && window.AirTizenEq.key(code)) { /* band strip consumed it */ }
     else if (active && active.id === 'eq-bands' && code === 37) focusAt(index - 1);
+    else if ((code === 37 || code === 38 || code === 39 || code === 40) && zone !== 'home' && index === -1) focusAt(0); /* focus was lost: recover first */
     else if (code === 37 || code === 38 || code === 39 || code === 40) {
       if (zone === 'home') { if (code === 37 || index === -1) openMenu(); else $('menu-button').focus(); }
       else if (zone === 'nav') { if (code === 39) { if (active && active.getAttribute('data-panel')) showPanel(active.getAttribute('data-panel')); } else if (code === 37) closeMenu(); else focusAt(index + (code === 38 ? -1 : 1)); }
@@ -314,6 +315,21 @@
     setDeveloper(developer); updateClock(); setInterval(updateClock, 10000);
     tickTimer = setInterval(tick, 1000);
     document.addEventListener('keydown', key, false);
+    /* Mouse/pointer remotes: hovering moves the same focus the arrow keys move,
+     * so there is one highlight and keys continue from where the pointer was. */
+    document.addEventListener('mouseover', function (e) {
+      var target = e.target, inPanel = null, inSidebar = false, node;
+      while (target && target !== document.body && target.tagName !== 'BUTTON' && target.id !== 'eq-bands') target = target.parentNode;
+      if (!target || target === document.body || target.disabled || target === document.activeElement) return;
+      for (node = target; node && node !== document.body; node = node.parentNode) {
+        if (node.id === 'sidebar') inSidebar = true;
+        if (hasClass(node, 'panel')) inPanel = node;
+      }
+      if (inSidebar && menuOpen) zone = 'nav';
+      else if (inPanel && inPanel.id === panel) zone = 'panel';
+      else if (target.id !== 'menu-button' || menuOpen) return;
+      target.focus();
+    }, false);
     document.addEventListener('click', function (e) {
       var target = e.target;
       while (target && target !== document.body && target.tagName !== 'BUTTON') target = target.parentNode;

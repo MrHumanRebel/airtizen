@@ -14,6 +14,17 @@ point with TPDF dither and gain correction so each band lands on its slider
 value. Disabled or flat settings are bit-exact with the previous output.
 Settings are saved on the TV and re-applied whenever the receiver starts.
 
+Mirroring latency/quality: the SPS sent to the hardware decoder now declares
+zero picture reordering (VUI bitstream_restriction), so the decoder can output
+each picture immediately instead of filling its reorder buffer. Decoded pixels
+are unchanged. The receiver advertises 60 fps. A decoder stall drops the
+backlog and resumes at the next IDR instead of switching to the high-latency
+HLS fallback.
+
+Remote control: arrow keys, OK and Back drive every screen; focus recovers if
+it is lost; OK on an EQ band resets it to 0 dB. Pointer hover moves the same
+focus highlight, and EQ bands can be dragged with a mouse.
+
 Sessions: a repeated audio SETUP (for example on a manual track change or
 skip) restarts the audio stream instead of rejecting the request and dropping
 the sender. Only one sender streams at a time: a new device's session takes

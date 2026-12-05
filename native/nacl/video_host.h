@@ -25,18 +25,18 @@
 class VideoHost {
  struct Packet {std::vector<uint8_t> bytes;double received;};
  public:
- explicit VideoHost(pp::Instance *instance):instance_(instance),dispatch_(this),callbacks_(this),enabled_(false),closing_(false),posted_(false),configure_(false),reset_(false),failed_(false),ready_(false),decoding_(false),painting_(false),pending_(false),queued_bytes_(0),gl_(NULL),program_(0),target_(0),buffer_(0),next_id_(0),frames_(0),dropped_(0),last_ms_(0),sum_ms_(0) {
+ explicit VideoHost(pp::Instance *instance):instance_(instance),dispatch_(this),callbacks_(this),enabled_(false),closing_(false),posted_(false),configure_(false),reset_(false),failed_(false),resync_(false),ready_(false),decoding_(false),painting_(false),pending_(false),queued_bytes_(0),gl_(NULL),program_(0),target_(0),buffer_(0),next_id_(0),frames_(0),dropped_(0),last_ms_(0),sum_ms_(0) {
   pthread_mutex_init(&mutex_,NULL);memset(received_,0,sizeof(received_));
  }
  ~VideoHost(){Shutdown();pthread_mutex_destroy(&mutex_);}
  void Enable(bool enabled) {
-  pthread_mutex_lock(&mutex_);enabled_=enabled;reset_=true;configure_=false;failed_=false;queue_.clear();queued_bytes_=0;config_.clear();PostLocked();pthread_mutex_unlock(&mutex_);
+  pthread_mutex_lock(&mutex_);enabled_=enabled;reset_=true;configure_=false;failed_=false;resync_=false;queue_.clear();queued_bytes_=0;config_.clear();PostLocked();pthread_mutex_unlock(&mutex_);
  }
  void Configure(const uint8_t *data,size_t size) {
   if(!data || !size || size>65536)return;
   pthread_mutex_lock(&mutex_);
   if(enabled_&&!closing_) {
-   try {config_.assign(data,data+size);queue_.clear();queued_bytes_=0;configure_=true;reset_=false;failed_=false;PostLocked();}catch(const std::bad_alloc&){failed_=true;PostLocked();}
+   try {config_.assign(data,data+size);queue_.clear();queued_bytes_=0;configure_=true;reset_=false;failed_=false;resync_=false;PostLocked();}catch(const std::bad_alloc&){failed_=true;PostLocked();}
   }
   pthread_mutex_unlock(&mutex_);
  }
@@ -44,17 +44,24 @@ class VideoHost {
   if(!data || !size || size>2U*1024U*1024U)return;
   pthread_mutex_lock(&mutex_);
   if(enabled_&&!closing_&&!failed_&&!reset_) {
-   if(queue_.size()>=12 || queued_bytes_+size>8U*1024U*1024U){failed_=true;PostLocked();}
-   else try {Packet p;p.bytes.assign(data,data+size);p.received=pp::Module::Get()->core()->GetTimeTicks();queued_bytes_+=size;queue_.push_back(p);PostLocked();}catch(const std::bad_alloc&){failed_=true;PostLocked();}
+   /* A decoder stall must not end hardware playback (the HLS fallback adds
+    * seconds of latency). Drop the backlog and resume at the next IDR. */
+   if(resync_ && !HasIdr(data,size)){++dropped_;}
+   else if(queue_.size()>=12 || queued_bytes_+size>8U*1024U*1024U){dropped_+=queue_.size()+1;queue_.clear();queued_bytes_=0;resync_=true;}
+   else try {Packet p;p.bytes.assign(data,data+size);p.received=pp::Module::Get()->core()->GetTimeTicks();queued_bytes_+=size;queue_.push_back(p);resync_=false;PostLocked();}catch(const std::bad_alloc&){failed_=true;PostLocked();}
   }
   pthread_mutex_unlock(&mutex_);
  }
- void Reset() {pthread_mutex_lock(&mutex_);reset_=true;configure_=false;queue_.clear();queued_bytes_=0;config_.clear();PostLocked();pthread_mutex_unlock(&mutex_);}
+ void Reset() {pthread_mutex_lock(&mutex_);reset_=true;configure_=false;resync_=false;queue_.clear();queued_bytes_=0;config_.clear();PostLocked();pthread_mutex_unlock(&mutex_);}
  void Shutdown() {
   pthread_mutex_lock(&mutex_);closing_=true;enabled_=false;queue_.clear();queued_bytes_=0;pthread_mutex_unlock(&mutex_);
   dispatch_.CancelAll();CloseDecoder();
  }
  private:
+ static bool HasIdr(const uint8_t *data,size_t size) {
+  for(size_t i=0;i+3<size;++i) if(!data[i]&&!data[i+1]&&data[i+2]==1&&(data[i+3]&31)==5)return true;
+  return false;
+ }
  void PostLocked(){if(!posted_){posted_=true;pp::Module::Get()->core()->CallOnMainThread(0,dispatch_.NewCallback(&VideoHost::Pump));}}
  void Message(const char *state,int code=0) {
   char text[512];size_t queued;pthread_mutex_lock(&mutex_);queued=queue_.size();pthread_mutex_unlock(&mutex_);
@@ -149,7 +156,7 @@ class VideoHost {
   if(pending_){PP_VideoPicture next=next_picture_;pending_=false;Paint(next);}
  }
  pp::Instance *instance_;pp::CompletionCallbackFactory<VideoHost> dispatch_,callbacks_;
- pthread_mutex_t mutex_;bool enabled_,closing_,posted_,configure_,reset_,failed_,ready_,decoding_,painting_,pending_;size_t queued_bytes_;
+ pthread_mutex_t mutex_;bool enabled_,closing_,posted_,configure_,reset_,failed_,resync_,ready_,decoding_,painting_,pending_;size_t queued_bytes_;
  std::deque<Packet> queue_;std::vector<uint8_t> config_;pp::Graphics3D graphics_;pp::VideoDecoder decoder_;
  const PPB_OpenGLES2 *gl_;GLuint program_,target_,buffer_;uint32_t next_id_,frames_,dropped_;double received_[128],last_ms_,sum_ms_;
  PP_VideoPicture current_picture_,next_picture_;

@@ -243,7 +243,7 @@ class Runtime(unittest.TestCase):
         self.assertEqual({entry['type'] for entry in info['audioFormats']},{100,101})
         self.assertTrue(all(entry['audioOutputFormats']==0x1d40000 for entry in info['audioFormats']))
         display=info['displays'][0]
-        self.assertEqual((display['width'],display['height'],display['maxFPS']),(1920,1080,30))
+        self.assertEqual((display['width'],display['height'],display['maxFPS']),(1920,1080,60))
         self.assertAlmostEqual(display['refreshRate'],1/60)
         self.assertEqual(display['uuid'],info['pi'])
         self.assertEqual({item['type'] for item in info['audioLatencies']},{100,101})
