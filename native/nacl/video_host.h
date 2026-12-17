@@ -25,7 +25,7 @@
 class VideoHost {
  struct Packet {std::vector<uint8_t> bytes;double received;};
  public:
- explicit VideoHost(pp::Instance *instance):instance_(instance),dispatch_(this),callbacks_(this),enabled_(false),closing_(false),posted_(false),configure_(false),reset_(false),failed_(false),resync_(false),ready_(false),decoding_(false),painting_(false),pending_(false),queued_bytes_(0),gl_(NULL),program_(0),target_(0),buffer_(0),next_id_(0),frames_(0),dropped_(0),last_ms_(0),sum_ms_(0) {
+ explicit VideoHost(pp::Instance *instance):instance_(instance),dispatch_(this),callbacks_(this),enabled_(false),closing_(false),posted_(false),configure_(false),reset_(false),failed_(false),resync_(false),ready_(false),decoding_(false),painting_(false),pending_(false),queued_bytes_(0),gl_(NULL),program_(0),target_(0),buffer_(0),next_id_(0),frames_(0),dropped_(0),last_ms_(0),sum_ms_(0),decoded_(0),pictures_(0),heartbeats_(0),accepting_(false) {
   pthread_mutex_init(&mutex_,NULL);memset(received_,0,sizeof(received_));
  }
  ~VideoHost(){Shutdown();pthread_mutex_destroy(&mutex_);}
@@ -36,7 +36,7 @@ class VideoHost {
   if(!data || !size || size>65536)return;
   pthread_mutex_lock(&mutex_);
   if(enabled_&&!closing_) {
-   try {config_.assign(data,data+size);queue_.clear();queued_bytes_=0;configure_=true;reset_=false;failed_=false;resync_=false;PostLocked();}catch(const std::bad_alloc&){failed_=true;PostLocked();}
+   try {config_.assign(data,data+size);queue_.clear();queued_bytes_=0;configure_=true;accepting_=false;reset_=false;failed_=false;resync_=false;PostLocked();}catch(const std::bad_alloc&){failed_=true;PostLocked();}
   }
   pthread_mutex_unlock(&mutex_);
  }
@@ -45,9 +45,23 @@ class VideoHost {
   pthread_mutex_lock(&mutex_);
   if(enabled_&&!closing_&&!failed_&&!reset_) {
    /* A decoder stall must not end hardware playback (the HLS fallback adds
-    * seconds of latency). Drop the backlog and resume at the next IDR. */
+    * seconds of latency), so an overflowing backlog is dropped. Until the
+    * decoder has started and drained its start-up backlog, the cap is raised:
+    * iOS sends its only keyframe first and does not repeat it while the screen
+    * is unchanged, and a Tizen 4.0 decoder starts slowly enough for a 12-frame
+    * cap to discard that keyframe, leaving mirroring blank. */
+   size_t limit=accepting_?12:240,bytes=accepting_?8U*1024U*1024U:32U*1024U*1024U;
    if(resync_ && !HasIdr(data,size)){++dropped_;}
-   else if(queue_.size()>=12 || queued_bytes_+size>8U*1024U*1024U){dropped_+=queue_.size()+1;queue_.clear();queued_bytes_=0;resync_=true;}
+   else if(queue_.size()>=limit || queued_bytes_+size>bytes){
+    /* On overflow keep the newest queued keyframe and what follows it. */
+    size_t keep=queue_.size();
+    for(size_t i=queue_.size();i-->0;) if(HasIdr(&queue_[i].bytes[0],queue_[i].bytes.size())){keep=i;break;}
+    if(HasIdr(data,size))keep=queue_.size();
+    for(size_t i=0;i<keep;++i){queued_bytes_-=queue_.front().bytes.size();queue_.pop_front();++dropped_;}
+    if(queue_.empty() && !HasIdr(data,size)){++dropped_;resync_=true;}
+    else if(queue_.size()>=limit || queued_bytes_+size>bytes){dropped_+=queue_.size()+1;queue_.clear();queued_bytes_=0;resync_=true;}
+    else try {Packet p;p.bytes.assign(data,data+size);p.received=pp::Module::Get()->core()->GetTimeTicks();queued_bytes_+=size;queue_.push_back(p);resync_=false;PostLocked();}catch(const std::bad_alloc&){failed_=true;PostLocked();}
+   }
    else try {Packet p;p.bytes.assign(data,data+size);p.received=pp::Module::Get()->core()->GetTimeTicks();queued_bytes_+=size;queue_.push_back(p);resync_=false;PostLocked();}catch(const std::bad_alloc&){failed_=true;PostLocked();}
   }
   pthread_mutex_unlock(&mutex_);
@@ -65,7 +79,7 @@ class VideoHost {
  void PostLocked(){if(!posted_){posted_=true;pp::Module::Get()->core()->CallOnMainThread(0,dispatch_.NewCallback(&VideoHost::Pump));}}
  void Message(const char *state,int code=0) {
   char text[512];size_t queued;pthread_mutex_lock(&mutex_);queued=queue_.size();pthread_mutex_unlock(&mutex_);
-  snprintf(text,sizeof(text),"{\"type\":\"airtizen-native-video\",\"state\":\"%s\",\"code\":%d,\"frames\":%u,\"droppedPictures\":%u,\"queuedFrames\":%u,\"lastMs\":%.3f,\"averageMs\":%.3f}",state,code,frames_,dropped_,(unsigned)queued,last_ms_,frames_?sum_ms_/frames_:0);
+  snprintf(text,sizeof(text),"{\"type\":\"airtizen-native-video\",\"state\":\"%s\",\"code\":%d,\"frames\":%u,\"droppedPictures\":%u,\"queuedFrames\":%u,\"lastMs\":%.3f,\"averageMs\":%.3f,\"decoded\":%u,\"pictures\":%u,\"ready\":%d,\"decoding\":%d,\"painting\":%d}",state,code,frames_,dropped_,(unsigned)queued,last_ms_,frames_?sum_ms_/frames_:0,decoded_,pictures_,(int)ready_,(int)decoding_,(int)painting_);
   instance_->PostMessage(pp::Var(text));
  }
  void Error(int code) {pthread_mutex_lock(&mutex_);failed_=true;queue_.clear();queued_bytes_=0;pthread_mutex_unlock(&mutex_);ready_=false;Message("error",code);}
@@ -83,7 +97,7 @@ class VideoHost {
   if(reset||!enabled){CloseDecoder();Message("idle");return;}
   if(failed){Error(PP_ERROR_NOMEMORY);return;}
   if(configure){
-   CloseDecoder();frames_=dropped_=0;sum_ms_=last_ms_=0;
+   CloseDecoder();frames_=dropped_=0;sum_ms_=last_ms_=0;decoded_=pictures_=0;heartbeats_=0;
    gl_=static_cast<const PPB_OpenGLES2*>(pp::Module::Get()->GetBrowserInterface(PPB_OPENGLES2_INTERFACE));
    if(!gl_){Error(PP_ERROR_NOINTERFACE);return;}
    int32_t attributes[]={PP_GRAPHICS3DATTRIB_ALPHA_SIZE,0,PP_GRAPHICS3DATTRIB_DEPTH_SIZE,0,PP_GRAPHICS3DATTRIB_STENCIL_SIZE,0,PP_GRAPHICS3DATTRIB_WIDTH,1920,PP_GRAPHICS3DATTRIB_HEIGHT,1080,PP_GRAPHICS3DATTRIB_NONE};
@@ -93,29 +107,41 @@ class VideoHost {
    PP_Resource c=graphics_.pp_resource();gl_->GenBuffers(c,1,&buffer_);gl_->BindBuffer(c,GL_ARRAY_BUFFER,buffer_);gl_->BufferData(c,GL_ARRAY_BUFFER,sizeof(vertices),vertices,GL_STATIC_DRAW);
    decoder_=pp::VideoDecoder(instance_);if(decoder_.is_null()){Error(PP_ERROR_NOINTERFACE);return;}
    decoder_.Initialize(graphics_,PP_VIDEOPROFILE_H264HIGH,PP_HARDWAREACCELERATION_ONLY,0,callbacks_.NewCallback(&VideoHost::Initialized));
-   Message("initializing");return;
+   Message("initializing");
+   pp::Module::Get()->core()->CallOnMainThread(2000,callbacks_.NewCallback(&VideoHost::Heartbeat));return;
   }
   if(!ready_||decoding_)return;
   Packet packet;
   pthread_mutex_lock(&mutex_);
   if(!config_.empty()){packet.bytes.swap(config_);packet.received=pp::Module::Get()->core()->GetTimeTicks();}
   else if(!queue_.empty()){packet=queue_.front();queued_bytes_-=packet.bytes.size();queue_.pop_front();}
+  /* Return to the low-latency cap only once the start-up backlog has drained:
+   * switching while it is still above the cap discards frames that depend on
+   * the keyframe just decoded, and iOS does not resend a keyframe. */
+  if(!accepting_ && queue_.size()<12)accepting_=true;
   pthread_mutex_unlock(&mutex_);
   if(packet.bytes.empty())return;
   decoding_=true;uint32_t id=++next_id_;received_[id%128]=packet.received;
   decoder_.Decode(id,(uint32_t)packet.bytes.size(),&packet.bytes[0],callbacks_.NewCallback(&VideoHost::Decoded));
  }
  void Initialized(int32_t result) {
-  if(result!=PP_OK){Error(result);return;}ready_=true;
+  if(result!=PP_OK){Error(result);return;}ready_=true;Message("decoder-ready");
   decoder_.GetPicture(callbacks_.NewCallbackWithOutput(&VideoHost::Picture));Pump();
  }
- void Decoded(int32_t result) {decoding_=false;if(result==PP_ERROR_ABORTED)return;if(result!=PP_OK){Error(result);return;}Pump();}
+ void Decoded(int32_t result) {decoding_=false;if(result==PP_ERROR_ABORTED)return;if(result!=PP_OK){Error(result);return;}if(++decoded_<=3)Message("decoded");Pump();}
  void Picture(int32_t result,PP_VideoPicture picture) {
   if(result==PP_ERROR_ABORTED)return;
   if(result!=PP_OK){Error(result);return;}
+  if(++pictures_<=2)Message("picture");
   if(painting_){if(pending_){decoder_.RecyclePicture(next_picture_);++dropped_;}next_picture_=picture;pending_=true;}
   else Paint(picture);
   if(ready_)decoder_.GetPicture(callbacks_.NewCallbackWithOutput(&VideoHost::Picture));
+ }
+ /* Diagnostics while no frame has been shown: which stage is stuck. */
+ void Heartbeat(int32_t result) {
+  if(result==PP_ERROR_ABORTED||frames_||closing_)return;
+  Message("waiting");
+  if(++heartbeats_<10)pp::Module::Get()->core()->CallOnMainThread(2000,callbacks_.NewCallback(&VideoHost::Heartbeat));
  }
  bool Program(GLenum target) {
   if(program_&&target_==target)return true;
@@ -158,7 +184,7 @@ class VideoHost {
  pp::Instance *instance_;pp::CompletionCallbackFactory<VideoHost> dispatch_,callbacks_;
  pthread_mutex_t mutex_;bool enabled_,closing_,posted_,configure_,reset_,failed_,resync_,ready_,decoding_,painting_,pending_;size_t queued_bytes_;
  std::deque<Packet> queue_;std::vector<uint8_t> config_;pp::Graphics3D graphics_;pp::VideoDecoder decoder_;
- const PPB_OpenGLES2 *gl_;GLuint program_,target_,buffer_;uint32_t next_id_,frames_,dropped_;double received_[128],last_ms_,sum_ms_;
+ const PPB_OpenGLES2 *gl_;GLuint program_,target_,buffer_;uint32_t next_id_,frames_,dropped_;double received_[128],last_ms_,sum_ms_;uint32_t decoded_,pictures_,heartbeats_;bool accepting_;
  PP_VideoPicture current_picture_,next_picture_;
 };
 #endif
