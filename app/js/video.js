@@ -115,6 +115,10 @@
     var value; try { value = JSON.parse(event.data); } catch (ignore) { return; }
     if (value.type !== 'airtizen-native-video') return;
     last = value;
+    if (value.state !== 'playing' || value.frames === 1)
+      log('Video ' + value.state + ' code=' + value.code + ' decoded=' + value.decoded + ' pictures=' + value.pictures +
+          ' shown=' + value.frames + ' queued=' + value.queuedFrames + ' ready=' + value.ready +
+          ' decoding=' + value.decoding + ' painting=' + value.painting);
     if (value.state === 'playing') {
       active = true; size(!sharedActive);
       if (value.frames === 1) log('Direct hardware video playing');
