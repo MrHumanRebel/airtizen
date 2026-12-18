@@ -8,6 +8,7 @@
 #include "airtizen_photo.h"
 #include "airtizen_metadata.h"
 #include "airtizen_capabilities.h"
+#include "airtizen_dacp.h"
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -47,13 +48,33 @@ static void stop_locked(void) {
     if (g_started) { airtizen_mdns_stop(); airtizen_core_stop(); airtizen_playback_stop(); airtizen_photo_reset(); g_started = 0; }
     g_error[0] = 0;
 }
-int airtizen_runtime_start(const char *device_name) {
-    int rc; size_t i;
-    const char *name = device_name && *device_name ? device_name : "AirTizen TV";
-    if (strlen(name) > 48) return -1;
+static int valid_name(const char *name) {
+    size_t i;
+    if (!name || !*name || strlen(name) > 48) return 0;
     for (i = 0; name[i]; ++i)
-        if ((unsigned char)name[i] < 32 || (unsigned char)name[i] > 126 || name[i] == '.') return -1;
-    pthread_mutex_lock(&g_lock); rc = start_locked(name);
+        if ((unsigned char)name[i] < 32 || (unsigned char)name[i] > 126 || name[i] == '.') return 0;
+    return name[0] != ' ' && name[strlen(name) - 1] != ' ';
+}
+int airtizen_runtime_start(const char *device_name) {
+    int rc;
+    char name[49];
+    pthread_mutex_lock(&g_lock);
+    /* NULL keeps the current (possibly renamed) receiver name. */
+    snprintf(name, sizeof(name), "%s", device_name && *device_name ? device_name : g_receiver_name);
+    if (!valid_name(name)) { pthread_mutex_unlock(&g_lock); return -1; }
+    rc = start_locked(name);
+    pthread_mutex_unlock(&g_lock); return rc;
+}
+int airtizen_runtime_rename(const char *name) {
+    int rc = 0, was_started;
+    if (!valid_name(name)) return -1;
+    pthread_mutex_lock(&g_lock);
+    if (strcmp(name, g_receiver_name)) {
+        was_started = g_started;
+        stop_locked(); /* goodbye for the old name, then advertise the new one */
+        snprintf(g_receiver_name, sizeof(g_receiver_name), "%s", name);
+        if (was_started) rc = start_locked(name);
+    }
     pthread_mutex_unlock(&g_lock); return rc;
 }
 void airtizen_runtime_stop(void) {
@@ -72,11 +93,27 @@ int airtizen_runtime_set_discovery_profile(const char *profile) {
     if (!rc && was_started) rc = start_locked(name);
     pthread_mutex_unlock(&g_lock); return rc;
 }
-static const char *status_json(int with_logs);
+/* mode 1: full; 0: lite (no log ring); 2: notify (lite without per-packet
+ * counters, so it only changes when something visible changes). */
+static const char *status_json_locked(int mode);
+static const char *status_json(int mode) {
+    const char *json;
+    pthread_mutex_lock(&g_lock); json = status_json_locked(mode); pthread_mutex_unlock(&g_lock);
+    return json;
+}
 const char *airtizen_runtime_status_json(void) { return status_json(1); }
 /* Frequent UI polls: no log ring (the largest and costliest part to escape). */
 const char *airtizen_runtime_status_lite_json(void) { return status_json(0); }
-static const char *status_json(int with_logs) {
+const char *airtizen_runtime_status_notify_json(void) {
+    const char *json;
+    /* Called on the browser main thread: never wait for a start/stop/rename,
+     * which may itself wait for the main thread (audio device setup). */
+    if (pthread_mutex_trylock(&g_lock)) return NULL;
+    json = status_json_locked(2); pthread_mutex_unlock(&g_lock);
+    return json;
+}
+static const char *status_json_locked(int mode) {
+    int with_logs = mode == 1;
     airtizen_core_state state;
     airtizen_video_state video;
     airtizen_playback_state playback;
@@ -86,7 +123,6 @@ static const char *status_json(int with_logs) {
     char receiver[300], device[800], error[800], audio[200], codec[128], mime[500], share_url[12300], logs[10000];
     int mdns;
     const char *airplay, *last_error;
-    pthread_mutex_lock(&g_lock);
     airtizen_core_snapshot(&state);
     airtizen_video_snapshot(&video);
     airtizen_playback_snapshot(&playback);
@@ -109,7 +145,7 @@ static const char *status_json(int with_logs) {
         "\"discovery\":{\"profile\":\"%s\",\"model\":\"%s\",\"features\":\"%s\",\"implementedFeatures\":\"" AIRTIZEN_NATIVE_FEATURES_TXT "\",\"sourceVersion\":\"" AIRTIZEN_SOURCE_VERSION "\",\"experimental\":%s},"
         "\"capabilities\":{\"audio\":true,\"mirroring\":true,\"videoStreaming\":true,\"photos\":true,\"photoCaching\":true,\"slideshow\":false,\"drm\":false,\"productionReady\":false,\"audioOutput\":\"%s\"},"
         "\"protocols\":{\"airplay\":{\"enabled\":true,\"state\":\"%s\",\"discoverable\":%s,\"connected\":%s,\"device\":%s,\"lastError\":%s}},"
-        "\"audio\":{\"state\":%s,\"sampleRate\":%u,\"bytesReceived\":%llu},"
+        "\"audio\":{\"state\":%s,\"sampleRate\":%u,\"bytesReceived\":%llu,\"volumeDb\":%.2f,\"volumeVersion\":%u},\"remote\":{\"available\":%s},"
         "\"video\":{\"available\":%s,\"generation\":%u,\"start\":%llu,\"latest\":%llu,\"width\":%u,\"height\":%u,\"mime\":%s,\"framesReceived\":%llu},"
         "\"nowPlaying\":{\"title\":%s,\"artist\":%s,\"album\":%s,\"artwork\":%u,\"positionSamples\":%u,\"durationSamples\":%u},"
         "\"photo\":{\"active\":%s,\"generation\":%u,\"width\":%u,\"height\":%u,\"dissolve\":%s,\"ready\":%s,\"failed\":%s},"
@@ -127,15 +163,14 @@ static const char *status_json(int with_logs) {
         "host_stub",
 #endif
         airplay, mdns ? "true" : "false", state.connected ? "true" : "false", device, error,
-        audio, state.sample_rate, (unsigned long long)state.audio_bytes,
-        video.available ? "true" : "false",video.generation,(unsigned long long)video.start,(unsigned long long)video.latest,video.width,video.height,mime,(unsigned long long)state.video_frames,
+        audio, state.sample_rate, mode == 2 ? 0ULL : (unsigned long long)state.audio_bytes, state.volume_db, state.volume_version, airtizen_dacp_available() ? "true" : "false",
+        video.available ? "true" : "false",video.generation,(unsigned long long)video.start,mode == 2 ? 0ULL : (unsigned long long)video.latest,video.width,video.height,mime,mode == 2 ? 0ULL : (unsigned long long)state.video_frames,
         title,artist,album,metadata.artwork,metadata.progress,metadata.total,
         photo.active?"true":"false",photo.generation,photo.width,photo.height,photo.dissolve?"true":"false",photo.ready?"true":"false",photo.failed?"true":"false",
         playback.active ? "true" : "false",playback.generation,playback.command,share_url,playback.fraction,playback.start,playback.rate,playback.seek,
         mdns ? "advertising" : "offline", state.running ? "listening" : "offline", state.paired ? "verified" : "idle", audio,
         state.connected ? "true" : "false", device, codec, state.sample_rate,
         g_error[0] ? "Receiver startup failed. Open diagnostics." : g_started ? "Receiver running. Open AirPlay on your Apple device." : "Receiver stopped.", error, logs);
-    pthread_mutex_unlock(&g_lock);
     return g_json;
 }
 #ifndef AIRTIZEN_RUNTIME_NO_MAIN

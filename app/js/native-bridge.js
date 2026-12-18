@@ -116,7 +116,7 @@
           if (remoteLines[i]) log('[runtime] ' + remoteLines[i]);
         }
       }
-      return { ok:true, playback:res.playback, photo:res.photo, status:this.lastStatus, service:res.service || "running", discovery:res.discovery || {}, protocols:res.protocols || {}, nowPlaying:res.nowPlaying || {}, capabilities:res.capabilities || {}, audio:res.audio || {}, video:res.video || {}, receiverName:res.receiverName || "AirTizen TV" };
+      return { ok:true, remote:res.remote || {}, playback:res.playback, photo:res.photo, status:this.lastStatus, service:res.service || "running", discovery:res.discovery || {}, protocols:res.protocols || {}, nowPlaying:res.nowPlaying || {}, capabilities:res.capabilities || {}, audio:res.audio || {}, video:res.video || {}, receiverName:res.receiverName || "AirTizen TV" };
     }
 
     this.runtimeReachable = false;
@@ -177,7 +177,10 @@
   NativeBridge.prototype.wantLogs = false;
   NativeBridge.prototype.status = function(cb){
     var self = this;
-    if (cb && self.cached && !self.fresh && new Date().getTime() - self.cachedAt < 150) { self.cached.log = (self.remoteLogs || []).concat(logLines).join('\n'); cb(self.cached); return; }
+    var now = new Date().getTime();
+    /* Pushed status is current while the receiver keeps its heartbeat. */
+    var pushed = self.pushAt && now - self.pushAt < 3500 && !self.wantLogs;
+    if (cb && self.cached && !self.fresh && (pushed || now - self.cachedAt < 150)) { self.cached.log = (self.remoteLogs || []).concat(logLines).join('\n'); cb(self.cached); return; }
     self.fresh = false;
     if (cb) self.statusWaiters.push(cb);
     if (self.statusRequestInFlight) return;
@@ -204,6 +207,32 @@
         }
       }
       finish(result);
+    });
+  };
+
+  /* json: a status document from the receiver, or null for "unchanged". */
+  NativeBridge.prototype.push = function(json){
+    var res;
+    this.pushAt = new Date().getTime();
+    if (json === null) return;
+    try { res = JSON.parse(json); } catch (ignore) { return; }
+    if (!res || !res.ok) return;
+    var result = this.applyRuntimeResult(res, 'push');
+    result.log = (this.remoteLogs || []).concat(logLines).join('\n');
+    this.cached = result; this.cachedAt = this.pushAt;
+    if (this.onPush) this.onPush(result);
+  };
+  NativeBridge.prototype.remote = function(command, cb){
+    if (!/^(playpause|nextitem|previtem)$/.test(command)) { if (cb) cb({ok:false}); return; }
+    xhrJson('POST', '/remote/' + command, null, function(res){ if (cb) cb(res || {ok:false}); });
+  };
+  NativeBridge.prototype.rename = function(name, cb){
+    var self = this;
+    xhrJson('POST', '/name/' + encodeURIComponent(name), null, function(res){
+      var result = self.applyRuntimeResult(res, 'rename');
+      if (result.ok) { try { global.localStorage.setItem('airtizen.receiverName', name); } catch (ignore) {} }
+      self.fresh = true;
+      if (cb) cb(result);
     });
   };
 

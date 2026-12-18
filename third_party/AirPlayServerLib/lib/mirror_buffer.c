@@ -99,7 +99,16 @@ void mirror_buffer_decrypt(mirror_buffer_t *mirror_buffer, unsigned char* input,
     /* AirTizen: preserve CTR keystream across arbitrarily short packet boundaries. */
     int i;
     if (!mirror_buffer || !input || !output || inputLen <= 0) return;
-    for (i = 0; i < inputLen; ++i) {
+    for (i = 0; i < inputLen; ) {
+        /* Whole keystream blocks: one AES block, then a 16-byte XOR. */
+        if (mirror_buffer->nextDecryptCount == 0 && inputLen - i >= 16) {
+            int j;
+            memset(mirror_buffer->og, 0, sizeof(mirror_buffer->og));
+            AES_CTR_xcrypt_buffer(&mirror_buffer->aes_ctx, mirror_buffer->og, sizeof(mirror_buffer->og));
+            for (j = 0; j < 16; ++j) output[i + j] = input[i + j] ^ mirror_buffer->og[j];
+            i += 16;
+            continue;
+        }
         if (mirror_buffer->nextDecryptCount == 0) {
             memset(mirror_buffer->og, 0, sizeof(mirror_buffer->og));
             AES_CTR_xcrypt_buffer(&mirror_buffer->aes_ctx, mirror_buffer->og, sizeof(mirror_buffer->og));
@@ -107,6 +116,7 @@ void mirror_buffer_decrypt(mirror_buffer_t *mirror_buffer, unsigned char* input,
         }
         output[i] = input[i] ^ mirror_buffer->og[16 - mirror_buffer->nextDecryptCount];
         --mirror_buffer->nextDecryptCount;
+        ++i;
     }
 }
 

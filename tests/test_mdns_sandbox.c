@@ -13,6 +13,7 @@
 #include <string.h>
 #include <sys/socket.h>
 #include <time.h>
+void airtizen_core_note(const char *message) { (void)message; }
 
 int __real_socket(int, int, int);
 int __real_bind(int, const struct sockaddr *, socklen_t);

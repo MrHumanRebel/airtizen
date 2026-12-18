@@ -4,6 +4,7 @@ import functools
 import http.server
 import threading
 import json
+import re
 from pathlib import Path
 import subprocess
 import tempfile
@@ -377,6 +378,101 @@ class GUI(unittest.TestCase):
         frozen=self.ui.evaluate("1+new DOMMatrix(getComputedStyle(document.getElementById('progress-fill')).transform).m41/820")
         self.ui.wait_for_timeout(500)
         self.assertAlmostEqual(self.ui.evaluate("1+new DOMMatrix(getComputedStyle(document.getElementById('progress-fill')).transform).m41/820"),frozen,places=4)
+
+    def playing_state(self, **audio):
+        with urllib.request.urlopen('http://127.0.0.1:45110/status') as response:
+            data=json.load(response)
+        data['status'].update(connected=True,device='iPhone',audio='playing',codec='ALAC',rate='44100')
+        data['nowPlaying']={'title':'Track','artist':'Artist','album':'Album','artwork':0,'positionSamples':44100*10,'durationSamples':44100*200}
+        data['audio'].update(audio)
+        return data
+
+    def test_transport_drives_sender_and_volume_indicator(self):
+        data=self.playing_state(volumeDb=-15.0,volumeVersion=0)  # the receiver's initial version
+        data['remote']={'available':True}
+        sent=[]
+        def route(route):
+            url=route.request.url
+            if '/remote/' in url:
+                sent.append(url.rsplit('/',1)[1])
+                route.fulfill(status=200,content_type='application/json',headers={'Access-Control-Allow-Origin':'null'},body='{"ok":true}');return
+            route.fulfill(status=200,content_type='application/json',headers={'Access-Control-Allow-Origin':'null'},body=json.dumps(data))
+        self.page.route('http://127.0.0.1:45110/**',route)
+        expect(self.ui.locator('#np-controls')).to_be_visible()
+        expect(self.ui.locator('#np-play')).to_have_class(re.compile('is-playing'))
+        # Remote keys: Right from the menu button lands on Play; Left/Right walk the row.
+        self.ui.locator('#hero-status').click(force=True) if self.ui.locator('#hero-status').is_visible() else self.ui.locator('#track-title').click()
+        self.ui.locator('#menu-button').focus();self.page.keyboard.press('ArrowRight')
+        self.assertEqual(self.focused(),'np-play')
+        self.page.keyboard.press('Enter')
+        expect(self.ui.locator('#np-play')).not_to_have_class(re.compile('is-playing'))  # optimistic flip
+        self.page.keyboard.press('ArrowRight');self.assertEqual(self.focused(),'np-next');self.page.keyboard.press('Enter')
+        self.page.keyboard.press('ArrowLeft');self.page.keyboard.press('ArrowLeft');self.assertEqual(self.focused(),'np-prev');self.page.keyboard.press('Enter')
+        self.page.keyboard.press('ArrowLeft');self.assertEqual(self.focused(),'menu-button')
+        # Hardware media keys (MediaTrackNext = 10233) work from anywhere on Now Playing.
+        self.ui.evaluate("document.dispatchEvent(new KeyboardEvent('keydown',{keyCode:10233,bubbles:true}))")
+        for _ in range(40):
+            if len(sent)>=4:break
+            self.page.wait_for_timeout(50)
+        self.assertEqual(sent,['playpause','nextitem','previtem','nextitem'])
+        # Volume change from the phone: the indicator appears with the level, then hides.
+        hud=self.ui.locator('#volume-hud')
+        self.assertNotIn('show',hud.get_attribute('class') or '')  # not on first sight
+        data['audio'].update(volumeDb=-7.5,volumeVersion=2)
+        expect(hud).to_have_class(re.compile('show'),timeout=4000)
+        self.ui.wait_for_timeout(300)
+        scale=self.ui.evaluate("new DOMMatrix(getComputedStyle(document.getElementById('volume-fill')).transform).a")
+        self.assertAlmostEqual(scale,0.75,places=2)
+        expect(hud).not_to_have_class(re.compile('show'),timeout=4000)
+        data['audio'].update(volumeDb=-144.0,volumeVersion=3)
+        expect(hud).to_have_class(re.compile('muted'),timeout=4000)
+        # Without a remote-control identity the transport stays hidden.
+        data['remote']={'available':False}
+        expect(self.ui.locator('#np-controls')).to_be_hidden(timeout=4000)
+
+    def test_pushed_status_replaces_polling(self):
+        calls=[]
+        # The UI's status poll (the host-only MSE video player polls separately).
+        self.page.on('request',lambda request: calls.append(request.url) if '/status?lite=1' in request.url else None)
+        state=self.playing_state(volumeDb=0.0,volumeVersion=0)
+        state['nowPlaying']['title']='Pushed track'
+        text=json.dumps(state)
+        # The receiver module pushes a document, then heartbeats while nothing changes.
+        self.ui.evaluate("t => AirTizenBridge.push(t)",text)
+        expect(self.ui.locator('#track-title')).to_have_text('Pushed track',timeout=1000)
+        calls.clear()
+        for _ in range(8):
+            self.ui.evaluate("AirTizenBridge.push(null)");self.page.wait_for_timeout(400)
+        self.assertEqual(calls,[])  # no HTTP polling while the push channel is alive
+        self.page.wait_for_timeout(4200)  # heartbeat lost: HTTP polling resumes
+        self.assertTrue(calls)
+
+    def test_rename_receiver_from_settings(self):
+        origin='http://127.0.0.1:'+str(self.server.server_port)
+        def proxy(route):
+            response=route.fetch(headers=dict(route.request.headers,origin='null'))
+            route.fulfill(response=response,headers=dict(response.headers,**{'access-control-allow-origin':origin}))
+        self.page.route('http://127.0.0.1:45110/**',proxy)
+        self.page.goto(origin+'/index.html')
+        expect(self.page.get_by_role('heading',name='Receiver test mode')).to_be_visible()
+        try:
+            self.page.locator('#menu-button').click();self.page.locator('#settings-action').click()
+            field=self.page.locator('#receiver-name-input')
+            expect(field).to_have_value(re.compile('.+'))
+            field.fill('Bad.Name');self.page.locator('#rename-action').click()
+            expect(self.page.locator('#rename-note')).to_contain_text('without dots')
+            field.fill('Nappali TV');self.page.locator('#rename-action').click()
+            expect(self.page.locator('#rename-note')).to_contain_text('Saved')
+            self.assertEqual(self.page.evaluate("localStorage.getItem('airtizen.receiverName')"),'Nappali TV')
+            with urllib.request.urlopen('http://127.0.0.1:45110/status') as response:
+                self.assertEqual(json.load(response)['receiverName'],'Nappali TV')
+            expect(self.page.locator('#receiver-name')).to_have_text('Nappali TV')
+            # The TV keyboard owns Enter/caret keys inside the field.
+            field.focus();self.page.keyboard.press('ArrowLeft');self.assertEqual(self.page.evaluate('document.activeElement.id'),'receiver-name-input')
+        finally:
+            request=urllib.request.Request('http://127.0.0.1:45110/name/AirTizen%20TV',method='POST',headers={'X-AirTizen-Control':'1'})
+            urllib.request.urlopen(request,timeout=3).close()
+            self.page.evaluate("localStorage.removeItem('airtizen.receiverName')")
 
     def test_control_error_reason_is_visible_without_response_secrets(self):
         endpoint='http://127.0.0.1:45110/start'

@@ -21,7 +21,7 @@
 
   /* ---------- Focus zones ---------- */
   function listButtons(root) {
-    var all = root.querySelectorAll('button, #eq-bands'), result = [], i;
+    var all = root.querySelectorAll('button, input, #eq-bands'), result = [], i;
     for (i = 0; i < all.length; i++) {
       var el = all[i], node = el, hidden = false;
       if (el.disabled) continue;
@@ -244,6 +244,52 @@
     return parts.join(' · ');
   }
 
+  /* ---------- Volume indicator ---------- */
+  var volumeVersion = -1, volumeTimer;
+  function showVolume(audio) {
+    var version = audio.volumeVersion, db = Number(audio.volumeDb), level, hud = $('volume-hud');
+    if (version == null) return;
+    if (volumeVersion === -1 || version === volumeVersion) { volumeVersion = version; return; } /* not on first sight */
+    volumeVersion = version;
+    level = db <= -144 ? 0 : Math.max(0, Math.min(1, (db + 30) / 30));
+    $('volume-fill').style.webkitTransform = $('volume-fill').style.transform = 'scaleX(' + level.toFixed(3) + ')';
+    setClass(hud, 'muted', level === 0); setClass(hud, 'low', level > 0 && level < 0.5);
+    setClass(hud, 'show', true);
+    clearTimeout(volumeTimer);
+    volumeTimer = setTimeout(function () { setClass(hud, 'show', false); }, 1600);
+  }
+
+  /* ---------- Screen saver: stay on while something plays ---------- */
+  var awake = null;
+  function keepAwake(on) {
+    if (on === awake) return;
+    awake = on;
+    try {
+      var common = window.webapis && window.webapis.appcommon;
+      if (common && common.setScreenSaver) common.setScreenSaver(on ? common.AppCommonScreenSaverState.SCREEN_SAVER_OFF : common.AppCommonScreenSaverState.SCREEN_SAVER_ON);
+    } catch (ignore) {}
+  }
+
+  /* ---------- Remote control of the sender (DACP) ---------- */
+  var remoteAvailable = false, optimisticUntil = 0, renameEdited = false;
+  function remote(command) {
+    if (!remoteAvailable || !window.AirTizenBridge) return;
+    if (command === 'playpause') { /* flip at once; the sender's state confirms */
+      setClass($('np-play'), 'is-playing', !hasClass($('np-play'), 'is-playing')); optimisticUntil = Date.now() + 2500;
+    }
+    window.AirTizenBridge.remote(command);
+  }
+  function rename() {
+    var input = $('receiver-name-input'), name = input.value.replace(/^\s+|\s+$/g, '');
+    if (!window.AirTizenValidName || !window.AirTizenValidName(name)) { text('rename-note', 'Use 1–48 letters, numbers, spaces or symbols, without dots.'); return; }
+    text('rename-note', 'Saving…');
+    window.AirTizenBridge.rename(name, function (res) {
+      renameEdited = false;
+      text('rename-note', res.ok ? 'Saved. Choose “' + name + '” in AirPlay.' : 'The name could not be saved.');
+      if (res.ok) render(res);
+    });
+  }
+
   /* ---------- Render ---------- */
   function render(res) {
     var s = res.status || {}, caps = res.capabilities || {}, track = res.nowPlaying || {};
@@ -283,6 +329,14 @@
     setClass($('media-state-badge'), 'playing', playing);
     var key = [track.title, track.artist, track.album].join('|');
     if (nowVisible && progress.visible && key !== trackKey && trackKey) replayCopy();
+    /* TV remote drives the sender when it published its remote-control identity. */
+    remoteAvailable = !!(res.remote && res.remote.available);
+    visible($('np-controls'), nowVisible && remoteAvailable);
+    if (!optimisticUntil || Date.now() > optimisticUntil) setClass($('np-play'), 'is-playing', playing);
+    if (!nowVisible && document.activeElement && hasClass(document.activeElement, 'tbtn')) $('menu-button').focus();
+    showVolume(res.audio || {});
+    keepAwake(!!s.connected || video || !!(window.AirTizenShare && window.AirTizenShare.isActive()));
+    if (panel === 'settings-overlay' && document.activeElement !== $('receiver-name-input') && !renameEdited) $('receiver-name-input').value = res.receiverName || 'AirTizen TV';
     trackKey = key;
     var share = window.AirTizenShare && window.AirTizenShare.isActive && window.AirTizenShare.isActive();
     setClass(document.body, 'fx-paused', !!(video || share || !hasClass($('photo-overlay'), 'hidden')));
@@ -352,6 +406,8 @@
     else if (name === 'eq-preset' && eq) eq.nextPreset();
     else if (name === 'eq-headroom' && eq) eq.toggleHeadroom();
     else if (name === 'eq-reset' && eq) eq.reset();
+    else if (name === 'remote') remote(el.getAttribute('data-command'));
+    else if (name === 'rename') rename();
   }
   function back() {
     var active = document.activeElement;
@@ -361,14 +417,31 @@
     if (window.AirTizenVideo && window.AirTizenVideo.isActive()) { control('stop'); return; }
     try { window.tizen.application.getCurrentApplication().exit(); } catch (ignore) {}
   }
+  var MEDIA = { 10252: 'playpause', 415: 'playpause', 19: 'playpause', 10233: 'nextitem', 417: 'nextitem', 10232: 'previtem', 412: 'previtem' };
+  /* Home zone while Now Playing shows the transport: menu button, prev, play, next. */
+  function nowKey(code, active) {
+    var order = ['np-prev', 'np-play', 'np-next'], i = active ? order.indexOf(active.id) : -1;
+    if (i >= 0) {
+      if (code === 37) { if (i > 0) $(order[i - 1]).focus(); else $('menu-button').focus(); }
+      else if (code === 39) { if (i < 2) $(order[i + 1]).focus(); }
+      else if (code === 38) $('menu-button').focus();
+      return true;
+    }
+    if (code === 39 || code === 40) { $('np-play').focus(); return true; }
+    return false;
+  }
   function key(e) {
     var code = e.keyCode || e.which, active = document.activeElement, index = currentIndex();
+    /* Text field: the TV keyboard and caret keys belong to the field. */
+    if (active && active.tagName === 'INPUT' && (code === 13 || code === 37 || code === 39 || (code >= 48 && code <= 90) || code === 8 || code === 32)) { renameEdited = true; return; }
+    if (MEDIA[code] && remoteAvailable && nowVisible) { remote(MEDIA[code]); e.preventDefault(); return; }
     if (code === 10009 || code === 27) back();
     else if (active && active.id === 'eq-bands' && window.AirTizenEq && window.AirTizenEq.key(code)) { /* band strip consumed it */ }
     else if (active && active.id === 'eq-bands' && code === 37) focusAt(index - 1);
     else if ((code === 37 || code === 38 || code === 39 || code === 40) && zone !== 'home' && index === -1) focusAt(0); /* focus was lost: recover first */
     else if (code === 37 || code === 38 || code === 39 || code === 40) {
-      if (zone === 'home') { if (code === 37 || index === -1) openMenu(); else $('menu-button').focus(); }
+      if (zone === 'home' && nowVisible && remoteAvailable && nowKey(code, active)) { /* transport */ }
+      else if (zone === 'home') { if (code === 37 || index === -1) openMenu(); else $('menu-button').focus(); }
       else if (zone === 'nav') { if (code === 39) { if (active && active.getAttribute('data-panel')) showPanel(active.getAttribute('data-panel')); } else if (code === 37) closeMenu(); else focusAt(index + (code === 38 ? -1 : 1)); }
       else if ((code === 37 || code === 38) && index <= 0) backFromPanel();
       else focusAt(index + (code === 37 || code === 38 ? -1 : 1));
@@ -431,6 +504,11 @@
       if (target && target.tagName === 'BUTTON') action(target.getAttribute('data-action'), target);
     }, false);
     try { window.tizen.tvinputdevice.registerKey('ColorF3Blue'); window.tizen.tvinputdevice.registerKey('ColorF0Red'); } catch (ignore2) {}
+    var mediaKeys = ['MediaPlayPause', 'MediaPlay', 'MediaPause', 'MediaTrackNext', 'MediaTrackPrevious', 'MediaFastForward', 'MediaRewind'], m;
+    for (m = 0; m < mediaKeys.length; m++) { try { window.tizen.tvinputdevice.registerKey(mediaKeys[m]); } catch (ignore3) {} }
+    /* Status pushed by the receiver: render at once (volume, track, state). */
+    if (window.AirTizenBridge) window.AirTizenBridge.onPush = function (res) { if (!busy) render(res); };
+    $('receiver-name-input').addEventListener('input', function () { renameEdited = true; }, false);
     $('menu-button').focus(); refresh();
     if (window.AirTizenVideo) window.AirTizenVideo.start();
   };

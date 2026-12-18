@@ -36,6 +36,13 @@
     if (!stable) { fail('Receiver identity cannot be saved and the TV did not provide a network MAC address.'); return ''; }
     return result;
   }
+  /* Receiver name chosen in Settings (printable ASCII, no dots, 1-48 chars). */
+  function savedName() {
+    var name;
+    try { name = localStorage.getItem('airtizen.receiverName'); } catch (ignore) {}
+    return name && /^[\x20-\x2d\x2f-\x7e]{1,48}$/.test(name) && !/^ | $/.test(name) ? name : 'AirTizen TV';
+  }
+  global.AirTizenValidName = function (name) { return /^[\x20-\x2d\x2f-\x7e]{1,48}$/.test(name) && !/^ | $/.test(name); };
   function launch(network) {
     var random = new Uint8Array(32), index, receiverId = identity(network);
     if (!receiverId) return;
@@ -49,12 +56,18 @@
     container.addEventListener('load', function () { state.phase = 'loaded'; }, true);
     container.addEventListener('error', function () { fail('The bundled native receiver could not load: ' + (module.lastError || 'NaCl unavailable')); }, true);
     container.addEventListener('crash', function () { fail('The bundled native receiver stopped unexpectedly.'); }, true);
+    /* Status pushed by the receiver when something changes (replaces polling). */
+    container.addEventListener('message', function (event) {
+      var data = event.data;
+      if (typeof data !== 'string' || data.indexOf('airtizen-status') !== 0 || !global.AirTizenBridge) return;
+      global.AirTizenBridge.push(data === 'airtizen-status-same' ? null : data.slice(16));
+    }, true);
     module = document.createElement('embed');
     module.setAttribute('type', 'application/x-nacl'); module.setAttribute('src', 'receiver/receiver.nmf');
     module.setAttribute('width', '1'); module.setAttribute('height', '1');
     module.setAttribute('receiver-token', token);
     module.setAttribute('receiver-ip', network.ipAddress); module.setAttribute('receiver-id', receiverId);
-    module.setAttribute('receiver-name', 'AirTizen TV');
+    module.setAttribute('receiver-name', savedName());
     state.phase = 'loading'; container.appendChild(module); document.body.appendChild(container);
   }
   function start() {

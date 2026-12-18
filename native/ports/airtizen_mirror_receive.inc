@@ -27,6 +27,8 @@ static THREAD_RETVAL raop_rtp_mirror_thread(void *arg) {
     int client=-1;
     uint64_t base=0;
     int have_base=0;
+    /* One receive buffer reused for every packet; video is decrypted in place. */
+    unsigned char *work=NULL;size_t work_size=0;
     for(;;) {
         unsigned char header[128],*payload=NULL,*decoded=NULL;
         uint32_t size;unsigned type;int active;
@@ -51,19 +53,22 @@ static THREAD_RETVAL raop_rtp_mirror_thread(void *arg) {
         size=(uint32_t)byteutils_get_int(header,0);type=(unsigned)byteutils_get_short(header,4)&255;
         if(size>2U*1024U*1024U || (type==1 && size>65536))break;
         if(!size)continue;
-        payload=malloc(size);
-        if(!payload)break;
+        if(size>work_size) {
+            unsigned char *grown=realloc(work,size);
+            if(!grown)break;
+            work=grown;work_size=size;
+        }
+        payload=work;
         if(airtizen_mirror_read(receiver,client,payload,size)<0) {
-            free(payload);airtizen_mirror_channel_closed(receiver,&client,&have_base);continue;
+            airtizen_mirror_channel_closed(receiver,&client,&have_base);continue;
         }
         if(type==0) {
             uint64_t ntp=byteutils_get_long(header,8);
             uint64_t micros=(ntp>>32)*1000000ULL+(((ntp&0xffffffffULL)*1000000ULL)>>32);
             h264_decode_struct frame;
-            decoded=malloc(size);
-            if(!decoded) { free(payload);break; }
-            mirror_buffer_decrypt(receiver->buffer,payload,decoded,(int)size);
-            if(airtizen_h264_frame(decoded,size)<0) { free(decoded);free(payload);break; }
+            decoded=payload;
+            mirror_buffer_decrypt(receiver->buffer,payload,decoded,(int)size); /* in place */
+            if(airtizen_h264_frame(decoded,size)<0)break;
             if(!have_base) { base=micros;have_base=1; }
             /* A new clip may restart its timestamp clock without ending RTSP. */
             if(micros<base)base=micros;
@@ -73,15 +78,16 @@ static THREAD_RETVAL raop_rtp_mirror_thread(void *arg) {
             size_t length;
             h264_decode_struct frame;
             decoded=malloc(size+2048);
-            if(!decoded) { free(payload);break; }
+            if(!decoded)break;
             length=airtizen_h264_config(payload,size,decoded,size+2048);
-            if(!length) { free(decoded);free(payload);break; }
+            if(!length) { free(decoded);break; }
             have_base=0;
             memset(&frame,0,sizeof(frame));frame.data=decoded;frame.data_len=(int)length;
             if(receiver->callbacks.video_process)receiver->callbacks.video_process(receiver->callbacks.cls,&frame,receiver->remoteName,receiver->remoteDeviceId);
+            free(decoded);
         }
-        free(decoded);free(payload);
     }
+    free(work);
     if(client>=0)closesocket(client);
     return 0;
 }

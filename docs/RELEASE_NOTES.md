@@ -2,6 +2,23 @@ AirTizen 2.3.3: single-WGT AirPlay receiver for Samsung Tizen 3.0 TVs.
 Installation: see the README's Installation section.
 
 Since 2.3.3:
+- TV remote controls the phone: Now Playing has previous / play-pause /
+  next buttons, and the remote's media keys work too. Commands go to the
+  sender's DACP service (found over mDNS) with its Active-Remote token.
+  Shown only when the sender provides remote control.
+- Volume indicator: changing the volume on the phone shows a short,
+  animated level pill at the top of the screen.
+- The screen saver is held off while music, video or mirroring plays.
+- Rename the receiver in Settings; the name is saved and used at every
+  start (stop/start keeps it).
+- Status is pushed by the receiver when something changes instead of
+  being polled over HTTP (heartbeat every 2 s; HTTP polling resumes if
+  the push channel stops).
+- Mirroring: one reused receive buffer, in-place decryption with 16-byte
+  keystream blocks, and fallback fMP4 fragments built only when the
+  fallback player is needed (from the frames since the last keyframe).
+  Audio packets reuse one decrypt buffer. Hidden backdrop layers leave
+  the GPU.
 - Lighter on weak TVs: one shared, log-free status poll (`/status?lite=1`)
   instead of two independent full ones; the native log ring is fetched
   only while Diagnostics is open. Decorative loops (logo float, status

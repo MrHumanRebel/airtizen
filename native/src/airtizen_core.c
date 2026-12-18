@@ -6,6 +6,7 @@
 #include "airtizen_playback.h"
 #include "airtizen_mdns.h"
 #include "airtizen_eq.h"
+#include "airtizen_dacp.h"
 #include "raop.h"
 #include <pthread.h>
 #include <stdio.h>
@@ -94,7 +95,7 @@ static void cb_disconnected(void *cls, const char *name, const char *id) {
     last=g_sessions==0;
     if(last){g_state.connected=0;g_state.paired=0;g_state.device[0]=0;}
     pthread_mutex_unlock(&g_lock);
-    if(last){cb_audio_flush(cls,NULL,name,id);airtizen_metadata_reset();}
+    if(last){cb_audio_flush(cls,NULL,name,id);airtizen_metadata_reset();airtizen_dacp_clear();}
     log_cb(NULL,RAOP_LOG_INFO,"Client stream disconnected");
 }
 static void cb_video_flush(void *cls){(void)cls;airtizen_video_reset();}
@@ -162,6 +163,8 @@ static void cb_audio_set_volume(void *cls, void *session, float volume, const ch
     if (volume > 0) volume = 0;
     pthread_mutex_lock(&g_lock);
     g_gain = volume <= -144 ? 0 : powf(10.0f, volume / 20.0f);
+    /* Sender volume for the on-screen indicator: AirPlay -30..0 dB, -144 = mute. */
+    g_state.volume_db = volume < -144 ? -144 : volume; ++g_state.volume_version;
     pthread_mutex_unlock(&g_lock);
 }
 int airtizen_core_start(const char *device_name) {

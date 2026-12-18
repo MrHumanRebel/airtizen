@@ -1,4 +1,5 @@
 #include "airtizen_mdns.h"
+#include "airtizen_dacp.h"
 #include "airtizen_capabilities.h"
 
 #include <arpa/inet.h>
@@ -342,6 +343,15 @@ static int query_matches(const unsigned char *packet, size_t size) {
     return 0;
 }
 
+int airtizen_mdns_send_query(const unsigned char *packet, size_t size) {
+    struct sockaddr_in to;
+    if (!g_running || g_sock < 0 || !packet || size < 12 || size > AIRTIZEN_MDNS_MAX) return -1;
+    memset(&to, 0, sizeof(to));
+    to.sin_family = AF_INET; to.sin_port = htons(AIRTIZEN_MDNS_PORT);
+    inet_pton(AF_INET, AIRTIZEN_MDNS_GROUP, &to.sin_addr);
+    return sendto(g_sock, packet, size, 0, (struct sockaddr *)&to, sizeof(to)) == (ssize_t)size ? 0 : -1;
+}
+
 static void *loop(void *arg) {
     (void)arg;
     announce();
@@ -359,6 +369,7 @@ static void *loop(void *arg) {
             ssize_t n = recv(g_sock, query, sizeof(query), 0);
             /* Respond to DNS questions, never to other responders' announcements. */
             if (n >= 12 && query_matches(query, (size_t)n)) announce();
+            else if (n >= 12 && (query[2] & 0x80)) airtizen_dacp_mdns_response(query, (size_t)n); /* sender's DACP port */
         }
     }
     g_ttl = 0; announce(); g_ttl = 120;

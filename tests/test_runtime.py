@@ -142,6 +142,31 @@ class Runtime(unittest.TestCase):
         code, body = http(flat, 'POST', {'X-AirTizen-Control': '1'})
         self.assertEqual((code, body['eq']), (200, 'bypass'))
 
+    def test_remote_volume_and_rename(self):
+        import urllib.parse
+        control={'X-AirTizen-Control':'1'}
+        # No sender session yet: the TV remote cannot drive playback.
+        self.assertEqual(http('/remote/playpause','POST')[0],403)
+        self.assertEqual(http('/remote/playpause','POST',control)[0],409)
+        self.assertEqual(http('/remote/reboot','POST',control)[0],409)
+        state=http()[1]
+        self.assertFalse(state['remote']['available'])
+        self.assertIn('volumeDb',state['audio']);self.assertIn('volumeVersion',state['audio'])
+        lite=http('/status?lite=1')[1]
+        self.assertEqual(lite['logs'],[])
+        # Rename: percent-encoded, printable ASCII, no dots, restarts discovery.
+        for bad in ('/name/','/name/a.b','/name/%zz','/name/'+'x'*49,'/name/%20lead','/name/caf%C3%A9'):
+            self.assertEqual(http(bad,'POST',control)[0],400,bad)
+        self.assertEqual(http('/name/Living%20Room','POST')[0],403)
+        code,body=http('/name/Living%20Room','POST',control)
+        self.assertEqual((code,body['receiverName']),(200,'Living Room'))
+        self.assertEqual(http()[1]['service'],'running')
+        # Stop/start keeps the new name.
+        http('/stop','POST',control);http('/start','POST',control)
+        self.assertEqual(http()[1]['receiverName'],'Living Room')
+        code,body=http('/name/'+urllib.parse.quote(NAME,safe=''),'POST',control)
+        self.assertEqual((code,body['receiverName']),(200,NAME))
+
     def test_control_requires_header(self):
         self.assertEqual(http('/stop', 'POST')[0], 403)
         self.assertEqual(http()[1]['service'], 'running')

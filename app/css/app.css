@@ -285,3 +285,49 @@ button.nav.pressed { -webkit-animation:none; animation:none; }
 
 /* Mirroring, video or photos on screen: stop all decorative motion. */
 .fx-paused *, .fx-paused *:before, .fx-paused *:after { -webkit-animation-play-state:paused !important; animation-play-state:paused !important; }
+
+/* ---------- Transport (TV remote drives the sender) ---------- */
+.transport { margin-top:34px; height:96px; }
+.tbtn { position:relative; display:inline-block; vertical-align:middle; width:72px; height:72px; margin:0 18px 0 0; padding:0; border:0; border-radius:36px;
+  background:transparent; color:#fff; cursor:pointer; -webkit-transition:-webkit-transform .2s cubic-bezier(.2,.8,.2,1),background-color .2s ease; transition:transform .2s cubic-bezier(.2,.8,.2,1),background-color .2s ease; }
+.tbtn svg { position:absolute; left:20px; top:20px; width:32px; height:32px; fill:currentColor; }
+.tbtn.main { width:96px; height:96px; border-radius:48px; background:#fff; color:#0c0d14; box-shadow:0 14px 40px rgba(0,0,0,.35); }
+.tbtn.main svg { left:26px; top:26px; width:44px; height:44px; }
+.tbtn .i-pause { display:none; }
+.tbtn.is-playing .i-pause { display:block; }
+.tbtn.is-playing .i-play { display:none; }
+.tbtn:focus { outline:none; background:rgba(255,255,255,.18); -webkit-transform:scale(1.12); transform:scale(1.12); }
+.tbtn.main:focus { background:#fff; box-shadow:0 0 0 5px rgba(255,255,255,.35),0 16px 44px rgba(0,0,0,.4); }
+.tbtn.pressed { -webkit-animation:press .22s ease-out; animation:press .22s ease-out; }
+
+/* ---------- Volume indicator (Apple style) ---------- */
+#volume-hud { position:absolute; z-index:30; left:760px; top:34px; width:400px; height:64px; padding:0 26px 0 72px; border-radius:32px;
+  border:1px solid rgba(255,255,255,.18); background:linear-gradient(180deg,rgba(58,62,84,.94),rgba(30,32,48,.96));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 18px 50px rgba(0,0,0,.45);
+  opacity:0; visibility:hidden; -webkit-transform:translateY(-24px) scale(.94); transform:translateY(-24px) scale(.94);
+  -webkit-transition:opacity .28s ease,-webkit-transform .4s cubic-bezier(.2,.9,.3,1.15),visibility 0s linear .4s;
+  transition:opacity .28s ease,transform .4s cubic-bezier(.2,.9,.3,1.15),visibility 0s linear .4s; }
+#volume-hud.show { opacity:1; visibility:visible; -webkit-transform:none; transform:none;
+  -webkit-transition:opacity .2s ease,-webkit-transform .4s cubic-bezier(.2,.9,.3,1.15),visibility 0s; transition:opacity .2s ease,transform .4s cubic-bezier(.2,.9,.3,1.15),visibility 0s; }
+#volume-hud .spk { position:absolute; left:24px; top:16px; width:32px; height:32px; fill:#fff; stroke:#fff; stroke-width:2; stroke-linecap:round; }
+#volume-hud .spk path.w1, #volume-hud .spk path.w2, #volume-hud .spk path.mute { fill:none; }
+#volume-hud .spk .mute { display:none; }
+#volume-hud.muted .spk .mute { display:block; }
+#volume-hud.muted .spk .w1, #volume-hud.muted .spk .w2, #volume-hud.low .spk .w2 { display:none; }
+.vol-track { position:relative; margin-top:28px; width:300px; height:8px; border-radius:4px; overflow:hidden; background:rgba(255,255,255,.22); }
+#volume-fill { position:absolute; left:0; top:0; width:300px; height:8px; border-radius:4px; background:#fff;
+  -webkit-transform-origin:0 50%; transform-origin:0 50%; -webkit-transform:scaleX(0); transform:scaleX(0);
+  -webkit-transition:-webkit-transform .18s ease-out; transition:transform .18s ease-out; }
+
+/* ---------- Settings: receiver name ---------- */
+.field { margin:26px 0 6px; }
+.field label { display:block; margin-bottom:10px; font-size:20px; color:#a8b0c9; }
+.field input { width:470px; height:64px; padding:0 24px; margin-right:14px; vertical-align:middle; border-radius:18px; font:500 24px "SamsungOneUI","Helvetica Neue",Helvetica,Arial,sans-serif;
+  color:#fff; border:1px solid rgba(255,255,255,.2); background:rgba(0,0,0,.28); outline:none; }
+.field input:focus { border-color:#fff; box-shadow:0 0 0 3px rgba(255,255,255,.35); }
+
+/* ---------- Hidden ambient layers leave the compositor ---------- */
+.ambient { visibility:hidden; -webkit-transition:opacity 1.2s ease,visibility 0s linear 1.2s; transition:opacity 1.2s ease,visibility 0s linear 1.2s; }
+.ambient.on { visibility:visible; -webkit-transition:opacity 1.2s ease,visibility 0s; transition:opacity 1.2s ease,visibility 0s; }
+#ambient-shade { visibility:hidden; -webkit-transition:opacity 1.2s ease,visibility 0s linear 1.2s; transition:opacity 1.2s ease,visibility 0s linear 1.2s; }
+.mode-now #ambient-shade { visibility:visible; -webkit-transition:opacity 1.2s ease,visibility 0s; transition:opacity 1.2s ease,visibility 0s; }

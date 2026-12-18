@@ -11,6 +11,10 @@ void airtizen_runtime_stop(void);
 int airtizen_runtime_set_discovery_profile(const char *profile);
 const char *airtizen_runtime_status_json(void);
 const char *airtizen_runtime_status_lite_json(void);
+/* Compact status for change notification; NULL when busy (never blocks). */
+const char *airtizen_runtime_status_notify_json(void);
+/* Renames the receiver (restarting discovery and AirPlay if running). */
+int airtizen_runtime_rename(const char *name);
 
 #ifdef __cplusplus
 }

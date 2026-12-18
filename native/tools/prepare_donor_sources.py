@@ -114,6 +114,15 @@ teardown = teardown.replace("raop_rtp_stop(conn->raop_rtp);", "if (conn->raop_rt
 teardown = teardown.replace("raop_rtp_mirror_stop(conn->raop_rtp_mirror);", "if (conn->raop_rtp_mirror) raop_rtp_mirror_stop(conn->raop_rtp_mirror);")
 teardown = teardown.replace('"teardown client");', '"teardown client");\n\t\tif (conn->raop->owner == conn) conn->raop->owner = NULL;')
 handlers = handlers[:start] + teardown + handlers[end:]
+# DACP: remember the sender's remote-control identity and address so the TV
+# remote can drive its playback.
+old_dacp = """        if (conn->raop_rtp) {
+            raop_rtp_remote_control_id(conn->raop_rtp, dacp_id, active_remote_header);
+        }"""
+assert old_dacp in handlers
+handlers = handlers.replace(old_dacp, old_dacp + """
+        airtizen_dacp_session(dacp_id, active_remote_header, conn->remote, conn->remotelen);""", 1)
+handlers = '#include "airtizen_dacp.h"\n' + handlers
 write("raop_handlers.generated.h", handlers)
 
 raop = read("raop.c").replace('"raop_handlers.h"', '"raop_handlers.generated.h"')
@@ -247,6 +256,17 @@ int raop_buffer_configure_audio(raop_buffer_t *buffer,unsigned ct,unsigned frame
     buffer->configured_rate=rate;buffer->configured_channels=channels;buffer->configured_frames=frames;return 0;
 }
 """
+# One decrypt buffer per stream instead of a malloc/memset/free per packet.
+# raop_buffer_queue only runs on the stream's RTP thread.
+buffer = buffer.replace("""	int aes_ready;""", """	int aes_ready;
+	unsigned char packet_work[RAOP_PACKET_LEN];""", 1)
+old_alloc = """    unsigned char* packetbuf = malloc(payloadsize);
+    if (!packetbuf) { entry->available=0; return 0; }
+    memset(packetbuf,0,payloadsize);"""
+assert old_alloc in buffer
+buffer = buffer.replace(old_alloc, """    unsigned char* packetbuf = raop_buffer->packet_work;""")
+assert buffer.count("free(packetbuf);") >= 2
+buffer = buffer.replace("free(packetbuf);", "")
 write("raop_buffer.generated.c", buffer)
 
 mirror = read("raop_rtp_mirror.c")

@@ -3,6 +3,7 @@
 #include "airtizen_control_http.h"
 #include "airtizen_mdns.h"
 #include "airtizen_capabilities.h"
+#include "airtizen_video.h"
 #include "audio_queue.h"
 #include "video_host.h"
 #include <nacl_io/nacl_io.h>
@@ -77,7 +78,7 @@ VideoHost *video_host;
 
 class ReceiverInstance:public pp::Instance {
  public:
-  explicit ReceiverInstance(PP_Instance instance):pp::Instance(instance),audio_(this),started_(false),video_callbacks_(this),video_(this){}
+  explicit ReceiverInstance(PP_Instance instance):pp::Instance(instance),audio_(this),started_(false),video_callbacks_(this),video_(this),status_callbacks_(this),last_post_(0){}
   virtual bool Init(uint32_t argc,const char *argn[],const char *argv[]) {
     if(audio_host)return false; /* The core deliberately owns one receiver. */
     std::string address,id,token;name_="AirTizen TV";
@@ -93,12 +94,15 @@ class ReceiverInstance:public pp::Instance {
     if(nacl_io_init_ppapi(pp_instance(),pp::Module::Get()->get_browser_interface()))return false;
     audio_host=&audio_;video_host=&video_;
     if(pthread_create(&worker_,NULL,&ReceiverInstance::Start,this)){audio_host=NULL;return false;}
-    started_=true;return true;
+    started_=true;
+    pp::Module::Get()->core()->CallOnMainThread(500,status_callbacks_.NewCallback(&ReceiverInstance::PushStatus));
+    return true;
   }
   virtual void HandleMessage(const pp::Var& message) {
     if(!message.is_string())return;
-    if(message.AsString()=="airtizen-video-on"){video_.Enable(true);return;}
-    if(message.AsString()=="airtizen-video-off"){video_.Enable(false);return;}
+    /* While the direct decoder presents video, fallback fMP4 is built lazily. */
+    if(message.AsString()=="airtizen-video-on"){airtizen_video_set_lazy(1);video_.Enable(true);return;}
+    if(message.AsString()=="airtizen-video-off"){video_.Enable(false);airtizen_video_set_lazy(0);return;}
     if(message.AsString()!="airtizen-probe-video")return;
     if(!pp::Module::Get()->GetBrowserInterface(PPB_VIDEODECODER_INTERFACE)) {
       PostMessage(pp::Var("airtizen-video-probe:interface-unavailable"));return;
@@ -113,6 +117,7 @@ class ReceiverInstance:public pp::Instance {
       video_callbacks_.NewCallback(&ReceiverInstance::ProbeVideoDone));
   }
   virtual ~ReceiverInstance(){
+    status_callbacks_.CancelAll();
     video_callbacks_.CancelAll();probe_decoder_=pp::VideoDecoder();probe_graphics_=pp::Graphics3D();
     video_.Shutdown();if(video_host==&video_)video_host=NULL;
     audio_.Shutdown();
@@ -120,6 +125,17 @@ class ReceiverInstance:public pp::Instance {
     if(audio_host==&audio_)audio_host=NULL;
   }
  private:
+  /* Push status to the page when something visible changed, instead of the
+   * page polling over HTTP. A short "same" heartbeat every 2 s tells the page
+   * that the push channel is alive. Runs on the main thread, never blocks. */
+  void PushStatus(int32_t result) {
+    if(result==PP_ERROR_ABORTED)return;
+    const char *json=airtizen_runtime_status_notify_json();
+    double now=pp::Module::Get()->core()->GetTimeTicks();
+    if(json && last_status_!=json){last_status_=json;PostMessage(pp::Var(std::string("airtizen-status:")+json));last_post_=now;}
+    else if(now-last_post_>=2.0){PostMessage(pp::Var("airtizen-status-same"));last_post_=now;}
+    pp::Module::Get()->core()->CallOnMainThread(200,status_callbacks_.NewCallback(&ReceiverInstance::PushStatus));
+  }
   void ProbeVideoDone(int32_t result) {
     char text[80];snprintf(text,sizeof(text),"airtizen-video-probe:initialize=%d",(int)result);
     PostMessage(pp::Var(text));probe_decoder_=pp::VideoDecoder();probe_graphics_=pp::Graphics3D();
@@ -131,6 +147,7 @@ class ReceiverInstance:public pp::Instance {
   }
   AudioHost audio_;pthread_t worker_;bool started_;std::string name_;
   pp::CompletionCallbackFactory<ReceiverInstance> video_callbacks_;pp::Graphics3D probe_graphics_;pp::VideoDecoder probe_decoder_;VideoHost video_;
+  pp::CompletionCallbackFactory<ReceiverInstance> status_callbacks_;std::string last_status_;double last_post_;
 };
 class ReceiverModule:public pp::Module {
  public: virtual pp::Instance *CreateInstance(PP_Instance instance){return new ReceiverInstance(instance);}

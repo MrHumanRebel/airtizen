@@ -49,9 +49,16 @@
         <div id="track-album"></div>
         <div class="progress" id="progress"><div class="rest-clip" id="rest-clip"><div class="rest-hold" id="rest-hold"><div class="rest-line"></div></div></div><div class="wave-clip" id="progress-fill"><div class="wave-hold" id="wave-hold"><div class="wave"></div></div></div><div id="progress-knob"></div></div>
         <div class="times"><span id="time-elapsed"></span><span id="time-remaining"></span></div>
+        <div id="np-controls" class="transport hidden">
+          <button id="np-prev" class="tbtn" data-action="remote" data-command="previtem" aria-label="Previous"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="5" width="2.6" height="14" rx="1.3"/><path d="M19.5 6.2v11.6a1.2 1.2 0 0 1-1.86 1L9.4 13a1.2 1.2 0 0 1 0-2l8.24-5.8a1.2 1.2 0 0 1 1.86 1z"/></svg></button>
+          <button id="np-play" class="tbtn main" data-action="remote" data-command="playpause" aria-label="Play or pause"><svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.6v12.8a1.3 1.3 0 0 0 2 1.1l10-6.4a1.3 1.3 0 0 0 0-2.2l-10-6.4a1.3 1.3 0 0 0-2 1.1z"/></svg><svg class="i-pause" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4.2" height="14" rx="1.6"/><rect x="13.8" y="5" width="4.2" height="14" rx="1.6"/></svg></button>
+          <button id="np-next" class="tbtn" data-action="remote" data-command="nextitem" aria-label="Next"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="16.9" y="5" width="2.6" height="14" rx="1.3"/><path d="M4.5 6.2v11.6a1.2 1.2 0 0 0 1.86 1L14.6 13a1.2 1.2 0 0 0 0-2L6.36 5.2a1.2 1.2 0 0 0-1.86 1z"/></svg></button>
+        </div>
         <div class="badges"><span id="quality-badge" class="badge"></span><span id="eq-badge" class="badge accent hidden">EQ</span><span id="media-state-badge" class="badge"><span class="viz"><i></i><i></i><i></i></span><span id="media-state"></span></span></div>
       </div>
     </section>
+
+    <div id="volume-hud" aria-hidden="true"><svg class="spk" viewBox="0 0 24 24"><path d="M4 9.2h3.3L12 5.3v13.4l-4.7-3.9H4z"/><path class="w1" d="M15 9.5a3.6 3.6 0 0 1 0 5"/><path class="w2" d="M17.6 7.2a7 7 0 0 1 0 9.6"/><path class="mute" d="M15.5 9.5l5 5m0-5l-5 5"/></svg><div class="vol-track"><div id="volume-fill"></div></div></div>
 
     <footer><span id="footer-hint">Press OK to open the menu</span><span>AirTizen · <span id="app-version">2.3.3</span></span></footer>
   </div>
@@ -107,6 +114,8 @@
     <button id="open-diagnostics" data-action="panel" data-panel="log-overlay" class="hidden">Open diagnostics</button>
     <button id="discovery-toggle" data-action="discovery" class="hidden">Discovery profile: Native</button>
     <p id="discovery-note" class="muted hidden">UxPlay test copies discovery metadata for compatibility testing. It does not add the advertised codecs or protocols. Switching disconnects active streams; reopen the iPhone AirPlay picker.</p>
+    <div class="field"><label for="receiver-name-input">AirPlay name</label><input id="receiver-name-input" type="text" maxlength="48" autocomplete="off" spellcheck="false"><button id="rename-action" data-action="rename">Save name</button></div>
+    <p id="rename-note" class="muted">Letters, numbers, spaces and symbols; no dots. Your devices see the new name after a few seconds.</p>
   </section>
 
   <section id="log-overlay" class="panel wide hidden" role="dialog" aria-labelledby="log-title">
@@ -127,6 +136,8 @@
     <button data-action="home">Back to Home</button>
   </section>
 
+  <!-- Samsung TV platform APIs (screen saver control). Absent off the TV. -->
+  <script src="$WEBAPIS/webapis/webapis.js"></script>
   <script src="js/platform.js"></script>
   <script src="js/embedded-receiver.js"></script>
   <script src="js/native-bridge.js"></script>

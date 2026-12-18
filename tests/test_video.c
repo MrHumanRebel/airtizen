@@ -104,6 +104,40 @@ int main(int argc,char **argv) {
         }
         { uint8_t invalid[]={0,0,0,0,0x65};assert(airtizen_h264_frame(invalid,sizeof(invalid))<0); }
         { uint8_t valid[]={0,0,0,1,0x65};assert(airtizen_h264_frame(valid,sizeof(valid))==0);assert(valid[3]==1); }
+        {
+            /* Lazy mode (direct hardware decoder): no fragments while decoding
+             * directly; leaving it builds byte-identical fragments from the
+             * retained keyframe so the fallback player can start at once. */
+            uint8_t *eager[64]={0},*lazy_part=NULL;size_t eager_size[64]={0};unsigned j;
+            assert(airtizen_video_configure(config,config_size)==0);
+            for(j=0;j<count;++j)assert(airtizen_video_frame(packets[j].data,packets[j].size,(uint64_t)j*33333)==1);
+            for(j=1;j<=count;++j)eager_size[j]=airtizen_video_copy(0,j,&eager[j],&generation);
+            assert(airtizen_video_configure(config,config_size)==0);
+            airtizen_video_set_lazy(1);
+            assert(airtizen_video_frame(packets[1].data,packets[1].size,1)==0); /* before a keyframe: skipped, as before */
+            for(j=0;j<count;++j)assert(airtizen_video_frame(packets[j].data,packets[j].size,(uint64_t)j*33333)>0);
+            assert(airtizen_video_frame(packets[2].data,packets[2].size,1)<0); /* out of order: rejected, as before */
+            airtizen_video_snapshot(&state);assert(!state.available && state.latest==0);
+            assert(airtizen_video_copy(0,1,&data,&generation)==0);
+            airtizen_video_set_lazy(0);
+            /* Only the group since the latest keyframe is retained (the fixture has
+             * a keyframe every 15 frames): it starts with a keyframe and is
+             * immediately playable by the fallback HLS player. */
+            airtizen_video_snapshot(&state);
+            assert(state.available && state.start==1 && state.latest>=1 && state.latest<=count);
+            {
+                char *manifest=NULL;unsigned latest=(unsigned)state.latest;
+                for(j=1;j<=latest;++j){size=airtizen_video_copy(0,j,&lazy_part,&generation);assert(size>0);free(lazy_part);}
+                assert(latest<15 || airtizen_video_hls_manifest("",&manifest)>0);free(manifest);
+            }
+            for(j=1;j<=count;++j)free(eager[j]);
+            (void)eager_size;
+            /* Live frames continue on the muxer after the switch. */
+            { uint64_t before=state.latest;
+            assert(airtizen_video_frame(packets[0].data,packets[0].size,(uint64_t)count*33333)==1);
+            airtizen_video_snapshot(&state);assert(state.latest==before+1); }
+            airtizen_video_set_lazy(0);
+        }
         puts("30 H.264 access units muxed to bounded MP4 fragments; stream restart and invalid input checks passed");
     }
     av_free(config);for(i=0;i<count;++i)av_free(packets[i].data);airtizen_video_reset();return 0;

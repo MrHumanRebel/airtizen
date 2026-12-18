@@ -85,6 +85,7 @@ add_library(airtizen_core STATIC
   src/airtizen_core.c
   src/airtizen_eq.c
   src/airtizen_hls.c
+  src/airtizen_dacp.c
   src/airtizen_apple_challenge.c
   src/airtizen_json.c
   src/airtizen_alac.c
@@ -156,7 +157,7 @@ if(BUILD_TESTING AND NOT AIRTIZEN_BUILD_TIZEN_SERVICE AND NOT AIRTIZEN_BUILD_NAC
   target_compile_options(airtizen_http_response_test PRIVATE -UNDEBUG)
   target_link_options(airtizen_http_response_test PRIVATE "-Wl,--wrap=malloc,--wrap=realloc")
   add_test(NAME bounded_handshake_response COMMAND airtizen_http_response_test)
-  add_executable(airtizen_mdns_sandbox_test ../tests/test_mdns_sandbox.c src/airtizen_mdns.c)
+  add_executable(airtizen_mdns_sandbox_test ../tests/test_mdns_sandbox.c src/airtizen_mdns.c src/airtizen_dacp.c)
   target_link_libraries(airtizen_mdns_sandbox_test PRIVATE Threads::Threads)
   target_compile_options(airtizen_mdns_sandbox_test PRIVATE -UNDEBUG)
   target_link_options(airtizen_mdns_sandbox_test PRIVATE "-Wl,--wrap=socket,--wrap=setsockopt,--wrap=bind,--wrap=sendto")
@@ -184,7 +185,12 @@ if(BUILD_TESTING AND NOT AIRTIZEN_BUILD_TIZEN_SERVICE AND NOT AIRTIZEN_BUILD_NAC
   target_link_libraries(airtizen_hls_test PRIVATE Threads::Threads)
   target_compile_options(airtizen_hls_test PRIVATE -UNDEBUG)
   add_test(NAME airplay_hls_youtube COMMAND airtizen_hls_test)
-  add_executable(airtizen_core_test ../tests/test_core.c src/airtizen_core.c src/airtizen_eq.c src/airtizen_hls.c src/airtizen_json.c src/airtizen_video.c src/airtizen_metadata.c src/airtizen_photo.c src/airtizen_playback.c)
+  add_executable(airtizen_dacp_test ../tests/test_dacp.c src/airtizen_dacp.c)
+  target_link_libraries(airtizen_dacp_test PRIVATE Threads::Threads)
+  target_compile_options(airtizen_dacp_test PRIVATE -UNDEBUG)
+  add_test(NAME dacp_remote_control COMMAND airtizen_dacp_test)
+  set_tests_properties(dacp_remote_control PROPERTIES TIMEOUT 15)
+  add_executable(airtizen_core_test ../tests/test_core.c src/airtizen_core.c src/airtizen_eq.c src/airtizen_hls.c src/airtizen_dacp.c src/airtizen_json.c src/airtizen_video.c src/airtizen_metadata.c src/airtizen_photo.c src/airtizen_playback.c)
   target_link_libraries(airtizen_core_test PRIVATE Threads::Threads m PkgConfig::AIRTIZEN_AVCODEC)
   # Assertions remain enabled even when the application is built in Release mode.
   target_compile_options(airtizen_core_test PRIVATE -UNDEBUG)

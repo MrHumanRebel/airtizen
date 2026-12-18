@@ -27,6 +27,14 @@ static struct part parts[PART_COUNT];
 static airtizen_video_state state;
 static uint64_t sequence,first_pts,last_pts;
 static int have_pts,write_failed;
+#define RAW_COUNT 600
+struct raw { uint8_t *data;size_t size;uint64_t pts;int key; };
+static struct raw raws[RAW_COUNT];
+static unsigned raw_count;
+static size_t raw_bytes;
+static int lazy,lazy_have_pts,lazy_started,lazy_retaining;
+static uint64_t lazy_last_pts;
+static void raw_clear_locked(void);
 
 static int output(void *opaque,const uint8_t *data,int size) {
     uint8_t *next;
@@ -54,6 +62,7 @@ static void clear_locked(void) {
     av_freep(&config);config_size=0;av_freep(&init_data);init_size=0;
     av_freep(&pending);pending_size=0;total_size=0;sequence=0;have_pts=0;write_failed=0;
     for (i=0;i<PART_COUNT;++i) { av_freep(&parts[i].data);memset(parts+i,0,sizeof(parts[i])); }
+    raw_clear_locked();lazy_have_pts=lazy_started=lazy_retaining=0;
     memset(&state,0,sizeof(state));
 }
 void airtizen_video_reset(void) {
@@ -119,29 +128,28 @@ end:
     av_dict_free(&options);av_frame_free(&frame);av_packet_free(&packet);avcodec_free_context(&decoder);
     return result;
 }
-int airtizen_video_frame(const uint8_t *data,size_t size,uint64_t pts) {
+/* Muxes one access unit into an fMP4 part. Returns 1 stored, 0 skipped before
+ * the first keyframe, -2 rejected out-of-order timestamp (stream kept), -1
+ * failure (stream state cleared by the caller). */
+static int mux_frame_locked(const uint8_t *data,size_t size,uint64_t pts,int key) {
     AVPacket *packet=NULL;
-    int key,result=-1;
     unsigned i;
     struct part *part;
-    if (!data || !size || size>PART_LIMIT || pts>INT64_MAX) return -1;
-    key=nalu_type(data,size,5);
-    pthread_mutex_lock(&lock);
-    if (!config) goto end;
+    int result=-1;
     if (!mux) {
-        if (!key) { result=0;goto end; }
-        if (initialize(data,size)<0) goto failed;
+        if (!key) return 0;
+        if (initialize(data,size)<0) return -1;
     }
-    if (have_pts && pts<=last_pts) goto end;
+    if (have_pts && pts<=last_pts) return -2;
     if (!have_pts) { first_pts=pts;have_pts=1; }
     last_pts=pts;
-    packet=av_packet_alloc();if (!packet || av_new_packet(packet,(int)size)<0) goto failed;
+    packet=av_packet_alloc();if (!packet || av_new_packet(packet,(int)size)<0) goto end;
     memcpy(packet->data,data,size);packet->stream_index=0;
     packet->pts=packet->dts=av_rescale_q((int64_t)(pts-first_pts),(AVRational){1,1000000},mux->streams[0]->time_base);
     packet->duration=av_rescale_q(33333,(AVRational){1,1000000},mux->streams[0]->time_base);
     if (key) packet->flags|=AV_PKT_FLAG_KEY;
-    if (av_write_frame(mux,packet)<0 || av_write_frame(mux,NULL)<0) goto failed;
-    avio_flush(io);if (write_failed || !pending_size) goto failed;
+    if (av_write_frame(mux,packet)<0 || av_write_frame(mux,NULL)<0) goto end;
+    avio_flush(io);if (write_failed || !pending_size) goto end;
     part=parts+(++sequence%PART_COUNT);
     total_size-=part->size;av_freep(&part->data);
     part->seq=sequence;part->pts=pts-first_pts;part->size=pending_size;part->data=pending;part->key=key;
@@ -155,14 +163,63 @@ int airtizen_video_frame(const uint8_t *data,size_t size,uint64_t pts) {
     state.start=0;
     for(i=0;i<PART_COUNT;++i)if(parts[i].data && parts[i].key && parts[i].seq>state.start)state.start=parts[i].seq;
     state.available=state.start!=0;
-#ifdef __native_client__
-    airtizen_nacl_video_frame(data,size);
-#endif
-    result=1;goto end;
-failed:
-    { unsigned generation=state.generation+1;clear_locked();state.generation=generation; }
+    result=1;
 end:
-    av_packet_free(&packet);pthread_mutex_unlock(&lock);return result;
+    av_packet_free(&packet);return result;
+}
+static void fail_locked(void) { unsigned generation=state.generation+1;clear_locked();state.generation=generation; }
+static void raw_clear_locked(void) {
+    unsigned i;
+    for (i=0;i<raw_count;++i) free(raws[i].data);
+    raw_count=0;raw_bytes=0;
+}
+/* Lazy mode (direct hardware decoder in use): keep only the access units since
+ * the latest keyframe, as received, and build fMP4 parts only if the fallback
+ * player is needed. The muxer then starts from that keyframe, so switching to
+ * the fallback never waits for a new keyframe. */
+static int lazy_store_locked(const uint8_t *data,size_t size,uint64_t pts,int key) {
+    uint8_t *copy;
+    if (!key && !lazy_started) return 0; /* as the muxer: nothing before the first keyframe */
+    /* Same ordering rule as the muxer, so the hardware decoder sees the same frames. */
+    if (lazy_have_pts && pts<=lazy_last_pts) return -2;
+    lazy_last_pts=pts;lazy_have_pts=1;
+    if (key) { raw_clear_locked();lazy_started=1;lazy_retaining=1; }
+    if (!lazy_retaining) return 2; /* decoded directly; fallback history resumes at the next keyframe */
+    if (raw_count==RAW_COUNT || size>TOTAL_LIMIT-raw_bytes || !(copy=malloc(size))) {
+        raw_clear_locked();lazy_retaining=0;return 2;
+    }
+    memcpy(copy,data,size);
+    raws[raw_count].data=copy;raws[raw_count].size=size;raws[raw_count].pts=pts;raws[raw_count].key=key;
+    ++raw_count;raw_bytes+=size;
+    return 1;
+}
+void airtizen_video_set_lazy(int enabled) {
+    unsigned i;
+    pthread_mutex_lock(&lock);
+    enabled=!!enabled;
+    if (enabled!=lazy) {
+        lazy=enabled;
+        if (!lazy && config) {
+            /* Fallback requested: build the parts from the retained keyframe on. */
+            for (i=0;i<raw_count;++i) if (mux_frame_locked(raws[i].data,raws[i].size,raws[i].pts,raws[i].key)==-1) { fail_locked();break; }
+        }
+        raw_clear_locked();lazy_have_pts=lazy_started=lazy_retaining=0;
+    }
+    pthread_mutex_unlock(&lock);
+}
+int airtizen_video_frame(const uint8_t *data,size_t size,uint64_t pts) {
+    int key,result=-1;
+    if (!data || !size || size>PART_LIMIT || pts>INT64_MAX) return -1;
+    key=nalu_type(data,size,5);
+    pthread_mutex_lock(&lock);
+    if (!config) goto end;
+    result=lazy ? lazy_store_locked(data,size,pts,key) : mux_frame_locked(data,size,pts,key);
+    if (result==-1) { fail_locked();goto end; }
+#ifdef __native_client__
+    if (result>0) airtizen_nacl_video_frame(data,size);
+#endif
+end:
+    pthread_mutex_unlock(&lock);return result<0?-1:result;
 }
 void airtizen_video_snapshot(airtizen_video_state *out) { pthread_mutex_lock(&lock);*out=state;pthread_mutex_unlock(&lock); }
 size_t airtizen_video_copy(int init,uint64_t seq,uint8_t **data,unsigned *generation) {

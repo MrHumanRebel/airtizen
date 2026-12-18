@@ -145,6 +145,7 @@ AirTizen then appears under **Apps**. You can move it to the home bar.
 | **▶** / **OK** | Open the selected panel or activate a button |
 | **Back** | Go back or close the menu. During mirroring, stop the stream |
 | **Blue** | Diagnostics (with Developer mode on) |
+| **Play/Pause, ⏮, ⏭** | Control the phone's playback (when the sender supports remote control) |
 
 **Equalizer:** select the band strip, then **◀ ▶** chooses a band, **▲ ▼** changes it by 0.5 dB and **OK** resets it to 0 dB. **Preset** cycles through Flat, Bass Boost, Warm, Vocal, Bright, Loudness, Classical, Electronic and Late Night.
 

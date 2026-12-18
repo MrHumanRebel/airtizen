@@ -2,11 +2,13 @@
 #include "airtizen_runtime.h"
 #include "airtizen_eq.h"
 #include "airtizen_hls.h"
+#include "airtizen_dacp.h"
 #include "airtizen_video.h"
 #include "airtizen_playback.h"
 #include "airtizen_photo.h"
 #include "airtizen_metadata.h"
 #include <math.h>
+#include <ctype.h>
 #include <arpa/inet.h>
 #include <errno.h>
 #include <netinet/in.h>
@@ -82,6 +84,7 @@ static void handle_client(int fd) {
     int playback_report=0;unsigned report_generation=0;double report_position=0,report_duration=0;int report_ready=0,report_failed=0,report_ended=0;
     int photo=0,photo_report=0,photo_failed=0;unsigned photo_generation=0;
     int artwork=0;unsigned artwork_version=0;
+    int remote_command=0,rename=0;
     int status_lite=0;int share_hls=0;unsigned share_generation=0;char share_name[24];
     int hls_manifest=0,hls_init=0,hls_segment=0;unsigned hls_generation=0;unsigned long long hls_first=0,hls_last=0;
     int media_init=0,media_segment=0;uint64_t media_sequence=0;
@@ -170,7 +173,9 @@ static void handle_client(int fd) {
     eq_settings = !strncmp(path, "/eq/", 4);
     status_lite = !strcmp(path, "/status?lite=1");
     if (status_lite) path[7] = 0;
-    if (!share_hls && !eq_settings && !photo && !photo_report && !artwork && !playback_report && !media_init && !media_segment && !hls_manifest && !hls_init && !hls_segment && !discovery_profile && strcmp(path, "/status") && strcmp(path, "/start") && strcmp(path, "/stop")) {
+    remote_command = !strncmp(path, "/remote/", 8);
+    rename = !strncmp(path, "/name/", 6);
+    if (!remote_command && !rename && !share_hls && !eq_settings && !photo && !photo_report && !artwork && !playback_report && !media_init && !media_segment && !hls_manifest && !hls_init && !hls_segment && !discovery_profile && strcmp(path, "/status") && strcmp(path, "/start") && strcmp(path, "/stop")) {
         respond(fd, "404 Not Found", "{\"ok\":false,\"error\":\"not_found\"}"); return;
     }
     if(!strcmp(method,"GET") && photo){
@@ -225,6 +230,27 @@ static void handle_client(int fd) {
     }
     if (!strcmp(method, "GET") && !strcmp(path, "/status")) {
         respond(fd, "200 OK", status_lite ? airtizen_runtime_status_lite_json() : airtizen_runtime_status_json()); return;
+    }
+    if (!strcmp(method, "POST") && remote_command) {
+        /* TV remote: drive the sender's playback (DACP). */
+        if (!control) { respond(fd, "403 Forbidden", "{\"ok\":false,\"error\":\"control_header_required\"}"); return; }
+        if (airtizen_dacp_command(path + 8)) { respond(fd, "409 Conflict", "{\"ok\":false,\"error\":\"remote_unavailable\"}"); return; }
+        respond(fd, "200 OK", "{\"ok\":true}"); return;
+    }
+    if (!strcmp(method, "POST") && rename) {
+        char name[64]; size_t in = 6, out = 0; int bad = 0;
+        if (!control) { respond(fd, "403 Forbidden", "{\"ok\":false,\"error\":\"control_header_required\"}"); return; }
+        /* Percent-encoded name: printable ASCII only, validated by the runtime. */
+        while (path[in] && out + 1 < sizeof(name)) {
+            if (path[in] == '%') {
+                unsigned value;
+                if (!isxdigit((unsigned char)path[in + 1]) || !isxdigit((unsigned char)path[in + 2]) || sscanf(path + in + 1, "%2x", &value) != 1) { bad = 1; break; }
+                name[out++] = (char)value; in += 3;
+            } else name[out++] = path[in++];
+        }
+        name[out] = 0;
+        if (bad || path[in] || airtizen_runtime_rename(name)) { respond(fd, "400 Bad Request", "{\"ok\":false,\"error\":\"invalid_name\"}"); return; }
+        respond(fd, "200 OK", airtizen_runtime_status_json()); return;
     }
     if (!strcmp(method, "POST") && eq_settings) {
         if (!control) { respond(fd, "403 Forbidden", "{\"ok\":false,\"error\":\"control_header_required\"}"); return; }
