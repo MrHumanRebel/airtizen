@@ -1,7 +1,6 @@
-AirTizen 2.3.9
+AirTizen 2.4.0
 
-- New 16:9 app icon for the Samsung app list and taskbar.
-- Lighter playback: audio skips a copy when EQ is off, and Now Playing
-  uses two fewer full-screen layers.
+- YouTube video over AirPlay: the video connection's pair-verify is no
+  longer rejected, so the YouTube app can start video playback.
 
 Installation: see the README.

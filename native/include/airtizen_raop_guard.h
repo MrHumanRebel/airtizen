@@ -12,8 +12,16 @@ static int airtizen_validate_request(raop_conn_t *conn, http_request_t *request)
     if (!strcmp(method, "SET_PARAMETER") && !type) return 400;
     if (!strcmp(method, "POST")) {
         if (!strcmp(url, "/pair-setup")) return length == 32 ? 0 : 400;
-        if (!strcmp(url, "/pair-verify"))
-            return length == 68 && data && (data[0] == 0 || data[0] == 1) ? 0 : 400;
+        if (!strcmp(url, "/pair-verify")) {
+            /* The video connection (e.g. the YouTube app) may verify with
+             * another body format. Like UxPlay, answer 200 without a body and
+             * keep the connection (the handler only acts on the legacy 68-byte
+             * steps); rejecting it made the sender abandon video. */
+            if (length != 68 || !data || (data[0] != 0 && data[0] != 1))
+                logger_log(conn->raop->logger, LOGGER_INFO, "pair-verify: unsupported body (%d bytes, first byte %d); continuing unverified",
+                    length, data && length > 0 ? data[0] : -1);
+            return length <= 4096 ? 0 : 400;
+        }
         if (!strcmp(url, "/fp-setup")) return length == 16 || length == 164 ? 0 : 400;
         if (!strcmp(url, "/feedback")) return 0;
         /* AirPlay 2 senders send these during sessions; acknowledge them. */

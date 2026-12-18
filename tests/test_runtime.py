@@ -597,7 +597,7 @@ class Runtime(unittest.TestCase):
 
     def test_raop_malformed_inputs(self):
         for method, path, body in [('SET_PARAMETER','*',b'volume: 0'), ('SETUP','*',b'bad'),
-                                    ('POST','/pair-setup',b'bad'), ('POST','/pair-verify',b'bad'),
+                                    ('POST','/pair-setup',b'bad'),
                                     ('POST','/fp-setup',b'bad')]:
             with self.subTest(method=method,path=path):
                 self.assertIn(b'400 Bad Request', rtsp(method,path,body))
@@ -605,6 +605,9 @@ class Runtime(unittest.TestCase):
             response = rtsp('SETUP', body=plistlib.dumps(obj,fmt=plistlib.FMT_BINARY))
             # Audio stream setup without preceding cryptographic setup must not crash.
             self.assertTrue(response.startswith(b'RTSP/1.0 '), response)
+        # Unknown pair-verify formats (video connections) get an empty 200 and stay open.
+        response=rtsp('POST','/pair-verify',b'\x06\x01\x01'+b'x'*34)
+        self.assertTrue(response.startswith(b'RTSP/1.0 200 OK'),response)
         bad_mode=bytearray(16);bad_mode[4]=3;bad_mode[14]=255
         self.assertTrue(rtsp('POST','/fp-setup',bad_mode).startswith(b'RTSP/1.0 '))
         self.assertEqual(http()[0], 200)
