@@ -133,7 +133,11 @@ raop = raop.replace('#include "raop_handlers.generated.h"', '#include "raop_hand
 raop = raop.replace('if (!method || !cseq) {', """if (conn->reverse) { if (!url) conn->event_waiting=0; else conn->reverse=-1; return; }
     if (airtizen_reverse_upgrade(conn, request, response)) return;
     if (airtizen_airplay_http(request, response)) return;
-    if (method && url && !cseq && !strcmp(http_request_get_protocol(request), "RTSP/1.0")) {
+    /* The AirPlay video connection (YouTube) sends RTSP pairing requests
+     * without CSeq but with X-Apple-Session-ID, as UxPlay handles them. */
+    if (method && url && !cseq && !strcmp(http_request_get_protocol(request), "RTSP/1.0") &&
+        !http_request_get_header(request, "X-Apple-Session-ID")) {
+        logger_log(conn->raop->logger, LOGGER_INFO, "RTSP %s without CSeq rejected", method);
         *response = http_response_init("RTSP/1.0", 400, "Bad Request");
         http_response_set_disconnect(*response, 1);
         http_response_finish(*response, NULL, 0); return;

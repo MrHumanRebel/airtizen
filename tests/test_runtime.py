@@ -508,6 +508,28 @@ class Runtime(unittest.TestCase):
             self.assertFalse(http()[1]['playback']['active'])
             self.assertEqual(http(local,'GET',{'X-AirTizen-Control':'1'})[0],404)
 
+    def test_video_connection_pairs_without_cseq(self):
+        """YouTube's AirPlay video connection: RTSP pair-verify, no CSeq, with X-Apple-Session-ID."""
+        signing=ed25519.Ed25519PrivateKey.generate();ecdh=x25519.X25519PrivateKey.generate()
+        body=b'\x01\x00\x00\x00'+ecdh.public_key().public_bytes(serialization.Encoding.Raw,serialization.PublicFormat.Raw)+signing.public_key().public_bytes(serialization.Encoding.Raw,serialization.PublicFormat.Raw)
+        def raw(headers):
+            with socket.create_connection(('127.0.0.1',5000),timeout=4) as sock:
+                sock.sendall(('POST /pair-verify RTSP/1.0\r\n'+headers+'Content-Type: application/octet-stream\r\nContent-Length: %d\r\n\r\n'%len(body)).encode()+body)
+                data=b''
+                while b'\r\n\r\n' not in data:
+                    block=sock.recv(4096)
+                    if not block:break
+                    data+=block
+                head,_,rest=data.partition(b'\r\n\r\n')
+                length=int(dict(l.split(b': ',1) for l in head.split(b'\r\n')[1:]).get(b'Content-Length',b'0'))
+                while len(rest)<length:rest+=sock.recv(4096)
+                return head,rest
+        head,rest=raw('X-Apple-Session-ID: 87654321-4321-4321-4321-CBA987654321\r\n')
+        # Like UxPlay: 200 (no key material without a pair-setup on this connection); the connection stays open.
+        self.assertTrue(head.startswith(b'RTSP/1.0 200 OK'),head);self.assertNotIn(b'Connection: close',head)
+        head,_=raw('')
+        self.assertTrue(head.startswith(b'RTSP/1.0 400'),head)
+
     def test_raop_options(self):
         response = rtsp('OPTIONS')
         self.assertIn(b'RTSP/1.0 200 OK', response)
