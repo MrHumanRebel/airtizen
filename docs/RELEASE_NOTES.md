@@ -1,7 +1,7 @@
-AirTizen 2.3.3: single-WGT AirPlay receiver for Samsung Tizen 3.0 TVs.
+AirTizen 2.3.5: single-WGT AirPlay receiver for Samsung Tizen 3.0 TVs.
 Installation: see the README's Installation section.
 
-Since 2.3.3:
+2.3.5 (changes since 2.3.3):
 - TV remote controls the phone: Now Playing has previous / play-pause /
   next buttons, and the remote's media keys work too. Commands go to the
   sender's DACP service (found over mDNS) with its Active-Remote token.
