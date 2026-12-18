@@ -47,8 +47,9 @@ void airtizen_dacp_session(const char *dacp_id, const char *active_remote, const
     if (!g_valid || strcasecmp(g_id, dacp_id) || g_address.s_addr != address.s_addr) g_port = 0;
     snprintf(g_id, sizeof(g_id), "%s", dacp_id);
     snprintf(g_remote, sizeof(g_remote), "%s", active_remote);
-    g_address = address; g_valid = 1; ++g_session;
+    { int fresh = !g_valid; g_address = address; g_valid = 1; ++g_session;
     pthread_mutex_unlock(&g_lock);
+    if (fresh) airtizen_core_note("Remote control available (sender sent DACP-ID)"); }
 }
 void airtizen_dacp_clear(void) {
     pthread_mutex_lock(&g_lock); g_valid = 0; g_port = 0; g_command[0] = 0; ++g_session; pthread_mutex_unlock(&g_lock);
@@ -100,32 +101,43 @@ void airtizen_dacp_mdns_response(const unsigned char *p, size_t size) {
         pos += length;
     }
 }
-static void query_port(const char *id) {
-    unsigned char packet[128]; size_t n = 12; char label[32];
-    const char *labels[4]; unsigned i;
+/* Two questions: SRV of the sender's instance, and PTR of the service type
+ * (some responders answer the browse with the SRV as an additional record). */
+static int query_port(const char *id) {
+    unsigned char packet[160]; size_t n = 12, service; char label[32];
     snprintf(label, sizeof(label), "iTunes_Ctrl_%s", id);
-    labels[0] = label; labels[1] = "_dacp"; labels[2] = "_tcp"; labels[3] = "local";
-    memset(packet, 0, sizeof(packet)); packet[5] = 1; /* one question */
-    for (i = 0; i < 4; ++i) { size_t l = strlen(labels[i]); packet[n++] = (unsigned char)l; memcpy(packet + n, labels[i], l); n += l; }
-    packet[n++] = 0; packet[n++] = 0; packet[n++] = 33; packet[n++] = 0; packet[n++] = 1; /* SRV IN */
-    airtizen_mdns_send_query(packet, n);
+    memset(packet, 0, sizeof(packet)); packet[5] = 2;
+    packet[n++] = (unsigned char)strlen(label); memcpy(packet + n, label, strlen(label)); n += strlen(label);
+    service = n;
+    memcpy(packet + n, "\005_dacp\004_tcp\005local", 18); n += 18;
+    packet[n++] = 0; packet[n++] = 33; packet[n++] = 0; packet[n++] = 1;               /* SRV IN */
+    packet[n++] = 0xc0 | (unsigned char)(service >> 8); packet[n++] = (unsigned char)service; /* _dacp._tcp.local */
+    packet[n++] = 0; packet[n++] = 12; packet[n++] = 0; packet[n++] = 1;               /* PTR IN */
+    return airtizen_mdns_send_query(packet, n);
 }
 
 /* ---- worker: one HTTP request per command, latest command wins ---- */
+static char g_stage[96];
 static int send_command(struct in_addr address, unsigned short port, const char *remote, const char *command) {
-    int fd, ok = 0; struct sockaddr_in to; char request[256], reply[64]; ssize_t n;
+    int fd, ok = 0; struct sockaddr_in to; char request[256], reply[64], host[INET_ADDRSTRLEN]; ssize_t n;
     struct timeval timeout = {2, 0};
     fd = socket(AF_INET, SOCK_STREAM, 0);
-    if (fd < 0) return 0;
+    if (fd < 0) { snprintf(g_stage, sizeof(g_stage), "socket errno=%d", errno); return 0; }
     setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
     setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout));
     memset(&to, 0, sizeof(to)); to.sin_family = AF_INET; to.sin_port = htons(port); to.sin_addr = address;
+    inet_ntop(AF_INET, &address, host, sizeof(host));
     if (!connect(fd, (struct sockaddr *)&to, sizeof(to))) {
-        int length = snprintf(request, sizeof(request), "GET /ctrl-int/1/%s HTTP/1.1\r\nHost: starlight.local\r\nActive-Remote: %s\r\nConnection: close\r\n\r\n", command, remote);
-        if (send(fd, request, (size_t)length, 0) == length && (n = recv(fd, reply, sizeof(reply) - 1, 0)) > 12) {
-            reply[n] = 0; ok = !strncmp(reply + 9, "20", 2);
+        int length = snprintf(request, sizeof(request), "GET /ctrl-int/1/%s HTTP/1.1\r\nHost: %s:%u\r\nActive-Remote: %s\r\nConnection: close\r\n\r\n", command, host, (unsigned)port, remote);
+        if (send(fd, request, (size_t)length, 0) != length) snprintf(g_stage, sizeof(g_stage), "send to port %u errno=%d", (unsigned)port, errno);
+        else if ((n = recv(fd, reply, sizeof(reply) - 1, 0)) <= 12) snprintf(g_stage, sizeof(g_stage), "no reply from port %u errno=%d", (unsigned)port, errno);
+        else {
+            char *end;
+            reply[n] = 0; end = strpbrk(reply, "\r\n"); if (end) *end = 0;
+            ok = !strncmp(reply + 9, "20", 2);
+            snprintf(g_stage, sizeof(g_stage), "port %u replied \"%.40s\"", (unsigned)port, reply);
         }
-    }
+    } else snprintf(g_stage, sizeof(g_stage), "connect to port %u errno=%d", (unsigned)port, errno);
     close(fd);
     return ok;
 }
@@ -133,18 +145,24 @@ static void *worker(void *unused) {
     (void)unused;
     pthread_mutex_lock(&g_lock);
     for (;;) {
-        char command[16], remote[16], id[17], note[96]; struct in_addr address; unsigned short port; unsigned session; int ok, tries;
+        char command[16], remote[16], id[17], note[200]; struct in_addr address; unsigned short port; unsigned session; int ok, tries;
         while (!g_command[0]) pthread_cond_wait(&g_wake, &g_lock);
-        snprintf(command, sizeof(command), "%s", g_command); g_command[0] = 0; ok = 0;
+        snprintf(command, sizeof(command), "%s", g_command); g_command[0] = 0; ok = 0; g_stage[0] = 0;
         if (!g_valid) continue;
         session = g_session; snprintf(id, sizeof(id), "%s", g_id); snprintf(remote, sizeof(remote), "%s", g_remote);
         for (tries = 0; tries < 2 && g_valid && session == g_session; ++tries) {
             if (!g_port) {
-                struct timespec until; struct timeval now;
-                pthread_mutex_unlock(&g_lock); query_port(id); pthread_mutex_lock(&g_lock);
-                gettimeofday(&now, NULL); until.tv_sec = now.tv_sec + 2; until.tv_nsec = now.tv_usec * 1000;
-                while (!g_port && g_valid && session == g_session && pthread_cond_timedwait(&g_wake, &g_lock, &until) != ETIMEDOUT) {}
-                if (!g_port) break;
+                int attempt;
+                for (attempt = 0; attempt < 3 && !g_port && g_valid && session == g_session; ++attempt) {
+                    struct timespec until; struct timeval now; int sent;
+                    pthread_mutex_unlock(&g_lock); sent = query_port(id); pthread_mutex_lock(&g_lock);
+                    if (sent) snprintf(g_stage, sizeof(g_stage), "mDNS query not sent (discovery stopped)");
+                    gettimeofday(&now, NULL); until.tv_sec = now.tv_sec + 1; until.tv_nsec = now.tv_usec * 1000;
+                    while (!g_port && g_valid && session == g_session && pthread_cond_timedwait(&g_wake, &g_lock, &until) != ETIMEDOUT) {}
+                }
+                if (!g_port) { if (!strstr(g_stage, "not sent")) snprintf(g_stage, sizeof(g_stage), "sender did not answer the DACP mDNS query"); break; }
+                snprintf(note, sizeof(note), "Remote control: sender DACP port %u", (unsigned)g_port);
+                pthread_mutex_unlock(&g_lock); airtizen_core_note(note); pthread_mutex_lock(&g_lock);
             }
             port = g_port; address = g_address;
             pthread_mutex_unlock(&g_lock);
@@ -153,7 +171,7 @@ static void *worker(void *unused) {
             if (ok) { ++g_sent; break; }
             if (session == g_session) g_port = 0; /* stale port: resolve again once */
         }
-        snprintf(note, sizeof(note), "Remote control %s %s", command, ok ? "sent" : "failed");
+        snprintf(note, sizeof(note), "Remote control %s %s: %s", command, ok ? "sent" : "failed", g_stage);
         pthread_mutex_unlock(&g_lock); airtizen_core_note(note); pthread_mutex_lock(&g_lock);
     }
     return NULL;

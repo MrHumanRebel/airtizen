@@ -320,6 +320,7 @@
     nowVisible = !!s.connected && !video;
     visible($('now'), nowVisible); visible($('home'), !nowVisible);
     if ($('shell').className !== (nowVisible ? 'mode-now' : 'mode-home')) $('shell').className = nowVisible ? 'mode-now' : 'mode-home';
+    setClass(document.body, 'now-mode', nowVisible);
     text('device-name', s.device || 'AirPlay device');
     text('track-title', track.title || 'AirPlay audio');
     text('track-artist', track.artist || '');

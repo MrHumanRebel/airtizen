@@ -80,7 +80,7 @@ h1 { margin:14px 0 14px; font-size:72px; font-weight:600; letter-spacing:-2px; l
 #track-album { margin-top:8px; font-size:28px; color:rgba(255,255,255,.6); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 /* Wave progress: the played part is a sine wave, the rest a thin line. The
  * windows slide with one linear transform transition each (compositor only);
- * the wave inside rolls with a small infinite translate while playing. */
+ * the static wave is revealed as playback advances. */
 .progress { position:relative; margin-top:56px; width:834px; height:24px; margin-left:-7px; padding-left:7px; overflow:hidden; }
 .progress > div { margin-left:7px; }
 .wave-clip, .rest-clip { position:absolute; left:0; top:0; width:820px; height:24px; overflow:hidden; will-change:transform;
@@ -91,9 +91,6 @@ h1 { margin:14px 0 14px; font-size:72px; font-weight:600; letter-spacing:-2px; l
 .rest-hold { -webkit-transform:translateX(0); transform:translateX(0); }
 .wave { position:absolute; left:0; top:0; width:860px; height:24px; opacity:.95;
   background:url("data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2240%22%20height%3D%2224%22%20viewBox%3D%220%200%2040%2024%22%3E%3Cpath%20d%3D%22M0%2012%20C%206.5%204.6%2013.5%204.6%2020%2012%20S%2033.5%2019.4%2040%2012%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%223.5%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E") repeat-x 0 0; }
-.playing-now .wave { -webkit-animation:wave-roll 1.6s linear infinite; animation:wave-roll 1.6s linear infinite; }
-@-webkit-keyframes wave-roll { from { -webkit-transform:translateX(-40px); } to { -webkit-transform:translateX(0); } }
-@keyframes wave-roll { from { transform:translateX(-40px); } to { transform:translateX(0); } }
 .rest-line { position:absolute; left:0; top:10.5px; width:820px; height:3px; border-radius:2px; background:rgba(255,255,255,.28); }
 #progress-knob { position:absolute; left:-7px; top:5px; width:14px; height:14px; border-radius:7px; background:#fff;
   box-shadow:0 0 10px rgba(255,255,255,.55); will-change:transform; -webkit-transform:translateX(0); transform:translateX(0); }
@@ -331,3 +328,11 @@ button.nav.pressed { -webkit-animation:none; animation:none; }
 .ambient.on { visibility:visible; -webkit-transition:opacity 1.2s ease,visibility 0s; transition:opacity 1.2s ease,visibility 0s; }
 #ambient-shade { visibility:hidden; -webkit-transition:opacity 1.2s ease,visibility 0s linear 1.2s; transition:opacity 1.2s ease,visibility 0s linear 1.2s; }
 .mode-now #ambient-shade { visibility:visible; -webkit-transition:opacity 1.2s ease,visibility 0s; transition:opacity 1.2s ease,visibility 0s; }
+
+/* ---------- During playback the menu is see-through glass, so the artwork
+ * backdrop shows instead of a purple panel. ---------- */
+body.now-mode #scrim { background:rgba(0,0,0,.3); }
+body.now-mode #sidebar, body.now-mode .panel {
+  background:linear-gradient(180deg,rgba(255,255,255,.12) 0%,rgba(255,255,255,.05) 100%),rgba(8,8,12,.38);
+  border-color:rgba(255,255,255,.2); }
+body.now-mode button.nav.active { background:rgba(255,255,255,.14); }

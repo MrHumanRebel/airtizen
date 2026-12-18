@@ -68,7 +68,9 @@ int main(void) {
     /* Port unknown: the worker asks mDNS, the sender answers, the command goes out. */
     assert(airtizen_dacp_command("nextitem") == 0);
     { int i; for (i = 0; i < 200 && !queries; ++i) usleep(5000); }
-    assert(queries == 1 && last_query[5] == 1 && last_query[last_query_size - 3] == 33);
+    /* Two questions: SRV for the instance, PTR for _dacp._tcp (compressed). */
+    assert(queries >= 1 && last_query[5] == 2 && last_query[last_query_size - 3] == 12);
+    assert(memmem(last_query, last_query_size, "\0\0\041\0\001", 5)); /* SRV IN after the instance name */
     assert(memmem(last_query, last_query_size, "iTunes_Ctrl_ABCDEF0123456789", 28));
     announce("FFFFFFFFFFFFFFFF", 1);          /* another sender: ignored */
     announce("ABCDEF0123456789", port);
@@ -78,7 +80,7 @@ int main(void) {
     /* Port now cached: no further query. */
     assert(airtizen_dacp_command("playpause") == 0);
     expect_request(server, "playpause", "1234567890");
-    wait_sent(2); assert(queries == 1);
+    { int before = queries; wait_sent(2); assert(queries == before); } /* port cached */
 
     /* Session ends: commands are refused. */
     airtizen_dacp_clear();
