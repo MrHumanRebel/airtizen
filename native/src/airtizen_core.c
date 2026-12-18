@@ -114,6 +114,17 @@ static void cb_audio_process(void *cls, pcm_data_struct *data, const char *name,
     rc = airtizen_audio_open((int)data->sample_rate, data->channels, data->bits_per_sample);
     if (rc != 0) { pthread_mutex_unlock(&g_audio_lock); fail("audio_open_failed"); return; }
     length = (size_t)data->data_len;
+    /* Common case (EQ off, full sender volume): hand the decoder's PCM to the
+     * output queue directly, without the intermediate copy. */
+    if (gain == 1.0f && !airtizen_eq_active()) {
+        size_t written = 0;
+        while (written < length) {
+            rc = airtizen_audio_write((const unsigned char *)data->data + written, length - written);
+            if (rc <= 0 || (size_t)rc > length - written) { pthread_mutex_unlock(&g_audio_lock); fail("audio_write_failed"); return; }
+            written += (size_t)rc;
+        }
+        offset = length;
+    }
     while (offset < length) {
         size_t bytes = length - offset, written = 0;
         if (bytes > sizeof(scaled)) bytes = sizeof(scaled);

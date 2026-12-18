@@ -150,6 +150,7 @@
       step(c, canvas);
     } catch (ignore) { return; }
     setClass(canvas, 'on', true); setClass($(ambientFront), 'on', false);
+    setClass($('backdrop'), 'has-art', true);
     ambientFront = back;
   }
   /* Fine grain over the stretched gradient breaks 8-bit banding on TV panels. */
@@ -157,12 +158,15 @@
     var c = document.createElement('canvas'), ctx, data, i, v;
     try {
       c.width = c.height = 96; ctx = c.getContext('2d'); data = ctx.createImageData(96, 96);
-      for (i = 0; i < data.data.length; i += 4) { v = Math.random() * 255 | 0; data.data[i] = data.data[i + 1] = data.data[i + 2] = v; data.data[i + 3] = 255; }
+      /* Alpha baked into the tile (~3.5%) and layered on the shade's own
+       * background: no extra full-screen layer for the compositor. */
+      for (i = 0; i < data.data.length; i += 4) { v = Math.random() * 255 | 0; data.data[i] = data.data[i + 1] = data.data[i + 2] = v; data.data[i + 3] = 9; }
       ctx.putImageData(data, 0, 0);
-      $('ambient-grain').style.backgroundImage = 'url(' + c.toDataURL('image/png') + ')';
+      var shade = $('ambient-shade');
+      shade.style.backgroundImage = 'url(' + c.toDataURL('image/png') + '), ' + window.getComputedStyle(shade).backgroundImage;
     } catch (ignore) {}
   }
-  function clearAmbient() { setClass($('ambient-a'), 'on', false); setClass($('ambient-b'), 'on', false); }
+  function clearAmbient() { setClass($('ambient-a'), 'on', false); setClass($('ambient-b'), 'on', false); setClass($('backdrop'), 'has-art', false); }
   function setArtwork(id) {
     var url, img;
     if (id === artwork) return;

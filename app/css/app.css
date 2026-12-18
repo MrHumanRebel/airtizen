@@ -339,6 +339,9 @@ body.now-mode #sidebar, body.now-mode .panel {
   border-color:rgba(255,255,255,.16); }
 body.now-mode button.nav.active { background:rgba(255,255,255,.14); }
 
-/* Grain: static, tiled, only while the artwork backdrop shows. */
-#ambient-grain { position:absolute; left:0; top:0; width:1920px; height:1080px; opacity:0; visibility:hidden; background-repeat:repeat; mix-blend-mode:normal; }
-.mode-now #ambient-grain { opacity:.035; visibility:visible; }
+/* The opaque artwork backdrop covers the base gradient: drop that layer
+ * while artwork shows (after the cross-fade). */
+#ambient-base { -webkit-transition:visibility 0s linear 0s; transition:visibility 0s linear 0s; }
+.has-art #ambient-base { visibility:hidden; -webkit-transition:visibility 0s linear 1.3s; transition:visibility 0s linear 1.3s; }
+.mode-home .has-art #ambient-base { visibility:visible; }
+#ambient-shade { background-repeat:repeat, no-repeat, no-repeat; }
