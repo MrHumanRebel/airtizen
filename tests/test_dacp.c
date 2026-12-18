@@ -62,7 +62,10 @@ int main(void) {
     airtizen_dacp_session("not-hex", "123", loopback, 4); assert(!airtizen_dacp_available());
     airtizen_dacp_session("ABCDEF0123456789", "12x", loopback, 4); assert(!airtizen_dacp_available());
     airtizen_dacp_session("ABCDEF0123456789", "1234567890", v6, 16); assert(!airtizen_dacp_available());
-    airtizen_dacp_session("ABCDEF0123456789", "1234567890", mapped, 16); assert(airtizen_dacp_available());
+    /* A DACP-ID alone does not show the controls: the service must be found
+     * (modern iOS sends the ID but offers no DACP service). The lookup starts
+     * at once. */
+    airtizen_dacp_session("ABCDEF0123456789", "1234567890", mapped, 16); assert(!airtizen_dacp_available());
     assert(airtizen_dacp_command("rm -rf") < 0 && airtizen_dacp_command("../x") < 0);
 
     /* Port unknown: the worker asks mDNS, the sender answers, the command goes out. */
@@ -76,6 +79,7 @@ int main(void) {
     announce("ABCDEF0123456789", port);
     expect_request(server, "nextitem", "1234567890");
     wait_sent(1);
+    assert(airtizen_dacp_available());
 
     /* Port now cached: no further query. */
     assert(airtizen_dacp_command("playpause") == 0);

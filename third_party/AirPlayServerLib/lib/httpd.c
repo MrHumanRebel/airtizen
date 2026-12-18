@@ -264,6 +264,9 @@ static void httpd_trace_request(httpd_t *httpd, http_connection_t *connection,
         if (sscanf(wire, "%*15s %d", &status) != 1) status = 0;
     }
     ++connection->request_count;
+    /* Senders post /feedback every 2 s as a keep-alive: logging each one
+     * pushed every useful entry out of the 32-line diagnostics ring. */
+    if (status == 200 && !strcmp(label, "/feedback")) return;
     if (!strcmp(method, "OPTIONS")) httpd_trace_options(httpd, connection, request);
     logger_log(httpd->logger, LOGGER_INFO, "AirPlay socket %d: %s %s status=%d bytes=%d",
         connection->socket_fd, method, label, status, length);

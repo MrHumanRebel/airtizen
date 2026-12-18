@@ -1,5 +1,11 @@
-AirTizen 2.3.6: single-WGT AirPlay receiver for Samsung Tizen 3.0 TVs.
+AirTizen 2.3.7: single-WGT AirPlay receiver for Samsung Tizen 3.0 TVs.
 Installation: see the README's Installation section.
+
+2.3.7:
+- Prev / play-pause / next appear only when the phone offers remote
+  control (DACP). Current iPhones do not, so the buttons stay hidden.
+- Diagnostics no longer fill up with /feedback keep-alive lines.
+- Menu panels over Now Playing are darker, so text stays readable.
 
 2.3.6:
 - While music plays, the menu and panels are see-through glass over the

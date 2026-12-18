@@ -23,6 +23,7 @@ static struct in_addr g_address;
 static unsigned short g_port;
 static int g_valid;
 static unsigned g_session, g_sent;
+static void queue_locked(const char *command);
 
 static int hex_id(const char *value) {
     size_t i, n = value ? strlen(value) : 0;
@@ -47,14 +48,17 @@ void airtizen_dacp_session(const char *dacp_id, const char *active_remote, const
     if (!g_valid || strcasecmp(g_id, dacp_id) || g_address.s_addr != address.s_addr) g_port = 0;
     snprintf(g_id, sizeof(g_id), "%s", dacp_id);
     snprintf(g_remote, sizeof(g_remote), "%s", active_remote);
-    { int fresh = !g_valid; g_address = address; g_valid = 1; ++g_session;
-    pthread_mutex_unlock(&g_lock);
-    if (fresh) airtizen_core_note("Remote control available (sender sent DACP-ID)"); }
+    { int fresh = !g_valid || !g_port; g_address = address; g_valid = 1; ++g_session;
+      /* Look the service up now, so the controls appear only if it exists. */
+      if (fresh) queue_locked("resolve");
+      pthread_mutex_unlock(&g_lock); }
 }
 void airtizen_dacp_clear(void) {
     pthread_mutex_lock(&g_lock); g_valid = 0; g_port = 0; g_command[0] = 0; ++g_session; pthread_mutex_unlock(&g_lock);
 }
-int airtizen_dacp_available(void) { int v; pthread_mutex_lock(&g_lock); v = g_valid; pthread_mutex_unlock(&g_lock); return v; }
+/* Shown to the user only when the sender's DACP service was found: modern
+ * iOS senders send a DACP-ID but no longer offer the service. */
+int airtizen_dacp_available(void) { int v; pthread_mutex_lock(&g_lock); v = g_valid && g_port; pthread_mutex_unlock(&g_lock); return v; }
 unsigned airtizen_dacp_sent(void) { unsigned v; pthread_mutex_lock(&g_lock); v = g_sent; pthread_mutex_unlock(&g_lock); return v; }
 void airtizen_dacp_found(const char *dacp_id, unsigned short port) {
     pthread_mutex_lock(&g_lock);
@@ -160,10 +164,11 @@ static void *worker(void *unused) {
                     gettimeofday(&now, NULL); until.tv_sec = now.tv_sec + 1; until.tv_nsec = now.tv_usec * 1000;
                     while (!g_port && g_valid && session == g_session && pthread_cond_timedwait(&g_wake, &g_lock, &until) != ETIMEDOUT) {}
                 }
-                if (!g_port) { if (!strstr(g_stage, "not sent")) snprintf(g_stage, sizeof(g_stage), "sender did not answer the DACP mDNS query"); break; }
-                snprintf(note, sizeof(note), "Remote control: sender DACP port %u", (unsigned)g_port);
+                if (!g_port) { if (!strstr(g_stage, "not sent")) snprintf(g_stage, sizeof(g_stage), "sender does not offer DACP remote control"); break; }
+                snprintf(note, sizeof(note), "Remote control ready (sender DACP port %u)", (unsigned)g_port);
                 pthread_mutex_unlock(&g_lock); airtizen_core_note(note); pthread_mutex_lock(&g_lock);
             }
+            if (!strcmp(command, "resolve")) { ok = 1; break; } /* lookup only */
             port = g_port; address = g_address;
             pthread_mutex_unlock(&g_lock);
             ok = send_command(address, port, remote, command);
@@ -171,10 +176,17 @@ static void *worker(void *unused) {
             if (ok) { ++g_sent; break; }
             if (session == g_session) g_port = 0; /* stale port: resolve again once */
         }
-        snprintf(note, sizeof(note), "Remote control %s %s: %s", command, ok ? "sent" : "failed", g_stage);
-        pthread_mutex_unlock(&g_lock); airtizen_core_note(note); pthread_mutex_lock(&g_lock);
+        if (strcmp(command, "resolve") || !ok) {
+            if (!strcmp(command, "resolve")) snprintf(note, sizeof(note), "Remote control hidden: %s", g_stage);
+            else snprintf(note, sizeof(note), "Remote control %s %s: %s", command, ok ? "sent" : "failed", g_stage);
+            pthread_mutex_unlock(&g_lock); airtizen_core_note(note); pthread_mutex_lock(&g_lock);
+        }
     }
     return NULL;
+}
+static void queue_locked(const char *command) {
+    if (!g_worker_started && !pthread_create(&g_worker, NULL, worker, NULL)) { pthread_detach(g_worker); g_worker_started = 1; }
+    if (g_worker_started) { snprintf(g_command, sizeof(g_command), "%s", command); pthread_cond_broadcast(&g_wake); }
 }
 int airtizen_dacp_command(const char *command) {
     static const char *allowed[] = {"playpause", "nextitem", "previtem", "pause", "play", NULL};
@@ -183,8 +195,8 @@ int airtizen_dacp_command(const char *command) {
     if (!command || !allowed[i]) return -1;
     pthread_mutex_lock(&g_lock);
     if (g_valid) {
-        if (!g_worker_started && !pthread_create(&g_worker, NULL, worker, NULL)) { pthread_detach(g_worker); g_worker_started = 1; }
-        if (g_worker_started) { snprintf(g_command, sizeof(g_command), "%s", command); pthread_cond_broadcast(&g_wake); result = 0; }
+        queue_locked(command);
+        result = g_worker_started ? 0 : -1;
     }
     pthread_mutex_unlock(&g_lock);
     return result;

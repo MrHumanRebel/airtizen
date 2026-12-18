@@ -335,4 +335,6 @@ body.now-mode #scrim { background:rgba(0,0,0,.3); }
 body.now-mode #sidebar, body.now-mode .panel {
   background:linear-gradient(180deg,rgba(255,255,255,.12) 0%,rgba(255,255,255,.05) 100%),rgba(8,8,12,.38);
   border-color:rgba(255,255,255,.2); }
+/* Panels hold dense text: neutral but darker, so Now Playing does not show through the words. */
+body.now-mode .panel { background:linear-gradient(180deg,rgba(255,255,255,.1) 0%,rgba(255,255,255,.04) 100%),rgba(6,6,10,.7); }
 body.now-mode button.nav.active { background:rgba(255,255,255,.14); }
