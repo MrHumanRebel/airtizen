@@ -109,14 +109,14 @@
       this.lastFailure = null;
       this.runtimeReachable = true;
       this.lastStatus = copyStatus(res.status);
-      if (res.logs && res.logs instanceof Array) this.remoteLogs = res.logs.slice(-32);
+      if (res.logs && res.logs instanceof Array && res.logs.length) this.remoteLogs = res.logs.slice(-32);
       if (res.log) {
         var remoteLines = String(res.log).split('\n');
         for (var i=0; i<remoteLines.length; i++) {
           if (remoteLines[i]) log('[runtime] ' + remoteLines[i]);
         }
       }
-      return { ok:true, status:this.lastStatus, service:res.service || "running", discovery:res.discovery || {}, protocols:res.protocols || {}, nowPlaying:res.nowPlaying || {}, capabilities:res.capabilities || {}, audio:res.audio || {}, video:res.video || {}, receiverName:res.receiverName || "AirTizen TV" };
+      return { ok:true, playback:res.playback, photo:res.photo, status:this.lastStatus, service:res.service || "running", discovery:res.discovery || {}, protocols:res.protocols || {}, nowPlaying:res.nowPlaying || {}, capabilities:res.capabilities || {}, audio:res.audio || {}, video:res.video || {}, receiverName:res.receiverName || "AirTizen TV" };
     }
 
     this.runtimeReachable = false;
@@ -171,8 +171,14 @@
     });
   };
 
+  /* Full status (with the native log ring) only while diagnostics are open;
+   * regular polls use the small "lite" document. A result younger than
+   * 150 ms is shared by every caller (UI and video controller). */
+  NativeBridge.prototype.wantLogs = false;
   NativeBridge.prototype.status = function(cb){
     var self = this;
+    if (cb && self.cached && !self.fresh && new Date().getTime() - self.cachedAt < 150) { self.cached.log = (self.remoteLogs || []).concat(logLines).join('\n'); cb(self.cached); return; }
+    self.fresh = false;
     if (cb) self.statusWaiters.push(cb);
     if (self.statusRequestInFlight) return;
     self.statusRequestInFlight = true;
@@ -180,9 +186,10 @@
       var callbacks = self.statusWaiters, i;
       self.statusWaiters = []; self.statusRequestInFlight = false;
       result.log = (self.remoteLogs || []).concat(logLines).join('\n');
+      self.cached = result; self.cachedAt = new Date().getTime();
       for (i = 0; i < callbacks.length; i++) callbacks[i](result);
     }
-    xhrJson('GET', '/status', null, function(res){
+    xhrJson('GET', self.wantLogs ? '/status' : '/status?lite=1', null, function(res){
       var result = self.applyRuntimeResult(res, 'status'), preferred;
       if (result.ok && !self.discoveryRestoreAttempted) {
         /* Mark before POST: a failed restore must not restart on every poll. */

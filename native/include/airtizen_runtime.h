@@ -10,6 +10,7 @@ void airtizen_runtime_stop(void);
 /* Changes only discovery/negotiation metadata; restarts an active receiver. */
 int airtizen_runtime_set_discovery_profile(const char *profile);
 const char *airtizen_runtime_status_json(void);
+const char *airtizen_runtime_status_lite_json(void);
 
 #ifdef __cplusplus
 }

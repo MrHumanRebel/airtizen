@@ -464,9 +464,11 @@ raop_rtp_thread_udp(void *arg)
             break;
         }
 
-        /* Set timeout value to 1ms (reduced from 5ms for lower latency) */
+        /* Packets wake select() immediately; the timeout only paces control
+         * events (flush, volume, metadata). 10 ms instead of 1 ms saves ~900
+         * idle wakeups per second on weak TV CPUs (AirTizen). */
         tv.tv_sec = 0;
-        tv.tv_usec = 1000;
+        tv.tv_usec = 10000;
 
         /* Get the correct nfds value */
         nfds = raop_rtp->csock+1;

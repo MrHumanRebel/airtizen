@@ -82,20 +82,16 @@
     if (!player) size(active && !sharedActive);
     return sharedActive;
   }
-  function schedule() { clearTimeout(timer); if (!stopped && !player) timer = setTimeout(poll, 200); }
+  /* Shares the bridge's status request with the UI (one HTTP poll, one JSON
+   * parse). Faster only while shared media or a photo needs quick reaction. */
+  function schedule() { clearTimeout(timer); if (!stopped && !player) timer = setTimeout(poll, sharedActive ? 250 : 400); }
   function poll() {
-    var xhr = new XMLHttpRequest(), token = epoch;
-    xhr.open('GET', 'http://127.0.0.1:45110/status', true); xhr.timeout = 2000;
-    if (global.AirTizenControl) global.AirTizenControl.authorize(xhr);
-    xhr.onload = function () {
+    var token = epoch;
+    global.AirTizenBridge.status(function (result) {
       if (stopped || player || token !== epoch) return;
-      var result;
-      try { if (xhr.status === 200) result = JSON.parse(xhr.responseText); } catch (ignore) {}
-      updateShared(result);
+      updateShared(result && result.ok ? result : null);
       schedule();
-    };
-    xhr.onerror = xhr.ontimeout = function () { if (!stopped && !player && token === epoch) schedule(); };
-    xhr.send(null);
+    });
   }
   function detach() {
     if (module && attached) {

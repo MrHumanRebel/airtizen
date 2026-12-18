@@ -82,7 +82,7 @@ static void handle_client(int fd) {
     int playback_report=0;unsigned report_generation=0;double report_position=0,report_duration=0;int report_ready=0,report_failed=0,report_ended=0;
     int photo=0,photo_report=0,photo_failed=0;unsigned photo_generation=0;
     int artwork=0;unsigned artwork_version=0;
-    int share_hls=0;unsigned share_generation=0;char share_name[24];
+    int status_lite=0;int share_hls=0;unsigned share_generation=0;char share_name[24];
     int hls_manifest=0,hls_init=0,hls_segment=0;unsigned hls_generation=0;unsigned long long hls_first=0,hls_last=0;
     int media_init=0,media_segment=0;uint64_t media_sequence=0;
     struct timeval timeout = {1, 0};
@@ -168,6 +168,8 @@ static void handle_client(int fd) {
     if(g_token[0] && !control && !query_auth){respond(fd,"403 Forbidden","{\"ok\":false,\"error\":\"unauthorized\"}");return;}
     discovery_profile = !strcmp(path, "/discovery/native") || !strcmp(path, "/discovery/uxplay-test");
     eq_settings = !strncmp(path, "/eq/", 4);
+    status_lite = !strcmp(path, "/status?lite=1");
+    if (status_lite) path[7] = 0;
     if (!share_hls && !eq_settings && !photo && !photo_report && !artwork && !playback_report && !media_init && !media_segment && !hls_manifest && !hls_init && !hls_segment && !discovery_profile && strcmp(path, "/status") && strcmp(path, "/start") && strcmp(path, "/stop")) {
         respond(fd, "404 Not Found", "{\"ok\":false,\"error\":\"not_found\"}"); return;
     }
@@ -222,7 +224,7 @@ static void handle_client(int fd) {
         free(body);return;
     }
     if (!strcmp(method, "GET") && !strcmp(path, "/status")) {
-        respond(fd, "200 OK", airtizen_runtime_status_json()); return;
+        respond(fd, "200 OK", status_lite ? airtizen_runtime_status_lite_json() : airtizen_runtime_status_json()); return;
     }
     if (!strcmp(method, "POST") && eq_settings) {
         if (!control) { respond(fd, "403 Forbidden", "{\"ok\":false,\"error\":\"control_header_required\"}"); return; }

@@ -2,6 +2,16 @@ AirTizen 2.3.3: single-WGT AirPlay receiver for Samsung Tizen 3.0 TVs.
 Installation: see the README's Installation section.
 
 Since 2.3.3:
+- Lighter on weak TVs: one shared, log-free status poll (`/status?lite=1`)
+  instead of two independent full ones; the native log ring is fetched
+  only while Diagnostics is open. Decorative loops (logo float, status
+  ring) stop after a few cycles and never run while hidden. The audio
+  receive thread wakes 10x less often when idle.
+- Wave progress bar: the played part is an animated sine wave, the rest a
+  thin line, all on compositor transforms.
+- Mirroring on slow decoders (Tizen 4.0): the start-up keyframe is kept
+  until the decoder is ready, so mirroring no longer stays blank
+  (contributed by BenjmaaY).
 - YouTube video over AirPlay. The receiver now advertises AirPlay video
   and HTTP Live Streaming (feature bits 0 and 4); before, the YouTube app
   only sent audio. The app's "mlhls" playlists are requested from the

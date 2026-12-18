@@ -72,7 +72,11 @@ int airtizen_runtime_set_discovery_profile(const char *profile) {
     if (!rc && was_started) rc = start_locked(name);
     pthread_mutex_unlock(&g_lock); return rc;
 }
-const char *airtizen_runtime_status_json(void) {
+static const char *status_json(int with_logs);
+const char *airtizen_runtime_status_json(void) { return status_json(1); }
+/* Frequent UI polls: no log ring (the largest and costliest part to escape). */
+const char *airtizen_runtime_status_lite_json(void) { return status_json(0); }
+static const char *status_json(int with_logs) {
     airtizen_core_state state;
     airtizen_video_state video;
     airtizen_playback_state playback;
@@ -99,7 +103,7 @@ const char *airtizen_runtime_status_json(void) {
     airtizen_json_quote(error, sizeof(error), last_error);
     airtizen_json_quote(audio, sizeof(audio), state.audio[0] ? state.audio : "closed");
     airtizen_json_quote(codec,sizeof(codec),state.codec[0] ? state.codec : "AAC-ELD");
-    airtizen_core_logs_json(logs, sizeof(logs));
+    if (with_logs) airtizen_core_logs_json(logs, sizeof(logs)); else memcpy(logs, "[]", 3);
     snprintf(g_json, sizeof(g_json),
         "{\"ok\":true,\"service\":\"%s\",\"receiverName\":%s,"
         "\"discovery\":{\"profile\":\"%s\",\"model\":\"%s\",\"features\":\"%s\",\"implementedFeatures\":\"" AIRTIZEN_NATIVE_FEATURES_TXT "\",\"sourceVersion\":\"" AIRTIZEN_SOURCE_VERSION "\",\"experimental\":%s},"

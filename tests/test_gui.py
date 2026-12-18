@@ -76,7 +76,7 @@ class GUI(unittest.TestCase):
         self.ui.get_by_role('button',name='Developer mode: Off').click()
         self.assertEqual(self.ui.locator('#developer-toggle').get_attribute('aria-pressed'),'true')
         self.ui.get_by_role('button',name='Open diagnostics').click()
-        self.assertIn('RAOP listener started',self.ui.locator('#full-log').inner_text())
+        expect(self.ui.locator('#full-log')).to_contain_text('RAOP listener started')
         self.assertIn('WebAssembly:',self.ui.locator('#runtime-details').inner_text())
         self.assertTrue(self.ui.locator('#diagnostics-action').is_visible())
         self.page.keyboard.press('Escape');self.page.keyboard.press('Escape')
@@ -140,9 +140,10 @@ class GUI(unittest.TestCase):
         expect(self.page.get_by_role('heading',name='Receiver test mode')).to_be_visible()
         self.page.evaluate('AirTizenVideo.stop()')
         calls=[]
-        self.page.on('request',lambda request: calls.append(request.url) if request.url.endswith('/status') else None)
+        self.page.on('request',lambda request: calls.append(request.url) if '/status' in request.url else None)
         results=self.page.evaluate("""() => Promise.all([1,2,3,4,5].map(() => new Promise(resolve => AirTizenBridge.status(resolve))))""")
-        self.assertEqual(len(calls),1)
+        # Concurrent callers share one request, or a result fetched moments ago.
+        self.assertLessEqual(len(calls),1)
         self.assertTrue(all(result['discovery']['profile']=='uxplay-test' for result in results))
         self.assertEqual(restores,['http://127.0.0.1:45110/discovery/uxplay-test'])
         self.assertEqual(self.page.evaluate("localStorage.getItem('airtizen.discovery-profile')"),'uxplay-test')
@@ -329,7 +330,7 @@ class GUI(unittest.TestCase):
         data['status']['connected']=True
         data['status']['device']='<img src=x onerror="window.injected=true">'
         data['nowPlaying']={'title':'<script>window.injected=true</script>', 'artist':'A' * 256, 'album':'B' * 256}
-        self.page.route('http://127.0.0.1:45110/status',lambda route:route.fulfill(status=200,content_type='application/json',headers={'Access-Control-Allow-Origin':'null'},body=json.dumps(data)))
+        self.page.route('http://127.0.0.1:45110/status*',lambda route:route.fulfill(status=200,content_type='application/json',headers={'Access-Control-Allow-Origin':'null'},body=json.dumps(data)))
         expect(self.ui.locator('#device-name')).to_have_text(data['status']['device'])
         self.assertEqual(self.ui.locator('#device-name img').count(),0)
         expect(self.ui.locator('#track-title')).to_have_text(data['nowPlaying']['title'])
@@ -348,11 +349,11 @@ class GUI(unittest.TestCase):
             data=json.load(response)
         data['status'].update(connected=True,device='iPhone',audio='playing',codec='ALAC',rate='44100')
         data['nowPlaying']={'title':'Track','artist':'Artist','album':'Album','artwork':0,'positionSamples':44100*60,'durationSamples':44100*200}
-        self.page.route('http://127.0.0.1:45110/status',lambda route:route.fulfill(status=200,content_type='application/json',headers={'Access-Control-Allow-Origin':'null'},body=json.dumps(data)))
+        self.page.route('http://127.0.0.1:45110/status*',lambda route:route.fulfill(status=200,content_type='application/json',headers={'Access-Control-Allow-Origin':'null'},body=json.dumps(data)))
         expect(self.ui.locator('#now')).to_be_visible()
         self.ui.wait_for_timeout(300)
         samples=self.ui.evaluate("""() => new Promise(done => { const out=[]; const bar=document.getElementById('progress-fill');
-            (function take(){ out.push(new DOMMatrix(getComputedStyle(bar).transform).a); if(out.length<25) setTimeout(take,80); else done(out); })(); })""")
+            (function take(){ out.push(1+new DOMMatrix(getComputedStyle(bar).transform).m41/820); if(out.length<25) setTimeout(take,80); else done(out); })(); })""")
         steps=[b-a for a,b in zip(samples,samples[1:])]
         self.assertTrue(all(step>=-1e-6 for step in steps),steps)
         # 80 ms of a 200 s track is 0.0004 of the bar: many small steps, never a 1 s jump.
@@ -360,17 +361,22 @@ class GUI(unittest.TestCase):
         self.assertLess(max(steps),0.0025,steps)
         self.assertAlmostEqual(samples[-1],0.3+2/200,delta=0.01)
         self.assertRegex(self.ui.locator('#time-elapsed').inner_text(),r'^1:0[0-3]$')
+        # The played window and its wave counter-slide: the wave stays in place.
+        offset=self.ui.evaluate("""() => new DOMMatrix(getComputedStyle(document.getElementById('progress-fill')).transform).m41+
+            new DOMMatrix(getComputedStyle(document.getElementById('wave-hold')).transform).m41""")
+        self.assertAlmostEqual(offset,0,delta=2)
+        self.assertIn('playing-now',self.ui.locator('#progress').get_attribute('class'))
         # A status update with the same position must not move the bar back.
-        before=self.ui.evaluate("new DOMMatrix(getComputedStyle(document.getElementById('progress-fill')).transform).a")
+        before=self.ui.evaluate("1+new DOMMatrix(getComputedStyle(document.getElementById('progress-fill')).transform).m41/820")
         self.ui.wait_for_timeout(1500)
-        after=self.ui.evaluate("new DOMMatrix(getComputedStyle(document.getElementById('progress-fill')).transform).a")
+        after=self.ui.evaluate("1+new DOMMatrix(getComputedStyle(document.getElementById('progress-fill')).transform).m41/820")
         self.assertGreater(after,before)
         # Pause freezes the bar where it is.
         data['status']['audio']='idle'
         self.ui.wait_for_timeout(1800)
-        frozen=self.ui.evaluate("new DOMMatrix(getComputedStyle(document.getElementById('progress-fill')).transform).a")
+        frozen=self.ui.evaluate("1+new DOMMatrix(getComputedStyle(document.getElementById('progress-fill')).transform).m41/820")
         self.ui.wait_for_timeout(500)
-        self.assertAlmostEqual(self.ui.evaluate("new DOMMatrix(getComputedStyle(document.getElementById('progress-fill')).transform).a"),frozen,places=4)
+        self.assertAlmostEqual(self.ui.evaluate("1+new DOMMatrix(getComputedStyle(document.getElementById('progress-fill')).transform).m41/820"),frozen,places=4)
 
     def test_control_error_reason_is_visible_without_response_secrets(self):
         endpoint='http://127.0.0.1:45110/start'

@@ -63,6 +63,7 @@
   }
   function closePanel() {
     if (panel) visible($(panel), false);
+    setDiagnostics(false);
     var navs = document.querySelectorAll('#sidebar .nav'), i;
     for (i = 0; i < navs.length; i++) setClass(navs[i], 'active', false);
     panel = '';
@@ -78,11 +79,18 @@
     hideTimer = setTimeout(function () { if (!menuOpen) sidebar.style.visibility = 'hidden'; }, 420);
     $('menu-button').focus();
   }
+  function setDiagnostics(open) {
+    var bridge = window.AirTizenBridge;
+    if (!bridge || bridge.wantLogs === open) return;
+    bridge.wantLogs = open;
+    /* Opening diagnostics fetches the full log at once instead of waiting a poll. */
+    if (open) { bridge.fresh = true; clearTimeout(timer); timer = setTimeout(refresh, 0); }
+  }
   function showPanel(id) {
     if (!menuOpen) openMenu();
     if (panel !== id) {
       closePanel();
-      panel = id; visible($(id), true);
+      panel = id; visible($(id), true); setDiagnostics(id === 'log-overlay');
       var nav = document.querySelector('#sidebar [data-panel="' + id + '"]');
       if (nav) setClass(nav, 'active', true);
     }
@@ -160,15 +168,29 @@
     var t = progress.pos + (progress.playing ? (Date.now() - progress.at) / 1000 : 0);
     return Math.max(0, Math.min(t, progress.dur));
   }
+  var BAR = 820;
+  function move(el, x, seconds) {
+    var value = 'translateX(' + x.toFixed(2) + 'px)';
+    el.style.webkitTransition = el.style.transition = 'none';
+    el.style.webkitTransform = el.style.transform = value;
+    return el;
+  }
+  function glide(el, x, seconds) {
+    el.style.webkitTransition = '-webkit-transform ' + seconds.toFixed(3) + 's linear';
+    el.style.transition = 'transform ' + seconds.toFixed(3) + 's linear';
+    el.style.webkitTransform = el.style.transform = 'translateX(' + x.toFixed(2) + 'px)';
+  }
+  /* Played window (wave) and remaining window (line) slide in opposite
+   * directions; their contents counter-slide so the wave and line stay put. */
   function setBar(fraction, seconds) {
-    var bar = $('progress-fill'), value = 'scaleX(' + fraction.toFixed(5) + ')';
-    bar.style.webkitTransition = bar.style.transition = 'none';
-    bar.style.webkitTransform = bar.style.transform = value;
+    var p = fraction * BAR, parts = [
+      [$('progress-fill'), p - BAR, 0], [$('wave-hold'), BAR - p, 0],
+      [$('rest-clip'), p, BAR], [$('rest-hold'), -p, -BAR], [$('progress-knob'), p, BAR]
+    ], i;
+    for (i = 0; i < parts.length; i++) move(parts[i][0], parts[i][1]);
     if (seconds > 0) {
-      void bar.offsetWidth; /* commit the start point before animating */
-      bar.style.webkitTransition = '-webkit-transform ' + seconds.toFixed(3) + 's linear';
-      bar.style.transition = 'transform ' + seconds.toFixed(3) + 's linear';
-      bar.style.webkitTransform = bar.style.transform = 'scaleX(1)';
+      void $('progress').offsetWidth; /* commit start positions before animating */
+      for (i = 0; i < parts.length; i++) glide(parts[i][0], parts[i][2], seconds);
     }
   }
   function planBar() {
@@ -205,6 +227,7 @@
         progress.pos = pos; progress.dur = dur; progress.at = Date.now(); replan = true;
       }
     }
+    setClass($('progress'), 'playing-now', playing && nowVisible);
     if (playing !== progress.playing) {
       progress.pos = elapsedNow(); progress.at = Date.now(); progress.playing = playing; replan = true;
     }
