@@ -118,18 +118,49 @@
   /* ---------- Artwork and ambient gradient ---------- */
   /* Artwork reduced to 4×4 colours, then bilinearly widened to 48×27; the
    * compositor stretches that to full screen. One cheap draw per new cover. */
-  var ambientSeed;
+  /* Artwork colours: downscale in halving steps (true averages, no aliased
+   * pixels), then upscale in doubling steps (each bilinear pass smooths the
+   * previous one, so no diamond pattern or blotches). One-time work per cover;
+   * the compositor stretches the 96x54 result. */
+  var ambientWork = [];
+  function work(index, w, h) {
+    var c = ambientWork[index];
+    if (!c) { c = ambientWork[index] = document.createElement('canvas'); }
+    if (c.width !== w) c.width = w;
+    if (c.height !== h) c.height = h;
+    return c;
+  }
+  function step(source, target) {
+    var ctx = target.getContext('2d');
+    ctx.imageSmoothingEnabled = true;
+    ctx.clearRect(0, 0, target.width, target.height);
+    ctx.drawImage(source, 0, 0, source.width || source.naturalWidth, source.height || source.naturalHeight, 0, 0, target.width, target.height);
+    return target;
+  }
   function paintAmbient(img) {
-    var back = ambientFront === 'ambient-a' ? 'ambient-b' : 'ambient-a', canvas = $(back), ctx;
+    var back = ambientFront === 'ambient-a' ? 'ambient-b' : 'ambient-a', canvas = $(back), c;
     try {
-      if (!ambientSeed) { ambientSeed = document.createElement('canvas'); ambientSeed.width = 4; ambientSeed.height = 4; }
-      ambientSeed.getContext('2d').drawImage(img, 0, 0, 4, 4);
-      ctx = canvas.getContext('2d');
-      ctx.imageSmoothingEnabled = true;
-      ctx.drawImage(ambientSeed, 0, 0, canvas.width, canvas.height);
+      c = step(img, work(0, 64, 64));
+      c = step(c, work(1, 16, 16));
+      c = step(c, work(2, 4, 4));
+      c = step(c, work(3, 8, 6));
+      c = step(c, work(4, 16, 10));
+      c = step(c, work(5, 32, 18));
+      c = step(c, work(6, 48, 27));
+      step(c, canvas);
     } catch (ignore) { return; }
     setClass(canvas, 'on', true); setClass($(ambientFront), 'on', false);
     ambientFront = back;
+  }
+  /* Fine grain over the stretched gradient breaks 8-bit banding on TV panels. */
+  function grain() {
+    var c = document.createElement('canvas'), ctx, data, i, v;
+    try {
+      c.width = c.height = 96; ctx = c.getContext('2d'); data = ctx.createImageData(96, 96);
+      for (i = 0; i < data.data.length; i += 4) { v = Math.random() * 255 | 0; data.data[i] = data.data[i + 1] = data.data[i + 2] = v; data.data[i + 3] = 255; }
+      ctx.putImageData(data, 0, 0);
+      $('ambient-grain').style.backgroundImage = 'url(' + c.toDataURL('image/png') + ')';
+    } catch (ignore) {}
   }
   function clearAmbient() { setClass($('ambient-a'), 'on', false); setClass($('ambient-b'), 'on', false); }
   function setArtwork(id) {
@@ -175,9 +206,13 @@
     el.style.webkitTransform = el.style.transform = value;
     return el;
   }
+  /* The bar moves under 4 px per second: 5 steps per second look continuous
+   * and let the TV compositor idle between them instead of redrawing the
+   * whole screen at 60 frames per second. */
   function glide(el, x, seconds) {
-    el.style.webkitTransition = '-webkit-transform ' + seconds.toFixed(3) + 's linear';
-    el.style.transition = 'transform ' + seconds.toFixed(3) + 's linear';
+    var timing = ' ' + seconds.toFixed(3) + 's steps(' + Math.max(1, Math.ceil(seconds * 5)) + ', end)';
+    el.style.webkitTransition = '-webkit-transform' + timing;
+    el.style.transition = 'transform' + timing;
     el.style.webkitTransform = el.style.transform = 'translateX(' + x.toFixed(2) + 'px)';
   }
   /* Played window (wave) and remaining window (line) slide in opposite
@@ -366,8 +401,10 @@
   }
 
   /* ---------- Receiver control ---------- */
+  /* The receiver pushes changes; polling is only a safety net then. */
+  function pushAlive() { var b = window.AirTizenBridge; return !!(b && b.pushAt && Date.now() - b.pushAt < 3500); }
   function refresh() {
-    if (busy) { timer = setTimeout(refresh, 1200); return; }
+    if (busy) { timer = setTimeout(refresh, pushAlive() ? 4000 : 1200); return; }
     busy = true;
     window.AirTizenBridge.status(function (res) {
       busy = false;
@@ -375,7 +412,7 @@
        * keep the last good state until three polls in a row fail. */
       if (res && res.ok) { failedPolls = 0; render(res); }
       else if (++failedPolls >= 3 || !lastResult || !lastResult.ok) render(res);
-      timer = setTimeout(refresh, 1200);
+      timer = setTimeout(refresh, pushAlive() ? 4000 : 1200);
       if (pendingControl) { var command = pendingControl; pendingControl = null; control(command); }
     });
   }
@@ -385,7 +422,7 @@
     var complete = function (res) {
       busy = false; $('receiver-action').disabled = false; render(res);
       if (zone === 'panel' && panel === 'receiver-panel' && document.activeElement === document.body) $('receiver-action').focus();
-      timer = setTimeout(refresh, 1200);
+      timer = setTimeout(refresh, pushAlive() ? 4000 : 1200);
     };
     if (name === 'discovery') window.AirTizenBridge.discovery(lastResult && lastResult.discovery && lastResult.discovery.experimental ? 'native' : 'uxplay-test', complete);
     else window.AirTizenBridge[name](complete);
@@ -467,6 +504,7 @@
     $('cover-art').onerror = function () { if (this.getAttribute('src') !== LOGO) this.src = LOGO; };
     $('sidebar').style.visibility = 'hidden';
     text('about-version', $('app-version').textContent);
+    grain();
     if (window.AirTizenEq) {
       window.AirTizenEq.init();
       window.AirTizenEq.onChange = function () {

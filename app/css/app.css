@@ -257,7 +257,7 @@ button:disabled { opacity:.45; }
   -webkit-transform-origin:50% 100%; transform-origin:50% 100%; -webkit-transform:scaleY(.3); transform:scaleY(.3); }
 .viz i:nth-child(2) { left:6px; }
 .viz i:nth-child(3) { left:12px; }
-.playing .viz i { -webkit-animation:bar .9s ease-in-out infinite; animation:bar .9s ease-in-out infinite; }
+.playing .viz i { -webkit-animation:bar .9s steps(7) infinite; animation:bar .9s steps(7) infinite; }
 .playing .viz i:nth-child(2) { -webkit-animation-duration:.7s; animation-duration:.7s; -webkit-animation-delay:-.3s; animation-delay:-.3s; }
 .playing .viz i:nth-child(3) { -webkit-animation-duration:1.1s; animation-duration:1.1s; -webkit-animation-delay:-.6s; animation-delay:-.6s; }
 
@@ -332,9 +332,13 @@ button.nav.pressed { -webkit-animation:none; animation:none; }
 /* ---------- During playback the menu is see-through glass, so the artwork
  * backdrop shows instead of a purple panel. ---------- */
 body.now-mode #scrim { background:rgba(0,0,0,.3); }
+/* Neutral (not purple) and mostly opaque: the artwork tint shows at the
+ * edges, but every control stays readable. */
 body.now-mode #sidebar, body.now-mode .panel {
-  background:linear-gradient(180deg,rgba(255,255,255,.12) 0%,rgba(255,255,255,.05) 100%),rgba(8,8,12,.38);
-  border-color:rgba(255,255,255,.2); }
-/* Panels hold dense text: neutral but darker, so Now Playing does not show through the words. */
-body.now-mode .panel { background:linear-gradient(180deg,rgba(255,255,255,.1) 0%,rgba(255,255,255,.04) 100%),rgba(6,6,10,.7); }
+  background:linear-gradient(180deg,rgba(255,255,255,.08) 0%,rgba(255,255,255,.03) 100%),rgba(12,12,16,.88);
+  border-color:rgba(255,255,255,.16); }
 body.now-mode button.nav.active { background:rgba(255,255,255,.14); }
+
+/* Grain: static, tiled, only while the artwork backdrop shows. */
+#ambient-grain { position:absolute; left:0; top:0; width:1920px; height:1080px; opacity:0; visibility:hidden; background-repeat:repeat; mix-blend-mode:normal; }
+.mode-now #ambient-grain { opacity:.035; visibility:visible; }

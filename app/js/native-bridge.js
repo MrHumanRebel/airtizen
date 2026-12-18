@@ -220,6 +220,7 @@
     var result = this.applyRuntimeResult(res, 'push');
     result.log = (this.remoteLogs || []).concat(logLines).join('\n');
     this.cached = result; this.cachedAt = this.pushAt;
+    if (this.onPushVideo) this.onPushVideo(result);
     if (this.onPush) this.onPush(result);
   };
   NativeBridge.prototype.remote = function(command, cb){

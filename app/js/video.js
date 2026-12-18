@@ -84,7 +84,9 @@
   }
   /* Shares the bridge's status request with the UI (one HTTP poll, one JSON
    * parse). Faster only while shared media or a photo needs quick reaction. */
-  function schedule() { clearTimeout(timer); if (!stopped && !player) timer = setTimeout(poll, sharedActive ? 250 : 400); }
+  function pushed() { var b = global.AirTizenBridge; return !!(b && b.pushAt && new Date().getTime() - b.pushAt < 3500); }
+  /* With pushed status, changes arrive through the bridge listener below. */
+  function schedule() { clearTimeout(timer); if (!stopped && !player) timer = setTimeout(poll, pushed() ? 1500 : sharedActive ? 250 : 400); }
   function poll() {
     var token = epoch;
     global.AirTizenBridge.status(function (result) {
@@ -143,7 +145,10 @@
       }
       if (!global.AirTizenEmbedded || global.AirTizenEmbedded.phase === 'host') {
         mode = 'browser-mse'; player = global.AirTizenMSEVideo; player.start(updateShared);
-      } else { mode = 'direct-ppapi'; attach(); schedule(); }
+      } else {
+        mode = 'direct-ppapi'; attach(); schedule();
+        if (global.AirTizenBridge) global.AirTizenBridge.onPushVideo = function (result) { if (!stopped && !player) updateShared(result); };
+      }
     },
     stop: function () {
       stopped = true; epoch++; clearTimeout(timer); clearTimeout(attachTimer); detach();

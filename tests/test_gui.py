@@ -357,8 +357,9 @@ class GUI(unittest.TestCase):
             (function take(){ out.push(1+new DOMMatrix(getComputedStyle(bar).transform).m41/820); if(out.length<25) setTimeout(take,80); else done(out); })(); })""")
         steps=[b-a for a,b in zip(samples,samples[1:])]
         self.assertTrue(all(step>=-1e-6 for step in steps),steps)
-        # 80 ms of a 200 s track is 0.0004 of the bar: many small steps, never a 1 s jump.
-        self.assertGreater(sum(1 for step in steps if step>0),18,steps)
+        # Five small steps per second (1 ms of compositor work each), never a 1 s jump:
+        # a 200 s track moves 0.001 of the bar per step.
+        self.assertGreaterEqual(sum(1 for step in steps if step>0),6,steps)
         self.assertLess(max(steps),0.0025,steps)
         self.assertAlmostEqual(samples[-1],0.3+2/200,delta=0.01)
         self.assertRegex(self.ui.locator('#time-elapsed').inner_text(),r'^1:0[0-3]$')
@@ -444,7 +445,7 @@ class GUI(unittest.TestCase):
         for _ in range(8):
             self.ui.evaluate("AirTizenBridge.push(null)");self.page.wait_for_timeout(400)
         self.assertEqual(calls,[])  # no HTTP polling while the push channel is alive
-        self.page.wait_for_timeout(4200)  # heartbeat lost: HTTP polling resumes
+        self.page.wait_for_timeout(6500)  # heartbeat lost: HTTP polling resumes (safety net, <= 4 s + 1.5 s)
         self.assertTrue(calls)
 
     def test_rename_receiver_from_settings(self):
