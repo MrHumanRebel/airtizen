@@ -17,6 +17,25 @@ int main(void){
     assert(airtizen_audio_queue_write(&q,input,4)==0); /* Never overwrite queued audio. */
     airtizen_audio_queue_render(&q,stereo,sizeof(stereo));assert(!memcmp(stereo,input,sizeof(stereo)));
     assert(airtizen_audio_queue_write(&q,input,16)==16); /* Wrap-around. */
+    {
+        /* Stereo bulk copies across the ring end keep every sample in order. */
+        static int16_t out[AIRTIZEN_AUDIO_FRAMES*2];int16_t wrap[24],got[24];unsigned k;
+        airtizen_audio_queue_open(&q,2);
+        assert(airtizen_audio_queue_write(&q,input,(AIRTIZEN_AUDIO_FRAMES-3)*4)==(AIRTIZEN_AUDIO_FRAMES-3)*4);
+        airtizen_audio_queue_render(&q,out,(AIRTIZEN_AUDIO_FRAMES-3)*4);
+        assert(!memcmp(out,input,(AIRTIZEN_AUDIO_FRAMES-3)*4));
+        for(k=0;k<24;++k)wrap[k]=(int16_t)(1000+k);
+        assert(airtizen_audio_queue_write(&q,wrap,sizeof(wrap))==sizeof(wrap)); /* starts 3 frames before the end */
+        airtizen_audio_queue_render(&q,got,sizeof(got));
+        assert(!memcmp(got,wrap,sizeof(wrap)) && q.count==0);
+        /* Mono still duplicates each sample to both channels across the end. */
+        airtizen_audio_queue_open(&q,1);
+        assert(airtizen_audio_queue_write(&q,input,(AIRTIZEN_AUDIO_FRAMES-2)*2)==(AIRTIZEN_AUDIO_FRAMES-2)*2);
+        airtizen_audio_queue_render(&q,out,(AIRTIZEN_AUDIO_FRAMES-2)*4);
+        assert(airtizen_audio_queue_write(&q,wrap,8)==8);
+        airtizen_audio_queue_render(&q,got,16);
+        for(k=0;k<4;++k)assert(got[k*2]==wrap[k] && got[k*2+1]==wrap[k]);
+    }
     airtizen_audio_queue_close(&q);memset(stereo,127,sizeof(stereo));airtizen_audio_queue_render(&q,stereo,sizeof(stereo));
     for(i=0;i<8;++i)assert(stereo[i]==0);
     airtizen_audio_queue_destroy(&q);return 0;

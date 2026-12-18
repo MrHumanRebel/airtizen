@@ -203,6 +203,25 @@ buffer = buffer.replace(old_late, """\tif (!raop_buffer->is_empty && seqnum_cmp(
 \t\tif (seqnum_cmp(seqnum, raop_buffer->first_seqnum) > -RAOP_BUFFER_LENGTH) return 0;
 \t\traop_buffer_flush(raop_buffer, seqnum);
 \t}""")
+# The AES key schedule depends only on the session key: expand it once and
+# copy the ready context per packet (CBC state is per packet, so it is copied,
+# never shared). Saves a full key expansion and inversion per audio packet.
+buffer = buffer.replace("""	unsigned char aesiv[RAOP_AESIV_LEN];""", """	unsigned char aesiv[RAOP_AESIV_LEN];
+	AES_CTX aes_template;
+	int aes_ready;""", 1)
+buffer = buffer.replace("""    memcpy(raop_buffer->aesiv, aesiv, RAOP_AESIV_LEN);""", """    memcpy(raop_buffer->aesiv, aesiv, RAOP_AESIV_LEN);
+    raop_buffer->aes_ready = 0;""", 1)
+old_aes = """    AES_CTX aes_ctx_audio;
+	AES_set_key(&aes_ctx_audio, raop_buffer->aeskey, raop_buffer->aesiv, AES_MODE_128);
+	AES_convert_key(&aes_ctx_audio);"""
+assert old_aes in buffer
+buffer = buffer.replace(old_aes, """    AES_CTX aes_ctx_audio;
+    if (!raop_buffer->aes_ready) {
+        AES_set_key(&raop_buffer->aes_template, raop_buffer->aeskey, raop_buffer->aesiv, AES_MODE_128);
+        AES_convert_key(&raop_buffer->aes_template);
+        raop_buffer->aes_ready = 1;
+    }
+    aes_ctx_audio = raop_buffer->aes_template;""")
 buffer = buffer.replace('unsigned codec_type, configured_rate, configured_channels;', 'unsigned codec_type, configured_rate, configured_channels, configured_frames;')
 buffer = buffer.replace('raop_buffer->configured_channels=2;', 'raop_buffer->configured_channels=2;raop_buffer->configured_frames=480;', 1)
 # A lost packet becomes one packet of silence in the negotiated format, not an

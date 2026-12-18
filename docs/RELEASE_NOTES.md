@@ -7,6 +7,9 @@ Since 2.3.3:
   only while Diagnostics is open. Decorative loops (logo float, status
   ring) stop after a few cycles and never run while hidden. The audio
   receive thread wakes 10x less often when idle.
+- Audio: the AES key schedule is expanded once per session instead of
+  per packet, and stereo PCM moves through the output queue in block
+  copies. Diagnostics text is built only while its panel is open.
 - Wave progress bar: the played part is an animated sine wave, the rest a
   thin line, all on compositor transforms.
 - Mirroring on slow decoders (Tizen 4.0): the start-up keyframe is kept
