@@ -25,7 +25,7 @@
 class VideoHost {
  struct Packet {std::vector<uint8_t> bytes;double received;};
  public:
- explicit VideoHost(pp::Instance *instance):instance_(instance),dispatch_(this),callbacks_(this),enabled_(false),closing_(false),posted_(false),configure_(false),reset_(false),failed_(false),resync_(false),ready_(false),decoding_(false),painting_(false),pending_(false),queued_bytes_(0),gl_(NULL),program_(0),target_(0),buffer_(0),scale_(-1),offset_(-1),next_id_(0),frames_(0),dropped_(0),last_ms_(0),sum_ms_(0),decoded_(0),pictures_(0),heartbeats_(0),accepting_(false) {
+ explicit VideoHost(pp::Instance *instance):instance_(instance),dispatch_(this),callbacks_(this),enabled_(false),closing_(false),posted_(false),configure_(false),reset_(false),failed_(false),resync_(false),ready_(false),decoding_(false),painting_(false),pending_(false),queued_bytes_(0),gl_(NULL),program_(0),target_(0),buffer_(0),scale_(-1),offset_(-1),next_id_(0),frames_(0),dropped_(0),last_ms_(0),sum_ms_(0),decoded_(0),pictures_(0),heartbeats_(0),accepting_(false),rebuild_(false),switch_token_(0),switch_pictures_(0) {
   pthread_mutex_init(&mutex_,NULL);memset(received_,0,sizeof(received_));
  }
  ~VideoHost(){Shutdown();pthread_mutex_destroy(&mutex_);}
@@ -92,11 +92,25 @@ class VideoHost {
   pthread_mutex_lock(&mutex_);posted_=false;
   if(closing_){pthread_mutex_unlock(&mutex_);return;}
   enabled=enabled_;reset=reset_;reset_=false;configure=configure_;configure_=false;failed=failed_;
+  bool rebuild=rebuild_;rebuild_=false;
   if(configure)config=config_;
   pthread_mutex_unlock(&mutex_);
   if(reset||!enabled){CloseDecoder();Message("idle");return;}
   if(failed){Error(PP_ERROR_NOMEMORY);return;}
+  /* New SPS/PPS while the decoder runs (iOS sends them on rotation or a
+   * resolution change, e.g. opening photos): the running decoder takes them
+   * in-band. Tearing it down each time made the TV create hardware decoders
+   * faster than it frees them, and mirroring froze. If no picture follows
+   * within 2 s, the decoder is rebuilt once. */
+  if(configure && ready_ && !rebuild){
+   if(config!=current_config_){
+    current_config_.swap(config);switch_pictures_=pictures_;
+    pp::Module::Get()->core()->CallOnMainThread(2000,callbacks_.NewCallback(&VideoHost::Watch,++switch_token_));
+   }
+   configure=false;
+  }
   if(configure){
+   current_config_=config;
    CloseDecoder();frames_=dropped_=0;sum_ms_=last_ms_=0;decoded_=pictures_=0;heartbeats_=0;
    gl_=static_cast<const PPB_OpenGLES2*>(pp::Module::Get()->GetBrowserInterface(PPB_OPENGLES2_INTERFACE));
    if(!gl_){Error(PP_ERROR_NOINTERFACE);return;}
@@ -136,6 +150,12 @@ class VideoHost {
   if(painting_){if(pending_){decoder_.RecyclePicture(next_picture_);++dropped_;}next_picture_=picture;pending_=true;}
   else Paint(picture);
   if(ready_)decoder_.GetPicture(callbacks_.NewCallbackWithOutput(&VideoHost::Picture));
+ }
+ void Watch(int32_t result,uint32_t token) {
+  if(result==PP_ERROR_ABORTED||token!=switch_token_||!ready_||pictures_!=switch_pictures_)return;
+  pthread_mutex_lock(&mutex_);
+  if(enabled_&&!closing_&&!configure_){config_=current_config_;configure_=true;rebuild_=true;PostLocked();}
+  pthread_mutex_unlock(&mutex_);
  }
  /* Diagnostics while no frame has been shown: which stage is stuck. */
  void Heartbeat(int32_t result) {
@@ -186,7 +206,7 @@ class VideoHost {
  }
  pp::Instance *instance_;pp::CompletionCallbackFactory<VideoHost> dispatch_,callbacks_;
  pthread_mutex_t mutex_;bool enabled_,closing_,posted_,configure_,reset_,failed_,resync_,ready_,decoding_,painting_,pending_;size_t queued_bytes_;
- std::deque<Packet> queue_;std::vector<uint8_t> config_;pp::Graphics3D graphics_;pp::VideoDecoder decoder_;
+ std::deque<Packet> queue_;std::vector<uint8_t> config_,current_config_;bool rebuild_;uint32_t switch_token_,switch_pictures_;pp::Graphics3D graphics_;pp::VideoDecoder decoder_;
  const PPB_OpenGLES2 *gl_;GLuint program_,target_,buffer_;GLint scale_,offset_;uint32_t next_id_,frames_,dropped_;double received_[128],last_ms_,sum_ms_;uint32_t decoded_,pictures_,heartbeats_;bool accepting_;
  PP_VideoPicture current_picture_,next_picture_;
 };
