@@ -1,8 +1,10 @@
-AirTizen 2.4.4
+AirTizen 2.5.0
 
-- Audio plays smoothly again: the adaptive audio latency from 2.4.3 is
-  removed, and the audio buffer works as in 2.4.2.
-- Everything else from 2.4.3 stays: loudness-aware visualizers, Vinyl
-  Expand, opaque menus and the light Home screen.
+- Loudness: tracks louder than -14 LUFS are turned down once per track and
+  held there; nothing is turned up, quiet parts and drops keep their dynamics.
+- Level match keeps the EQ's output as loud as its input, and a lookahead
+  limiter at -1 dBFS replaces hard clipping.
+- Optional Output Meter (Settings > Appearance) in every style; the EQ badge
+  matches the other badges.
 
 Installation: see the README.

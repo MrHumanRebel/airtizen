@@ -93,11 +93,88 @@ int main(void) {
     airtizen_eq_process(buffer, FRAMES, 2, RATE, 1.0f);
     for (i = 0; i < FRAMES * 2; ++i) assert(buffer[i] >= -32768 && buffer[i] <= 32767);
 
+    /* Limiter: a +12 dB boost on a near-full-scale bass tone never exceeds
+     * -1 dBFS and is not clipped flat (no run of identical peak samples). */
+    {
+        int16_t peak = 0; unsigned run = 0, longest = 0;
+        for (i = 0; i < FRAMES * 2; i += 2) {
+            int16_t v = buffer[i] < 0 ? (int16_t)-buffer[i] : buffer[i];
+            if (v > peak) peak = v;
+            run = i && buffer[i] == buffer[i - 2] ? run + 1 : 0; if (run > longest) longest = run;
+        }
+        printf("limiter peak %d (ceiling 29205), longest flat run %u\n", peak, longest);
+        assert(peak <= 29207 && longest < 4);
+    }
+
+    /* Level match: +10 dB at 180-280 Hz and -12 dB at 1.2-6 kHz keep the
+     * loudness of a pink-like multitone within 1 dB (the old auto headroom
+     * left it several dB quieter). */
+    {
+        static int16_t tone[FRAMES * 2], copy[FRAMES * 2];
+        double before, after;
+        for (i = 0; i < FRAMES; ++i) {
+            double v = 0; unsigned k;
+            for (k = 0; k < 40; ++k) v += sin(2.0 * 3.14159265358979323846 * (30.0 * pow(500.0, k / 39.0)) * i / RATE + k * 1.7);
+            tone[i * 2] = tone[i * 2 + 1] = (int16_t)lrint(v * 450.0);
+        }
+        snprintf(csv, sizeof(csv), "1,0");
+        for (i = 0; i < AIRTIZEN_EQ_BANDS; ++i) {
+            double hz = airtizen_eq_center_hz(i);
+            snprintf(csv + strlen(csv), sizeof(csv) - strlen(csv), ",%d", hz >= 180 && hz <= 280 ? 100 : hz >= 1200 && hz <= 6000 ? -120 : 0);
+        }
+        strcat(csv, ",1,0");
+        memcpy(copy, tone, sizeof(tone));
+        assert(airtizen_eq_set_csv(csv) == 0);
+        airtizen_eq_process(copy, FRAMES, 2, RATE, 1.0f);
+        before = 20.0 * log10(rms(tone, FRAMES / 2, FRAMES)); after = 20.0 * log10(rms(copy, FRAMES / 2, FRAMES));
+        printf("level match: in %.2f dB, out %.2f dB\n", before, after);
+        assert(fabs(after - before) < 1.0);
+    }
+
+    /* Loudness: a -20 LUFS track is never raised; a -6 LUFS track is brought
+     * down to -14 LUFS; once settled, neither a quiet passage nor a louder
+     * drop later in the track moves the gain, so its dynamics stay. */
+    {
+        static int16_t block[4410 * 2];
+        unsigned second, k;
+        double settled;
+        airtizen_eq_reset();
+        assert(airtizen_eq_set_csv("0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1") == 0);
+        assert(airtizen_eq_active());
+        for (second = 0; second < 200; ++second) {
+            for (k = 0; k < 4410; ++k) block[k * 2] = block[k * 2 + 1] = (int16_t)lrint(3277.0 * sin(2.0 * 3.14159265358979323846 * 1000.0 * k / RATE));
+            airtizen_eq_process(block, 4410, 2, RATE, 1.0f);
+        }
+        printf("loudness gain for -20 LUFS: %.2f dB\n", airtizen_eq_loudness_gain_db());
+        assert(airtizen_eq_loudness_gain_db() == 0.0);
+        airtizen_eq_new_track();
+        for (second = 0; second < 150; ++second) {
+            for (k = 0; k < 4410; ++k) block[k * 2] = block[k * 2 + 1] = (int16_t)lrint(16384.0 * sin(2.0 * 3.14159265358979323846 * 1000.0 * k / RATE));
+            airtizen_eq_process(block, 4410, 2, RATE, 1.0f);
+        }
+        settled = airtizen_eq_loudness_gain_db();
+        printf("loudness gain for -6 LUFS: %.2f dB\n", settled);
+        assert(fabs(settled + 8.0) < 0.6);
+        for (second = 0; second < 40; ++second) {
+            for (k = 0; k < 4410; ++k) block[k * 2] = block[k * 2 + 1] = (int16_t)lrint(4096.0 * sin(2.0 * 3.14159265358979323846 * 1000.0 * k / RATE));
+            airtizen_eq_process(block, 4410, 2, RATE, 1.0f);
+        }
+        printf("after a 4 s quiet passage: %.2f dB\n", airtizen_eq_loudness_gain_db());
+        assert(airtizen_eq_loudness_gain_db() == settled);
+        for (second = 0; second < 40; ++second) {
+            for (k = 0; k < 4410; ++k) block[k * 2] = block[k * 2 + 1] = (int16_t)lrint(32000.0 * sin(2.0 * 3.14159265358979323846 * 1000.0 * k / RATE));
+            airtizen_eq_process(block, 4410, 2, RATE, 1.0f);
+        }
+        printf("after a louder drop: %.2f dB\n", airtizen_eq_loudness_gain_db());
+        assert(airtizen_eq_loudness_gain_db() == settled);
+    }
+
     /* Malformed settings are rejected and leave the previous state. */
     assert(airtizen_eq_set_csv("") != 0);
     assert(airtizen_eq_set_csv("1,0,1") != 0);
     assert(airtizen_eq_set_csv("2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0") != 0);
     assert(airtizen_eq_set_csv("1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,") != 0);
+    assert(airtizen_eq_set_csv("0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,0") != 0);
     assert(airtizen_eq_set_csv("1,0,x,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0") != 0);
     assert(airtizen_eq_active());
     airtizen_eq_reset();

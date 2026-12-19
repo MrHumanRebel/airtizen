@@ -13,8 +13,17 @@ extern "C" {
 #define AIRTIZEN_EQ_MAX_DB 12.0
 /* Gains and preamp are tenths of a dB, clamped to +/-120 (preamp -240..120). */
 int airtizen_eq_set(int enabled, int preamp_tenths, const int gains_tenths[AIRTIZEN_EQ_BANDS]);
-/* Parses "e,p,g0,...,g31" (integers). Returns 0 on success. */
+/* Parses "e,p,g0,...,g31[,match,loudness]" (integers). Returns 0 on success.
+ * match: the EQ curve's loudness change is compensated (equal loudness
+ * in and out). loudness: tracks are normalized to one level before the EQ.
+ * Without the two trailing fields both are off. */
 int airtizen_eq_set_csv(const char *csv);
+/* Level options; see airtizen_eq_set_csv. */
+void airtizen_eq_set_level(int match, int loudness);
+/* A new track starts: its loudness is measured afresh. */
+void airtizen_eq_new_track(void);
+/* Current normalization gain in dB (0 when off), for diagnostics. */
+double airtizen_eq_loudness_gain_db(void);
 double airtizen_eq_center_hz(unsigned band);
 int airtizen_eq_active(void);
 /* In-place processing of interleaved 16-bit PCM; volume is linear gain. */

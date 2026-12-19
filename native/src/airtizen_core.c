@@ -51,7 +51,11 @@ static void fail(const char *error) {
     log_cb(NULL, RAOP_LOG_ERR, error);
 }
 static void cb_metadata(void *cls,void *session,const void *data,int size,const char *name,const char *id){
+    static char last[512];char now[512];airtizen_metadata_state track;
     (void)cls;(void)session;(void)name;(void)id;if(size>0 && airtizen_metadata_parse(data,(size_t)size)<0)log_cb(NULL,RAOP_LOG_WARNING,"Rejected malformed music metadata");
+    /* A new title or artist is a new track: loudness is measured afresh. */
+    airtizen_metadata_snapshot(&track);snprintf(now,sizeof(now),"%s\n%s",track.title,track.artist);
+    if(track.title[0] && strcmp(now,last)){memcpy(last,now,sizeof(last));airtizen_eq_new_track();}
 }
 static void cb_artwork(void *cls,void *session,const void *data,int size,const char *name,const char *id){
     (void)cls;(void)session;(void)name;(void)id;if(size>0 && airtizen_metadata_artwork(data,(size_t)size)<0)log_cb(NULL,RAOP_LOG_WARNING,"Rejected invalid/oversized artwork");

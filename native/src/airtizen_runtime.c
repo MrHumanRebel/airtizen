@@ -1,5 +1,6 @@
 #include "airtizen_runtime.h"
 #include "airtizen_core.h"
+#include "airtizen_eq.h"
 #include "airtizen_mdns.h"
 #include "airtizen_control_http.h"
 #include "airtizen_json.h"
@@ -145,7 +146,7 @@ static const char *status_json_locked(int mode) {
         "\"discovery\":{\"profile\":\"%s\",\"model\":\"%s\",\"features\":\"%s\",\"implementedFeatures\":\"" AIRTIZEN_NATIVE_FEATURES_TXT "\",\"sourceVersion\":\"" AIRTIZEN_SOURCE_VERSION "\",\"experimental\":%s},"
         "\"capabilities\":{\"audio\":true,\"mirroring\":true,\"videoStreaming\":true,\"photos\":true,\"photoCaching\":true,\"slideshow\":false,\"drm\":false,\"productionReady\":false,\"audioOutput\":\"%s\"},"
         "\"protocols\":{\"airplay\":{\"enabled\":true,\"state\":\"%s\",\"discoverable\":%s,\"connected\":%s,\"device\":%s,\"lastError\":%s}},"
-        "\"audio\":{\"state\":%s,\"sampleRate\":%u,\"bytesReceived\":%llu,\"volumeDb\":%.2f,\"volumeVersion\":%u},\"remote\":{\"available\":%s},"
+        "\"audio\":{\"state\":%s,\"sampleRate\":%u,\"bytesReceived\":%llu,\"volumeDb\":%.2f,\"volumeVersion\":%u,\"loudnessDb\":%.2f},\"remote\":{\"available\":%s},"
         "\"video\":{\"available\":%s,\"generation\":%u,\"start\":%llu,\"latest\":%llu,\"width\":%u,\"height\":%u,\"mime\":%s,\"framesReceived\":%llu},"
         "\"nowPlaying\":{\"title\":%s,\"artist\":%s,\"album\":%s,\"artwork\":%u,\"positionSamples\":%u,\"durationSamples\":%u},"
         "\"photo\":{\"active\":%s,\"generation\":%u,\"width\":%u,\"height\":%u,\"dissolve\":%s,\"ready\":%s,\"failed\":%s},"
@@ -163,7 +164,7 @@ static const char *status_json_locked(int mode) {
         "host_stub",
 #endif
         airplay, mdns ? "true" : "false", state.connected ? "true" : "false", device, error,
-        audio, state.sample_rate, mode == 2 ? 0ULL : (unsigned long long)state.audio_bytes, state.volume_db, state.volume_version, airtizen_dacp_available() ? "true" : "false",
+        audio, state.sample_rate, mode == 2 ? 0ULL : (unsigned long long)state.audio_bytes, state.volume_db, state.volume_version, airtizen_eq_loudness_gain_db(), airtizen_dacp_available() ? "true" : "false",
         video.available ? "true" : "false",video.generation,(unsigned long long)video.start,mode == 2 ? 0ULL : (unsigned long long)video.latest,video.width,video.height,mime,mode == 2 ? 0ULL : (unsigned long long)state.video_frames,
         title,artist,album,metadata.artwork,metadata.progress,metadata.total,
         photo.active?"true":"false",photo.generation,photo.width,photo.height,photo.dissolve?"true":"false",photo.ready?"true":"false",photo.failed?"true":"false",

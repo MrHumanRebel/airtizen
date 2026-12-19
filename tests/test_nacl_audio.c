@@ -53,6 +53,16 @@ int main(void){
         airtizen_audio_queue_render(&q,sink,sizeof(sink));
         assert(airtizen_audio_queue_levels(&q,44100,levels) && levels[best]>40);
         assert(sink[0]==0 && sink[2047]==0);
+        {
+            /* Output meter: after a read resets it, a full-scale tone reads
+             * 0.0 dBFS peak and -3.0 dBFS RMS; a second read finds nothing new. */
+            int peak[2],rms;static int16_t full[512*2];unsigned j;
+            airtizen_audio_queue_meter(&q,peak,&rms);
+            for(j=0;j<512;++j)full[j*2]=full[j*2+1]=(int16_t)(32767*sin(2*3.14159265*1000*j/44100.0));
+            airtizen_audio_queue_write(&q,full,sizeof(full));airtizen_audio_queue_render(&q,sink,sizeof(full));
+            assert(airtizen_audio_queue_meter(&q,peak,&rms)==512 && peak[0]>=-1 && peak[1]>=-1 && rms>=-32 && rms<=-28);
+            assert(airtizen_audio_queue_meter(&q,peak,&rms)==0);
+        }
         airtizen_audio_queue_close(&q);
         assert(!airtizen_audio_queue_levels(&q,44100,levels));
     }

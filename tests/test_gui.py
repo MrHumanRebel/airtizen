@@ -173,7 +173,7 @@ class GUI(unittest.TestCase):
         self.page.keyboard.press('Enter')
         self.assertTrue(self.ui.locator('#eq-panel').is_visible())
         self.assertFalse(self.ui.locator('#settings-overlay').is_visible())
-        for _ in range(4): self.page.keyboard.press('ArrowRight')
+        for _ in range(5): self.page.keyboard.press('ArrowRight')
         self.assertEqual(self.focused(),'eq-bands')
         for selector in ('#eq-panel','#eq-stage','#eq-readout'):
             box=self.ui.locator(selector).bounding_box()
@@ -412,6 +412,20 @@ class GUI(unittest.TestCase):
         self.ui.locator('#style-expand').click()  # record beside the cover, wave progress, no visualizer
         expect(self.ui.locator('#vinyl')).to_be_visible();expect(self.ui.locator('.art-wrap')).to_be_visible()
         expect(self.ui.locator('#viz')).to_be_hidden();expect(self.ui.locator('.progress')).to_be_visible()
+        expect(self.ui.locator('#out-meter')).to_be_hidden()  # optional, off by default
+        self.ui.locator('#meter-toggle').click()
+        expect(self.ui.locator('#meter-toggle')).to_have_attribute('aria-pressed','true')
+        self.ui.locator('#scrim').click(position={'x':1800,'y':1000})
+        expect(self.ui.locator('#out-meter')).to_be_visible()
+        self.ui.evaluate("AirTizenViz.levels('o'.repeat(32)+'|-128,-140,-180')")
+        expect(self.ui.locator('#out-meter-db')).to_have_text('-12.8 dBFS')
+        self.assertNotIn('clip',self.ui.locator('#out-meter-db').get_attribute('class'))
+        self.ui.evaluate("AirTizenViz.levels('o'.repeat(32)+'|0,-30,-60')")  # full scale: red
+        expect(self.ui.locator('#out-meter-db')).to_have_class('clip');expect(self.ui.locator('#out-meter-l')).to_have_class('clip')
+        self.ui.evaluate("AirTizenViz.levels('0'.repeat(32))")
+        self.ui.wait_for_timeout(1100);self.ui.evaluate("AirTizenViz.levels('0'.repeat(32))")
+        expect(self.ui.locator('#out-meter-db')).to_have_text('–')
+        expect(self.ui.locator('#eq-badge')).not_to_have_class('accent')
 
     def test_transport_drives_sender_and_volume_indicator(self):
         data=self.playing_state(volumeDb=-15.0,volumeVersion=0)  # the receiver's initial version

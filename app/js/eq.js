@@ -16,7 +16,7 @@
     ['Electronic', [[20, 6], [60, 5], [200, 1], [800, -1], [2500, 1], [8000, 4], [20000, 4]]],
     ['Late Night', [[20, -4], [60, -2], [200, 0], [2000, 1], [6000, 0], [20000, -2]]]
   ];
-  var state = { enabled: false, gains: [], preset: 'Flat', headroom: true };
+  var state = { enabled: false, gains: [], preset: 'Flat', headroom: true, loudness: true };
   var dragging = false, selected = 15, bandEls = [], ctx, drawPending = false, sendTimer, lastSent = '', inFlight = false, queued = false;
   var i;
   for (i = 0; i < BANDS; i++) state.gains.push(0);
@@ -31,21 +31,17 @@
   }
   function db(tenths) { return (tenths > 0 ? '+' : '') + (tenths / 10).toFixed(1) + ' dB'; }
   function clamp(v) { v = Math.round(Number(v) || 0); return v > LIMIT ? LIMIT : v < -LIMIT ? -LIMIT : v; }
-  function preamp() {
-    var max = 0, k;
-    if (!state.headroom) return 0;
-    for (k = 0; k < BANDS; k++) if (state.gains[k] > max) max = state.gains[k];
-    /* Small margin for the ripple between band centres. */
-    return max ? -Math.min(240, max + 5) : 0;
-  }
-  function csv() { return [state.enabled ? 1 : 0, preamp()].concat(state.gains).join(','); }
+  /* Level match (the receiver keeps the EQ'd loudness equal to the input and
+   * a limiter guards the peaks) replaces a fixed preamp; off sends none. */
+  function preamp() { return 0; }
+  function csv() { return [state.enabled ? 1 : 0, preamp()].concat(state.gains, [state.headroom ? 1 : 0, state.loudness ? 1 : 0]).join(','); }
 
   function load() {
     var saved, k;
     try { saved = JSON.parse(global.localStorage.getItem(KEY) || 'null'); } catch (ignore) { saved = null; }
     if (!saved || !(saved.gains instanceof Array) || saved.gains.length !== BANDS) return;
     for (k = 0; k < BANDS; k++) state.gains[k] = clamp(saved.gains[k]);
-    state.enabled = !!saved.enabled; state.headroom = saved.headroom !== false;
+    state.enabled = !!saved.enabled; state.headroom = saved.headroom !== false; state.loudness = saved.loudness !== false;
     state.preset = typeof saved.preset === 'string' ? saved.preset.slice(0, 24) : 'Custom';
   }
   function save() {
@@ -167,10 +163,11 @@
     $('eq-toggle').textContent = 'EQ: ' + (state.enabled ? 'On' : 'Off');
     $('eq-toggle').setAttribute('aria-pressed', state.enabled ? 'true' : 'false');
     $('eq-preset').textContent = 'Preset: ' + state.preset;
-    $('eq-headroom').textContent = 'Headroom: ' + (state.headroom ? 'Auto' : 'Off');
+    $('eq-headroom').textContent = 'Level match: ' + (state.headroom ? 'On' : 'Off');
+    $('eq-loudness').textContent = 'Loudness: ' + (state.loudness ? 'Auto' : 'Off');
     $('eq-band-label').textContent = label(selected) + (freq(selected) < 1000 ? ' Hz' : 'Hz');
     $('eq-band-value').textContent = db(state.gains[selected]);
-    $('eq-preamp').textContent = 'Preamp ' + db(preamp());
+    $('eq-preamp').textContent = state.headroom ? 'Output level matched · limiter −1 dBFS' : 'Limiter −1 dBFS';
     $('eq-bands').setAttribute('aria-valuenow', String(state.gains[selected] / 10));
     $('eq-bands').setAttribute('aria-valuetext', label(selected) + ' ' + db(state.gains[selected]));
     requestDraw();
@@ -247,6 +244,7 @@
       changed();
     },
     toggleHeadroom: function () { state.headroom = !state.headroom; changed(); },
+    toggleLoudness: function () { state.loudness = !state.loudness; changed(); },
     reset: function () { var k; for (k = 0; k < BANDS; k++) state.gains[k] = 0; state.preset = 'Flat'; changed(); },
     /* Receiver (re)started: native state may be fresh, so always resend. */
     resend: function () { lastSent = ''; send(true); },

@@ -4,6 +4,7 @@
 (function (global) {
   'use strict';
   var BANDS = 32, target = [], level = [], soft = [], slow = [], i;
+  var meter = false, meterDb = [-99, -99], meterHold = -99, meterAt = 0, meterText = '';
   var style = 'elegant', wanted = false, sent = null, sentAt = 0, heardAt = 0, raf = 0, idle = 0, odd = false;
   var colors = ['hsl(0,0%,94%)', 'hsl(0,0%,64%)'], angle = 0, spinAt = 0;
   var RANGE = 18, top = 24, peak = [], loud = 0, ref = 46;
@@ -118,12 +119,29 @@
   }
   function kick() { if (!raf && !idle && wanted && style !== 'elegant') raf = nextFrame(frame); }
 
+  /* "|left,right,rms" after the bands: tenths of dBFS of the output (after EQ
+   * and volume) over the last 50 ms; none while silent. Bars fall 20 dB/s
+   * (PPM-like), the number holds its peak for 1 s. Full scale turns red. */
+  function meterShow(tail) {
+    var parts = tail ? tail.split(',') : [], k, el, db, now = Date.now(), peak = -99, txt;
+    for (k = 0; k < 2; k++) {
+      db = parts.length === 3 ? Math.max(-99, Number(parts[k]) / 10) : -99;
+      meterDb[k] = parts.length === 3 ? Math.max(db, meterDb[k] - 1) : -99;
+      if (meterDb[k] > peak) peak = meterDb[k];
+      el = document.getElementById(k ? 'out-meter-r' : 'out-meter-l');
+      if (el) { el.style.webkitTransform = el.style.transform = 'scaleX(' + Math.max(0, 1 + meterDb[k] / 60).toFixed(3) + ')'; el.className = db >= -0.1 ? 'clip' : ''; }
+    }
+    if (peak >= meterHold || now - meterAt > 1000) { meterHold = peak; meterAt = now; }
+    txt = meterHold <= -60 ? '–' : meterHold.toFixed(1) + ' dBFS';
+    if (txt !== meterText) { meterText = txt; el = document.getElementById('out-meter-db'); if (el) { el.textContent = txt; el.className = meterHold >= -0.1 ? 'clip' : ''; } }
+  }
   var api = {
     progress: function () { return 0; },
     /* One line from the receiver: '0'+level (0..63) per band. */
     levels: function (line) {
       var k, raw = [], loudest = 0, v, gain;
       heardAt = Date.now();
+      if (meter) meterShow(line.split('|')[1]);
       for (k = 0; k < BANDS; k++) { raw[k] = Math.max(0, Math.min(63, line.charCodeAt(k) - 48)) || 0; if (raw[k] > loudest) loudest = raw[k]; }
       /* Levels are ~1 dB steps. Each band shows the top 18 dB below its own
        * slowly falling peak (3 dB/s), so bass, mids and highs all swing the
@@ -144,12 +162,13 @@
       kick();
     },
     setStyle: function (name) { style = name; draw(); kick(); },
+    setMeter: function (on) { meter = !!on; if (!meter) meterShow(''); },
     setColors: function (a, b) { colors = [a, b]; if (wanted) draw(); },
     /* On while a visualizer is on screen; the module may load later, so a
      * silent "on" is repeated every few seconds. */
     show: function (on) {
       var now = Date.now();
-      on = !!on && style !== 'elegant';
+      on = !!on && (style !== 'elegant' || meter);
       if (on !== sent || (on && now - heardAt > 3000 && now - sentAt > 3000)) { module(on ? 'airtizen-levels-on' : 'airtizen-levels-off'); sent = on; sentAt = now; }
       if (on === wanted) return;
       wanted = on;
