@@ -16,7 +16,8 @@
 #include <time.h>
 
 int airtizen_audio_open(int sample_rate, int channels, int bits_per_sample);
-int airtizen_audio_write(const void *pcm, size_t bytes);
+/* dry: the same frames before EQ and volume, for the visualizer. */
+int airtizen_audio_write(const void *pcm, const void *dry, size_t bytes);
 void airtizen_audio_close(void);
 
 static raop_t *g_raop;
@@ -119,7 +120,7 @@ static void cb_audio_process(void *cls, pcm_data_struct *data, const char *name,
     if (gain == 1.0f && !airtizen_eq_active()) {
         size_t written = 0;
         while (written < length) {
-            rc = airtizen_audio_write((const unsigned char *)data->data + written, length - written);
+            rc = airtizen_audio_write((const unsigned char *)data->data + written, (const unsigned char *)data->data + written, length - written);
             if (rc <= 0 || (size_t)rc > length - written) { pthread_mutex_unlock(&g_audio_lock); fail("audio_write_failed"); return; }
             written += (size_t)rc;
         }
@@ -133,7 +134,7 @@ static void cb_audio_process(void *cls, pcm_data_struct *data, const char *name,
         /* Graphic EQ; flat/disabled settings keep the exact legacy gain path. */
         airtizen_eq_process(scaled, bytes / (2 * data->channels), data->channels, data->sample_rate, gain);
         while (written < bytes) {
-            rc = airtizen_audio_write((unsigned char *)scaled + written, bytes - written);
+            rc = airtizen_audio_write((unsigned char *)scaled + written, (const unsigned char *)data->data + offset + written, bytes - written);
             if (rc <= 0 || (size_t)rc > bytes - written) {
                 pthread_mutex_unlock(&g_audio_lock); fail("audio_write_failed"); return;
             }

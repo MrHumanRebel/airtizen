@@ -44,7 +44,7 @@ class AudioHost {
     channels_=channels;opened_=true;airtizen_audio_queue_open(&queue_,channels);
     pthread_mutex_unlock(&mutex_);return 0;
   }
-  int Write(const void *pcm,size_t bytes){return airtizen_audio_queue_write(&queue_,pcm,bytes);}
+  int Write(const void *pcm,const void *dry,size_t bytes){return airtizen_audio_queue_write_dry(&queue_,pcm,dry,bytes);}
   int Levels(uint8_t *levels){return rate_ && airtizen_audio_queue_levels(&queue_,rate_,levels);}
   void Close(){pthread_mutex_lock(&mutex_);opened_=false;airtizen_audio_queue_close(&queue_);pthread_mutex_unlock(&mutex_);}
   void Shutdown(){
@@ -177,6 +177,6 @@ extern "C" void airtizen_nacl_video_frame(const uint8_t *data,size_t size){if(vi
 extern "C" void airtizen_nacl_video_reset(void){if(video_host)video_host->Reset();}
 extern "C" uint64_t airtizen_nacl_now_us(void){return static_cast<uint64_t>(pp::Module::Get()->core()->GetTimeTicks()*1000000.0);}
 extern "C" int airtizen_audio_open(int rate,int channels,int bits){return audio_host?audio_host->Open(rate,channels,bits):-1;}
-extern "C" int airtizen_audio_write(const void *pcm,size_t bytes){return audio_host?audio_host->Write(pcm,bytes):-1;}
+extern "C" int airtizen_audio_write(const void *pcm,const void *dry,size_t bytes){return audio_host?audio_host->Write(pcm,dry,bytes):-1;}
 extern "C" void airtizen_audio_close(void){if(audio_host)audio_host->Close();}
 namespace pp {Module *CreateModule(){return new ReceiverModule();}}

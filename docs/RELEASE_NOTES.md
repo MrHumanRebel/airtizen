@@ -1,11 +1,9 @@
-AirTizen 2.4.1
+AirTizen 2.4.2
 
-- New Apple-style look: neutral dark glass, frosted menus, Light or Dark
-  menus in Settings.
-- Settings > Style: Elegant Android Auto, Dual Colour, Modern Bars and
-  Vinyl, with visualizers that follow the music. Track length badge.
-- Smoother and lighter: fewer GPU layers during playback and mirroring,
-  and no GPU stall per mirrored frame.
-- YouTube AirPlay video connection is accepted; the clock no longer stalls.
+- Visualizers react clearly across bass, mids and highs, and follow the
+  music before EQ and volume.
+- Dual Colour uses the cover's own colours; grey covers give white and grey.
+  Only the Vinyl style spins the record.
+- Fine grain is back on the backdrop, so colour gradients no longer band.
 
 Installation: see the README.

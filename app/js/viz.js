@@ -5,8 +5,9 @@
   'use strict';
   var BANDS = 32, target = [], level = [], slow = [], i;
   var style = 'elegant', wanted = false, sent = null, sentAt = 0, heardAt = 0, raf = 0, idle = 0, odd = false;
-  var colors = ['#64d2ff', '#ff6482'], angle = 0, spinAt = 0;
-  for (i = 0; i < BANDS; i++) target[i] = level[i] = slow[i] = 0;
+  var colors = ['hsl(0,0%,94%)', 'hsl(0,0%,64%)'], angle = 0, spinAt = 0;
+  var RANGE = 18, top = 24, peak = [];
+  for (i = 0; i < BANDS; i++) target[i] = level[i] = slow[i] = peak[i] = 0;
 
   var rafImpl = global.requestAnimationFrame || global.webkitRequestAnimationFrame || function (f) { return setTimeout(f, 33); };
   function nextFrame(f) { return rafImpl.call(global, f); }
@@ -102,7 +103,7 @@
     if (odd) { raf = nextFrame(frame); return; } /* 30 fps on a 60 Hz panel */
     var moving = settle();
     draw();
-    if ((style === 'dual' || style === 'vinyl') && spin()) moving = true;
+    if (style === 'vinyl' && spin()) moving = true;
     /* Silent or paused: redraw twice a second so the progress still advances. */
     if (moving) raf = nextFrame(frame); else idle = setTimeout(function () { idle = 0; kick(); }, 500);
   }
@@ -112,9 +113,18 @@
     progress: function () { return 0; },
     /* One line from the receiver: '0'+level (0..63) per band. */
     levels: function (line) {
-      var k;
+      var k, raw = [], loudest = 0, v;
       heardAt = Date.now();
-      for (k = 0; k < BANDS; k++) target[k] = Math.pow(Math.max(0, Math.min(63, line.charCodeAt(k) - 48)) / 63 || 0, 2); /* squared: peaks stand out of loud masters */
+      for (k = 0; k < BANDS; k++) { raw[k] = Math.max(0, Math.min(63, line.charCodeAt(k) - 48)) || 0; if (raw[k] > loudest) loudest = raw[k]; }
+      /* Levels are ~1 dB steps. Each band shows the top 18 dB below its own
+       * slowly falling peak (3 dB/s), so bass, mids and highs all swing the
+       * full height; a band more than 30 dB under the loudest one stays
+       * calm instead of amplifying noise. */
+      top = Math.max(loudest, top - 0.15, 24);
+      for (k = 0; k < BANDS; k++) {
+        peak[k] = Math.max(raw[k], peak[k] - 0.15, top - 30);
+        v = Math.max(0, Math.min(1, (raw[k] - peak[k] + RANGE) / RANGE)); target[k] = v * Math.sqrt(v);
+      }
       if (idle) { clearTimeout(idle); idle = 0; }
       kick();
     },

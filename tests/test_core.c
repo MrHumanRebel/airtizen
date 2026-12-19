@@ -22,7 +22,8 @@ int raop_start(raop_t *r,unsigned short *p) { (void)r;(void)p;return 1; }
 void raop_stop(raop_t *r) { (void)r; }
 void raop_destroy(raop_t *r) { (void)r; }
 int airtizen_audio_open(int rate,int channels,int bits) { (void)rate;(void)channels;(void)bits;return open_result; }
-int airtizen_audio_write(const void *data,size_t bytes) {
+int airtizen_audio_write(const void *data,const void *dry,size_t bytes) {
+    (void)dry;
     size_t n=bytes>4?4:bytes; /* Real callback must handle partial device writes. */
     assert(received_bytes+n<=sizeof(received));
     memcpy((unsigned char *)received+received_bytes,data,n); received_bytes+=n; return (int)n;

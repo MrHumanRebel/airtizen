@@ -47,6 +47,12 @@ int main(void){
         assert(airtizen_audio_queue_levels(&q,44100,levels));
         for(k=1;k<AIRTIZEN_LEVEL_BANDS;++k)if(levels[k]>levels[best])best=k;
         assert(50*pow(320,best/32.0)<=1000 && 1000<50*pow(320,(best+1)/32.0) && levels[best]>40 && levels[0]<levels[best]/2);
+        /* The visualizer follows the dry signal: silent output (EQ/volume) still shows the tone. */
+        memset(sink,0,sizeof(sink));
+        assert(airtizen_audio_queue_write_dry(&q,sink,tone,sizeof(tone))==sizeof(tone));
+        airtizen_audio_queue_render(&q,sink,sizeof(sink));
+        assert(airtizen_audio_queue_levels(&q,44100,levels) && levels[best]>40);
+        assert(sink[0]==0 && sink[2047]==0);
         airtizen_audio_queue_close(&q);
         assert(!airtizen_audio_queue_levels(&q,44100,levels));
     }

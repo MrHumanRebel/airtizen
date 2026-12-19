@@ -13,8 +13,11 @@ void airtizen_audio_queue_close(airtizen_audio_queue *q) {
     pthread_mutex_lock(&q->mutex);q->open=0;q->count=q->read_frame=0;memset(q->tap,0,sizeof(q->tap));pthread_mutex_unlock(&q->mutex);
 }
 int airtizen_audio_queue_write(airtizen_audio_queue *q,const void *pcm,size_t bytes) {
+    return airtizen_audio_queue_write_dry(q,pcm,pcm,bytes);
+}
+int airtizen_audio_queue_write_dry(airtizen_audio_queue *q,const void *pcm,const void *dry,size_t bytes) {
     const char *in=pcm;size_t frames,i;int result;
-    if(!pcm)return -1;
+    if(!pcm || !dry)return -1;
     pthread_mutex_lock(&q->mutex);
     if(!q->open || bytes%(q->channels*2)){pthread_mutex_unlock(&q->mutex);return -1;}
     frames=bytes/(q->channels*2);if(frames>AIRTIZEN_AUDIO_FRAMES-q->count)frames=AIRTIZEN_AUDIO_FRAMES-q->count;
@@ -31,6 +34,11 @@ int airtizen_audio_queue_write(airtizen_audio_queue *q,const void *pcm,size_t by
         memcpy(&q->samples[index*2],(const char*)in+i*q->channels*2,2);
         memcpy(&q->samples[index*2+1],(const char*)in+(i*q->channels+(q->channels==2))*2,2);
     }
+    for(i=0;i<frames;++i) {
+        int16_t s[2];size_t index=(q->read_frame+q->count+i)%AIRTIZEN_AUDIO_FRAMES;
+        memcpy(s,(const char*)dry+i*q->channels*2,q->channels*2);
+        q->dry[index]=q->channels==2?(int16_t)((s[0]+s[1])/2):s[0];
+    }
     q->count+=frames;result=(int)(frames*q->channels*2);pthread_mutex_unlock(&q->mutex);return result;
 }
 void airtizen_audio_queue_render(airtizen_audio_queue *q,void *output,size_t bytes) {
@@ -43,10 +51,10 @@ void airtizen_audio_queue_render(airtizen_audio_queue *q,void *output,size_t byt
         size_t first=AIRTIZEN_AUDIO_FRAMES-q->read_frame;if(first>frames)first=frames;
         memcpy(out,q->samples+q->read_frame*2,first*4);
         if(frames>first)memcpy(out+first*2,q->samples,(frames-first)*4);
-        i=frames;
     }
+    /* The visualizer hears exactly what plays now, before EQ and volume. */
+    for(i=0;i<bytes/4;++i){q->tap[q->tap_pos]=i<frames?q->dry[(q->read_frame+i)%AIRTIZEN_AUDIO_FRAMES]:0;q->tap_pos=(q->tap_pos+1)%AIRTIZEN_AUDIO_TAP;}
     q->read_frame=(q->read_frame+frames)%AIRTIZEN_AUDIO_FRAMES;q->count-=frames;q->rendered_frames+=frames;
-    for(i=0;i<bytes/4;++i){q->tap[q->tap_pos]=(int16_t)((out[i*2]+out[i*2+1])/2);q->tap_pos=(q->tap_pos+1)%AIRTIZEN_AUDIO_TAP;}
     pthread_mutex_unlock(&q->mutex);
 }
 /* Hann-windowed 1024-point FFT on the main thread, ~20 times a second. */

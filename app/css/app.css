@@ -338,9 +338,6 @@ button.nav.pressed { -webkit-animation:none; animation:none; }
 
 /* The opaque artwork backdrop covers the base gradient: drop that layer
  * while artwork shows (after the cross-fade). */
-/* With artwork the shade is baked into the ambient canvas: this layer fades
- * out as the artwork fades in, then leaves the compositor. */
-.mode-now .has-art #ambient-shade { opacity:0; visibility:hidden; -webkit-transition:opacity 1.2s ease,visibility 0s linear 1.2s; transition:opacity 1.2s ease,visibility 0s linear 1.2s; }
 #ambient-base { -webkit-transition:visibility 0s linear 0s; transition:visibility 0s linear 0s; }
 .has-art #ambient-base { visibility:hidden; -webkit-transition:visibility 0s linear 1.3s; transition:visibility 0s linear 1.3s; }
 .mode-home .has-art #ambient-base { visibility:visible; }

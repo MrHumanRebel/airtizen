@@ -176,7 +176,6 @@
       c = step(c, work(5, 32, 18));
       c = step(c, work(6, 48, 27));
       step(c, canvas);
-      shade(canvas);
     } catch (ignore) { return; }
     setClass(canvas, 'on', true); setClass($(ambientFront), 'on', false);
     setClass($('backdrop'), 'has-art', true);
@@ -185,8 +184,10 @@
   /* Two vivid artwork colours for the visualizers. The artwork is another
    * origin, so it is read through XHR as a same-origin blob (an <img> of it
    * would taint the canvas). */
-  var DEFAULT_COLORS = ['#64d2ff', '#ff6482'];
+  /* Neutral white and grey: a grey cover (or none) never turns blue and pink. */
+  var DEFAULT_COLORS = ['hsl(0,0%,94%)', 'hsl(0,0%,64%)'];
   function hueGap(a, b) { var d = Math.abs(a - b) % 360; return d > 180 ? 360 - d : d; }
+  function tone(c, light) { return 'hsl(' + Math.round(c.h) + ',' + Math.round(Math.min(85, c.s * 160)) + '%,' + light + '%)'; }
   function pickColors(img) {
     var d, list = [], i, r, g, b, max, min, l, sat, h, best, second, k;
     /* Own canvases: the ambient ones are tainted by the cross-origin cover for good. */
@@ -195,14 +196,15 @@
       r = d[i] / 255; g = d[i + 1] / 255; b = d[i + 2] / 255; max = Math.max(r, g, b); min = Math.min(r, g, b); l = (max + min) / 2;
       sat = max === min ? 0 : (max - min) / (1 - Math.abs(2 * l - 1));
       h = max === min ? 0 : max === r ? ((g - b) / (max - min) + 6) % 6 : max === g ? (b - r) / (max - min) + 2 : (r - g) / (max - min) + 4;
-      list.push({ h: h * 60, s: sat, w: sat * (1 - Math.abs(l - 0.5)) });
+      list.push({ h: h * 60, s: sat, w: max - min }); /* chroma: dark or pale noise scores low */
     }
     list.sort(function (x, y) { return y.w - x.w; });
     best = list[0];
-    if (best.s < 0.15) { window.AirTizenViz.setColors(DEFAULT_COLORS[0], DEFAULT_COLORS[1]); return; }
-    for (k = 1; k < list.length && !second; k++) if (list[k].s > 0.15 && hueGap(list[k].h, best.h) > 50) second = list[k];
-    /* Fixed saturation and lightness: any cover gives the same refined tone. */
-    window.AirTizenViz.setColors('hsl(' + Math.round(best.h) + ',82%,62%)', 'hsl(' + Math.round(second ? second.h : best.h + 150) % 360 + ',82%,66%)');
+    if (best.w < 0.12) { window.AirTizenViz.setColors(DEFAULT_COLORS[0], DEFAULT_COLORS[1]); return; }
+    for (k = 1; k < list.length && !second; k++) if (list[k].w > 0.12 && hueGap(list[k].h, best.h) > 50) second = list[k];
+    /* Saturation follows the cover (a muted cover stays muted); a cover with
+     * one hue gets a lighter shade of it, never an invented complement. */
+    window.AirTizenViz.setColors(tone(best, 62), second ? tone(second, 66) : tone(best, 80));
   }
   function artColors(id) {
     var xhr;
@@ -223,17 +225,18 @@
     };
     try { xhr.send(); } catch (ignore) {}
   }
-  /* The Now Playing shade is baked into the tiny artwork canvas, so the
-   * compositor blends one full-screen layer instead of two. Stops match the
-   * CSS #ambient-shade, mapped through the canvas's scale(1.25). */
-  function shade(canvas) {
-    var ctx = canvas.getContext('2d'), w = canvas.width, h = canvas.height, g;
-    g = ctx.createLinearGradient(w * 0.1, 0, w * 0.9, 0);
-    g.addColorStop(0, 'rgba(0,0,0,.18)'); g.addColorStop(0.55, 'rgba(0,0,0,.42)'); g.addColorStop(1, 'rgba(0,0,0,.62)');
-    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
-    g = ctx.createLinearGradient(0, h * 0.1, 0, h * 0.9);
-    g.addColorStop(0.55, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.5)');
-    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+  /* Fine grain over the stretched gradient breaks 8-bit banding on TV panels. */
+  function grain() {
+    var c = document.createElement('canvas'), ctx, data, i, v;
+    try {
+      c.width = c.height = 96; ctx = c.getContext('2d'); data = ctx.createImageData(96, 96);
+      /* Alpha baked into the tile (~3.5%) and layered on the shade's own
+       * background: no extra full-screen layer for the compositor. */
+      for (i = 0; i < data.data.length; i += 4) { v = Math.random() * 255 | 0; data.data[i] = data.data[i + 1] = data.data[i + 2] = v; data.data[i + 3] = 9; }
+      ctx.putImageData(data, 0, 0);
+      var shade = $('ambient-shade');
+      shade.style.backgroundImage = 'url(' + c.toDataURL('image/png') + '), ' + window.getComputedStyle(shade).backgroundImage;
+    } catch (ignore) {}
   }
   function clearAmbient() { setClass($('ambient-a'), 'on', false); setClass($('ambient-b'), 'on', false); setClass($('backdrop'), 'has-art', false); }
   function setArtwork(id) {
@@ -599,6 +602,7 @@
         visible($('eq-badge'), window.AirTizenEq.state().enabled);
       };
     }
+    grain();
     setDeveloper(developer); updateClock();
     try { setStyle(localStorage.getItem('airtizen.style') || 'elegant'); setTheme(localStorage.getItem('airtizen.theme')); } catch (ignore4) { setStyle('elegant'); setTheme('dark'); }
     if (window.AirTizenViz) window.AirTizenViz.progress = function () { return progress.dur ? elapsedNow() / progress.dur : 0; };

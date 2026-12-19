@@ -27,7 +27,8 @@ int airtizen_audio_open(int sample_rate, int channels, int bits_per_sample) {
     return 0;
 }
 
-int airtizen_audio_write(const void *pcm, size_t bytes) {
+int airtizen_audio_write(const void *pcm, const void *dry, size_t bytes) {
+    (void)dry; /* no visualizer tap on the ServiceApp output */
     if (!g_output || !pcm) return -1;
     return audio_out_write(g_output, pcm, (unsigned int)bytes);
 }
@@ -46,7 +47,8 @@ int airtizen_audio_open(int sample_rate, int channels, int bits_per_sample) {
     g_open = 1;
     return 0;
 }
-int airtizen_audio_write(const void *pcm, size_t bytes) {
+int airtizen_audio_write(const void *pcm, const void *dry, size_t bytes) {
+    (void)dry;
     return (g_open && pcm) ? (int)bytes : -1;
 }
 void airtizen_audio_close(void) { g_open = 0; }
