@@ -409,6 +409,9 @@ class GUI(unittest.TestCase):
         self.assertIn('light',self.ui.locator('body').get_attribute('class').split())
         self.ui.locator('#style-elegant').click()
         expect(self.ui.locator('#viz')).to_be_hidden();expect(self.ui.locator('#vinyl')).to_be_hidden()
+        self.ui.locator('#style-expand').click()  # record beside the cover, wave progress, no visualizer
+        expect(self.ui.locator('#vinyl')).to_be_visible();expect(self.ui.locator('.art-wrap')).to_be_visible()
+        expect(self.ui.locator('#viz')).to_be_hidden();expect(self.ui.locator('.progress')).to_be_visible()
 
     def test_transport_drives_sender_and_volume_indicator(self):
         data=self.playing_state(volumeDb=-15.0,volumeVersion=0)  # the receiver's initial version

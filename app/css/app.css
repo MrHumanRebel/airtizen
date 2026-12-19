@@ -113,7 +113,7 @@ footer span+span { float:right; }
 /* ---------- Sidebar ---------- */
 #scrim { position:absolute; left:0; top:0; width:1920px; height:1080px; z-index:20; background:rgba(0,0,0,.22); }
 #sidebar { position:absolute; z-index:21; left:24px; top:24px; bottom:24px; width:400px; padding:34px 22px; border-radius:36px;
-  background:linear-gradient(180deg,rgba(255,255,255,.1) 0%,rgba(255,255,255,.03) 100%),rgba(28,28,30,.58);
+  background:linear-gradient(180deg,rgba(255,255,255,.1) 0%,rgba(255,255,255,.03) 100%),rgba(28,28,30,.96);
   -webkit-transform:translateX(-460px); transform:translateX(-460px); opacity:0;
   -webkit-transition:-webkit-transform .38s cubic-bezier(.2,.8,.2,1),opacity .3s ease; transition:transform .38s cubic-bezier(.2,.8,.2,1),opacity .3s ease; }
 #sidebar.open { -webkit-transform:translateX(0); transform:translateX(0); opacity:1; }
@@ -144,7 +144,7 @@ button.nav:focus { outline:none; background:#fff; color:#1d1d1f; box-shadow:0 10
 
 /* ---------- Panels ---------- */
 .panel { position:absolute; z-index:22; left:464px; top:24px; width:880px; max-height:1032px; padding:52px 60px; border-radius:36px;
-  background:linear-gradient(180deg,rgba(255,255,255,.1) 0%,rgba(255,255,255,.03) 100%),rgba(28,28,30,.62);
+  background:linear-gradient(180deg,rgba(255,255,255,.1) 0%,rgba(255,255,255,.03) 100%),rgba(28,28,30,.96);
   -webkit-animation:panel-in .32s cubic-bezier(.2,.8,.2,1); animation:panel-in .32s cubic-bezier(.2,.8,.2,1); }
 .panel.wide { width:1432px; }
 @-webkit-keyframes panel-in { from { opacity:0; -webkit-transform:translateX(-30px); } to { opacity:1; -webkit-transform:translateX(0); } }
@@ -353,12 +353,12 @@ body.menu-open #shell *, body.menu-open #shell *:before, body.menu-open #shell *
 .style-dual #viz, .style-bars #viz { display:block; }
 .style-dual .progress, .style-bars .progress { display:none; }
 .style-dual .times, .style-bars .times { margin-top:12px; }
-.style-dual .music-copy, .style-vinyl .music-copy { left:1000px; }
+.style-expand .music-copy, .style-vinyl .music-copy { left:1000px; }
 
 /* A record: static grooves and sheen (rasterized once); only the small
  * artwork label turns, and only while music plays. */
 #vinyl { display:none; position:absolute; }
-.style-dual #vinyl, .style-vinyl #vinyl { display:block; }
+.style-expand #vinyl, .style-vinyl #vinyl { display:block; }
 #vinyl .disc { position:absolute; left:0; top:0; width:100%; height:100%; border-radius:50%;
   background:radial-gradient(circle,rgba(0,0,0,0) 0,rgba(0,0,0,0) 35%,#0b0b0c 35.5%,#0b0b0c 38%,rgba(0,0,0,0) 38.5%,rgba(0,0,0,0) 96%,#0b0b0c 96.5%),
     repeating-radial-gradient(circle,#141415 0,#141415 2px,#1e1e20 3px,#141415 5px);
@@ -374,10 +374,10 @@ body.menu-open #shell *, body.menu-open #shell *:before, body.menu-open #shell *
 @-webkit-keyframes vinyl-out { from { -webkit-transform:translateX(-270px); } to { -webkit-transform:none; } }
 @keyframes vinyl-out { from { transform:translateX(-270px); } to { transform:none; } }
 
-/* Dual Colour: smaller cover, the record half out of its sleeve. */
-.style-dual .art-wrap { left:110px; top:260px; width:560px; height:560px; }
-.style-dual #cover-art, .style-dual #cover-prev, .style-dual .art-shine { width:560px; height:560px; }
-.style-dual #vinyl { left:400px; top:270px; width:540px; height:540px;
+/* Vinyl Expand: smaller cover, the record half out of its sleeve. */
+.style-expand .art-wrap { left:110px; top:260px; width:560px; height:560px; }
+.style-expand #cover-art, .style-expand #cover-prev, .style-expand .art-shine { width:560px; height:560px; }
+.style-expand #vinyl { left:400px; top:270px; width:540px; height:540px;
   -webkit-animation:vinyl-out 1s cubic-bezier(.2,.8,.2,1) .35s both; animation:vinyl-out 1s cubic-bezier(.2,.8,.2,1) .35s both; }
 /* Vinyl: the cover is the label of a record ringed by the visualizer. */
 .style-vinyl .art-wrap { display:none; }
@@ -385,9 +385,18 @@ body.menu-open #shell *, body.menu-open #shell *:before, body.menu-open #shell *
   -webkit-animation:pop .9s cubic-bezier(.2,.9,.3,1.1) both; animation:pop .9s cubic-bezier(.2,.9,.3,1.1) both; }
 #now .music-copy > :nth-child(6), #now .music-copy > :nth-child(7) { -webkit-animation-delay:.26s; animation-delay:.26s; }
 
-/* ---------- Light appearance: menus only; Home and Now Playing keep the
+/* ---------- Light appearance: menus and Home; Now Playing keeps the
  * artwork-coloured dark backdrop. ---------- */
-.light #sidebar, .light .panel { color:#1d1d1f; border-color:rgba(255,255,255,.7); background:linear-gradient(180deg,rgba(255,255,255,.5) 0%,rgba(255,255,255,.2) 100%),rgba(242,242,247,.62);
+.light .mode-home #ambient-base { background:radial-gradient(ellipse 1200px 860px at 20% 8%,#fff 0%,rgba(255,255,255,0) 72%),
+  linear-gradient(160deg,#f5f5f7 0%,#e8e8ed 60%,#dcdce1 100%); }
+.light .mode-home .ambient { visibility:hidden; }
+.light .mode-home, .light .mode-home .steps em, .light .mode-home #status-chip { color:#1d1d1f; }
+.light .mode-home .eyebrow, .light .mode-home .card-label, .light .mode-home #capability-note, .light .mode-home footer { color:rgba(60,60,67,.6); }
+.light .mode-home #hero-detail, .light .mode-home .steps { color:rgba(60,60,67,.8); }
+.light .mode-home .steps b { color:#1d1d1f; background:rgba(0,0,0,.06); border-color:rgba(0,0,0,.08); }
+.light .mode-home #receiver-card, .light .mode-home #status-chip { border-color:rgba(255,255,255,.8); background:rgba(255,255,255,.6); box-shadow:inset 0 1px 0 #fff,0 18px 50px rgba(0,0,0,.08); }
+.light .mode-home .hero-logo { box-shadow:0 30px 70px rgba(0,0,0,.18); }
+.light #sidebar, .light .panel { color:#1d1d1f; border-color:rgba(255,255,255,.7); background:linear-gradient(180deg,rgba(255,255,255,.5) 0%,rgba(255,255,255,.2) 100%),rgba(242,242,247,.97);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 24px 60px rgba(0,0,0,.14); }
 .light #scrim { background:rgba(255,255,255,.14); }
 .light .row b, .light .field input, .light .panel button:not(.nav), .light button.nav, .light .band.sel .freq { color:#1d1d1f; }

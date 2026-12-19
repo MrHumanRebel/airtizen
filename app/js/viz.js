@@ -3,11 +3,11 @@
  * nothing runs when it is hidden, silent or under the menu. ES5 only. */
 (function (global) {
   'use strict';
-  var BANDS = 32, target = [], level = [], slow = [], i;
+  var BANDS = 32, target = [], level = [], soft = [], slow = [], i;
   var style = 'elegant', wanted = false, sent = null, sentAt = 0, heardAt = 0, raf = 0, idle = 0, odd = false;
   var colors = ['hsl(0,0%,94%)', 'hsl(0,0%,64%)'], angle = 0, spinAt = 0;
-  var RANGE = 18, top = 24, peak = [];
-  for (i = 0; i < BANDS; i++) target[i] = level[i] = slow[i] = peak[i] = 0;
+  var RANGE = 18, top = 24, peak = [], loud = 0, ref = 46;
+  for (i = 0; i < BANDS; i++) target[i] = level[i] = soft[i] = slow[i] = peak[i] = 0;
 
   var rafImpl = global.requestAnimationFrame || global.webkitRequestAnimationFrame || function (f) { return setTimeout(f, 33); };
   function nextFrame(f) { return rafImpl.call(global, f); }
@@ -26,6 +26,7 @@
     var k, any = 0;
     for (k = 0; k < BANDS; k++) {
       level[k] += (target[k] - level[k]) * (target[k] > level[k] ? 0.6 : 0.2);
+      soft[k] += (level[k] - soft[k]) * 0.35;
       slow[k] += (level[k] - slow[k]) * 0.12;
       if (level[k] > 0.004 || slow[k] > 0.004) any = 1;
     }
@@ -48,22 +49,26 @@
     }
     ctx.globalAlpha = 1;
   }
+  function fade(color, alpha) { return color.replace('hsl(', 'hsla(').replace(')', ',' + alpha + ')'); }
   function hill(ctx, w, h, list, shift, color) {
-    var n = 24, k, x, y, px = 0, py = h;
+    var n = 32, k, x, y, t, px = 0, py = h, g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, color); g.addColorStop(1, fade(color, 0.2));
     ctx.beginPath(); ctx.moveTo(0, h);
     for (k = 0; k <= n; k++) {
-      x = w * k / n; y = h - 4 - sample(list, k / n * 0.94 + shift) * (h - 8);
+      /* Neighbouring bands averaged: one rounded hill, no spikes. */
+      t = k / n * 0.94 + shift;
+      x = w * k / n; y = h - 2 - (sample(list, t - 0.04) + 2 * sample(list, t) + sample(list, t + 0.04)) / 4 * (h - 4);
       ctx.quadraticCurveTo(px, py, (px + x) / 2, (py + y) / 2);
       px = x; py = y;
     }
     ctx.lineTo(w, h); ctx.closePath();
-    ctx.fillStyle = color; ctx.fill();
+    ctx.fillStyle = g; ctx.fill();
   }
   function dual(ctx, w, h, played) {
-    ctx.globalAlpha = 0.85; hill(ctx, w, h - 2, slow, 0.06, colors[1]);
-    ctx.globalAlpha = 0.75; hill(ctx, w, h - 2, level, 0, colors[0]);
-    ctx.globalAlpha = 1; ctx.fillStyle = colors[1]; ctx.fillRect(0, h - 3, played, 3);
-    ctx.globalAlpha = 0.25; ctx.fillStyle = '#fff'; ctx.fillRect(played, h - 3, w - played, 3);
+    ctx.globalAlpha = 0.8; hill(ctx, w, h - 2, slow, 0.06, colors[1]);
+    ctx.globalAlpha = 0.8; hill(ctx, w, h - 2, soft, 0, colors[0]);
+    ctx.globalAlpha = 1; ctx.fillStyle = colors[1]; ctx.fillRect(0, h - 2, played, 2);
+    ctx.globalAlpha = 0.25; ctx.fillStyle = '#fff'; ctx.fillRect(played, h - 2, w - played, 2);
     ctx.globalAlpha = 1;
   }
   /* Radial bars around the record, mirrored left and right, bass on top. */
@@ -72,7 +77,7 @@
     ctx.beginPath();
     for (k = 0; k < n; k++) {
       a = (k + 0.5) / n * Math.PI; v = sample(level, k / (n - 1));
-      r1 = r0 + 4 + v * 118; s = Math.sin(a); c = -Math.cos(a);
+      r1 = r0 + 4 + v * 64; s = Math.sin(a); c = -Math.cos(a);
       ctx.moveTo(cx + s * r0, cy + c * r0); ctx.lineTo(cx + s * r1, cy + c * r1);
       ctx.moveTo(cx - s * r0, cy + c * r0); ctx.lineTo(cx - s * r1, cy + c * r1);
     }
@@ -89,7 +94,11 @@
   function draw() {
     var el = canvas(), ctx, w, h, played;
     if (!el) return;
-    ctx = el.getContext('2d'); w = el.width; h = el.height;
+    /* Dual draws at half size; the compositor's bilinear scale-up softens
+     * its edges (the TV canvas does not antialias paths) and halves fill cost. */
+    w = style === 'dual' ? 410 : style === 'vinyl' ? 960 : 820;
+    if (el.width !== w) { el.width = w; el.height = style === 'dual' ? 36 : style === 'vinyl' ? 960 : 72; }
+    ctx = el.getContext('2d'); h = el.height;
     ctx.clearRect(0, 0, w, h);
     played = Math.round(Math.max(0, Math.min(1, api.progress())) * w);
     if (style === 'bars') bars(ctx, w, h, played);
@@ -113,7 +122,7 @@
     progress: function () { return 0; },
     /* One line from the receiver: '0'+level (0..63) per band. */
     levels: function (line) {
-      var k, raw = [], loudest = 0, v;
+      var k, raw = [], loudest = 0, v, gain;
       heardAt = Date.now();
       for (k = 0; k < BANDS; k++) { raw[k] = Math.max(0, Math.min(63, line.charCodeAt(k) - 48)) || 0; if (raw[k] > loudest) loudest = raw[k]; }
       /* Levels are ~1 dB steps. Each band shows the top 18 dB below its own
@@ -121,9 +130,15 @@
        * full height; a band more than 30 dB under the loudest one stays
        * calm instead of amplifying noise. */
       top = Math.max(loudest, top - 0.15, 24);
+      /* Loudness scales the whole picture: a quiet intro stays small next to
+       * the chorus. The input is before volume, so levels are absolute dBFS;
+       * the reference is the loudest recent passage (falls 0.6 dB/s). */
+      loud += (loudest - loud) * (loudest > loud ? 0.5 : 0.1);
+      ref = Math.max(loud, ref - 0.03, 46);
+      gain = Math.max(0.12, Math.min(1, 1 - (ref - loud) / 20));
       for (k = 0; k < BANDS; k++) {
         peak[k] = Math.max(raw[k], peak[k] - 0.15, top - 30);
-        v = Math.max(0, Math.min(1, (raw[k] - peak[k] + RANGE) / RANGE)); target[k] = v * Math.sqrt(v);
+        v = Math.max(0, Math.min(1, (raw[k] - peak[k] + RANGE) / RANGE)); target[k] = v * Math.sqrt(v) * gain;
       }
       if (idle) { clearTimeout(idle); idle = 0; }
       kick();

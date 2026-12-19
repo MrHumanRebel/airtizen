@@ -6,7 +6,7 @@
   var artwork = -1, ambientFront = 'ambient-a', hideTimer, nowVisible = false;
   var progress = { pos: 0, dur: 0, at: 0, playing: false, visible: false, key: '' };
   var LOGO = 'assets/airtizen-logo.svg';
-  var style = 'elegant', theme = 'dark', STYLES = ['elegant', 'dual', 'bars', 'vinyl'];
+  var style = 'elegant', theme = 'dark', STYLES = ['elegant', 'dual', 'expand', 'bars', 'vinyl'];
 
   function $(id) { return document.getElementById(id); }
   /* Weak TV CPUs: never touch the DOM when nothing changed. */
@@ -128,7 +128,8 @@
     setClass(document.body, 'style-' + style, false); style = value; setClass(document.body, 'style-' + style, true);
     try { localStorage.setItem('airtizen.style', value); } catch (ignore) {}
     pressed('data-style', value);
-    if (window.AirTizenViz) window.AirTizenViz.setStyle(value);
+    /* Vinyl Expand has no visualizer: the wave progress stays. */
+    if (window.AirTizenViz) window.AirTizenViz.setStyle(value === 'expand' ? 'elegant' : value);
     vizShow();
     planBar(); /* a bar hidden mid-glide jumped to its end */
   }

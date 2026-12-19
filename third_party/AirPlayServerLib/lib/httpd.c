@@ -250,7 +250,8 @@ static void httpd_trace_options(httpd_t *httpd, http_connection_t *connection, h
 static void httpd_trace_request(httpd_t *httpd, http_connection_t *connection,
                                 http_request_t *request, http_response_t *response) {
     static const char *routes[] = {"/info", "/pair-setup", "/pair-verify", "/fp-setup",
-        "/feedback", "/server-info", "/reverse", "/play", "/stop", "/photo", "/rate", "/scrub", "/playback-info"};
+        "/feedback", "/server-info", "/reverse", "/play", "/stop", "/photo", "/rate", "/scrub", "/playback-info",
+        "/fp-setup2", "/action", "/setProperty", "/getProperty", "/audioMode", "/command"};
     const char *method = http_request_get_method(request), *url = http_request_get_url(request);
     const char *label = url && url[0] == '/' ? "<other>" : "<session>";
     unsigned i; int status = 0, length = 0;

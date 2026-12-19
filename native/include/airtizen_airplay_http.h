@@ -5,7 +5,7 @@
 #include "airtizen_hls.h"
 #include <math.h>
 static void airtizen_http_reply(http_response_t **response,int code,const char *type,const char *data,int size){
-    *response=http_response_init("HTTP/1.1",code,code==200?"OK":code==404?"Not Found":code==501?"Not Implemented":code==412?"Precondition Failed":code==413?"Content Too Large":code==503?"Service Unavailable":"Bad Request");
+    *response=http_response_init("HTTP/1.1",code,code==200?"OK":code==404?"Not Found":code==501?"Not Implemented":code==412?"Precondition Failed":code==421?"Misdirected Request":code==413?"Content Too Large":code==503?"Service Unavailable":"Bad Request");
     if(type)http_response_add_header(*response,"Content-Type",type);
     if(!size)http_response_add_header(*response,"Content-Length","0");
     http_response_finish(*response,data,size);
@@ -16,6 +16,9 @@ static int airtizen_airplay_http(http_request_t *request,http_response_t **respo
     if(!method || !url)return 0;
     data=http_request_get_data(request,&length);
     if(!strcmp(method,"POST") && !strcmp(url,"/reverse")){airtizen_http_reply(response,501,NULL,NULL,0);return 1;}
+    /* A FairPlay variant this receiver cannot decrypt. 421 (as UxPlay answers)
+     * lets the sender fall back; 404 made it drop the video connection. */
+    if(!strcmp(method,"POST") && !strcmp(url,"/fp-setup2")){airtizen_http_reply(response,421,"application/x-apple-binary-plist",NULL,0);return 1;}
     if(!strcmp(method,"GET") && !strcmp(url,"/server-info")){
         char receiver[96],identity[32],*encoded=NULL;uint32_t size=0;plist_t info=plist_new_dict();
         airtizen_mdns_identity(receiver,sizeof(receiver),identity,sizeof(identity));

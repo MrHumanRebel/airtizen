@@ -9,6 +9,8 @@ extern "C" {
 #define AIRTIZEN_AUDIO_FRAMES 16384
 #define AIRTIZEN_AUDIO_TAP 1024
 #define AIRTIZEN_LEVEL_BANDS 32
+#define AIRTIZEN_AUDIO_CUSHION 1100 /* ~25 ms left after each callback */
+#define AIRTIZEN_AUDIO_WINDOW 44100 /* frames rendered between latency decisions */
 /* One producer/one callback, bounded PCM queue. PPAPI output is always stereo. */
 typedef struct {
     pthread_mutex_t mutex;
@@ -20,6 +22,9 @@ typedef struct {
     int16_t dry[AIRTIZEN_AUDIO_FRAMES]; /* queued frames before EQ and volume, mono */
     int16_t tap[AIRTIZEN_AUDIO_TAP]; /* dry copy of the last played frames, for the visualizer */
     size_t tap_pos;
+    /* Adaptive latency: the lowest depth left after a callback over about a
+     * second is cushion nobody needed; it is played out slightly fast. */
+    size_t low, window, target, trim;
 } airtizen_audio_queue;
 void airtizen_audio_queue_init(airtizen_audio_queue *queue);
 void airtizen_audio_queue_destroy(airtizen_audio_queue *queue);

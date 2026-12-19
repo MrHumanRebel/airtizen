@@ -7,7 +7,8 @@ void airtizen_audio_queue_init(airtizen_audio_queue *q) {
 void airtizen_audio_queue_destroy(airtizen_audio_queue *q) {pthread_mutex_destroy(&q->mutex);}
 void airtizen_audio_queue_open(airtizen_audio_queue *q,unsigned channels) {
     pthread_mutex_lock(&q->mutex);q->read_frame=q->count=0;q->rendered_frames=q->underruns=0;
-    q->channels=channels;q->open=channels==1 || channels==2;pthread_mutex_unlock(&q->mutex);
+    q->channels=channels;q->open=channels==1 || channels==2;
+    q->low=(size_t)-1;q->window=q->trim=0;q->target=AIRTIZEN_AUDIO_CUSHION;pthread_mutex_unlock(&q->mutex);
 }
 void airtizen_audio_queue_close(airtizen_audio_queue *q) {
     pthread_mutex_lock(&q->mutex);q->open=0;q->count=q->read_frame=0;memset(q->tap,0,sizeof(q->tap));pthread_mutex_unlock(&q->mutex);
@@ -42,19 +43,38 @@ int airtizen_audio_queue_write_dry(airtizen_audio_queue *q,const void *pcm,const
     q->count+=frames;result=(int)(frames*q->channels*2);pthread_mutex_unlock(&q->mutex);return result;
 }
 void airtizen_audio_queue_render(airtizen_audio_queue *q,void *output,size_t bytes) {
-    size_t frames=bytes/4,i;int16_t *out=output;
+    size_t frames=bytes/4,i,used;int16_t *out=output;
     memset(output,0,bytes);pthread_mutex_lock(&q->mutex);
     if(!q->open){pthread_mutex_unlock(&q->mutex);return;}
-    if(frames>q->count){++q->underruns;frames=q->count;}
-    {
+    if(frames>q->count){
+        /* The network needs more cushion: keep 25 ms more from now on. */
+        ++q->underruns;frames=q->count;
+        q->target+=AIRTIZEN_AUDIO_CUSHION;if(q->target>AIRTIZEN_AUDIO_FRAMES/4)q->target=AIRTIZEN_AUDIO_FRAMES/4;
+    }
+    /* Catching up drops one frame in 32 at most (~3% faster, inaudible). */
+    used=q->trim && q->count>=frames+frames/32+q->target ? frames+(frames/32<q->trim?frames/32:q->trim) : frames;
+    q->trim-=used-frames;
+    if(used==frames) {
         /* Two runs at most around the ring end. */
         size_t first=AIRTIZEN_AUDIO_FRAMES-q->read_frame;if(first>frames)first=frames;
         memcpy(out,q->samples+q->read_frame*2,first*4);
         if(frames>first)memcpy(out+first*2,q->samples,(frames-first)*4);
+    } else for(i=0;i<frames;++i) {
+        size_t index=(q->read_frame+i*used/frames)%AIRTIZEN_AUDIO_FRAMES;
+        out[i*2]=q->samples[index*2];out[i*2+1]=q->samples[index*2+1];
     }
     /* The visualizer hears exactly what plays now, before EQ and volume. */
-    for(i=0;i<bytes/4;++i){q->tap[q->tap_pos]=i<frames?q->dry[(q->read_frame+i)%AIRTIZEN_AUDIO_FRAMES]:0;q->tap_pos=(q->tap_pos+1)%AIRTIZEN_AUDIO_TAP;}
-    q->read_frame=(q->read_frame+frames)%AIRTIZEN_AUDIO_FRAMES;q->count-=frames;q->rendered_frames+=frames;
+    for(i=0;i<bytes/4;++i){q->tap[q->tap_pos]=i<frames?q->dry[(q->read_frame+i*used/frames)%AIRTIZEN_AUDIO_FRAMES]:0;q->tap_pos=(q->tap_pos+1)%AIRTIZEN_AUDIO_TAP;}
+    q->read_frame=(q->read_frame+used)%AIRTIZEN_AUDIO_FRAMES;q->count-=used;q->rendered_frames+=frames;
+    if(q->count<q->low)q->low=q->count;
+    q->window+=frames;
+    if(q->window>=AIRTIZEN_AUDIO_WINDOW) {
+        /* Half the unneeded cushion goes per window; a calm network also lets
+         * the cushion an old underrun added shrink back, 10% per window. */
+        q->trim=q->low>q->target ? (q->low-q->target)/2 : 0;
+        if(q->trim)q->target-=(q->target-AIRTIZEN_AUDIO_CUSHION)/10;
+        q->low=(size_t)-1;q->window=0;
+    }
     pthread_mutex_unlock(&q->mutex);
 }
 /* Hann-windowed 1024-point FFT on the main thread, ~20 times a second. */

@@ -56,6 +56,19 @@ int main(void){
         airtizen_audio_queue_close(&q);
         assert(!airtizen_audio_queue_levels(&q,44100,levels));
     }
+    {
+        /* Adaptive latency: a 300 ms backlog left by a network burst drains to
+         * the cushion in about 10 s (3% fast) without an underrun; an underrun grows it. */
+        static int16_t block[512*2],sink[512*2];unsigned k;uint64_t underruns;
+        airtizen_audio_queue_open(&q,2);
+        for(k=0;k<26;++k)airtizen_audio_queue_write(&q,block,sizeof(block));
+        underruns=q.underruns;
+        for(k=0;k<86*12;++k){airtizen_audio_queue_write(&q,block,sizeof(block));airtizen_audio_queue_render(&q,sink,sizeof(sink));}
+        assert(q.underruns==underruns && q.count<AIRTIZEN_AUDIO_CUSHION+2*512);
+        airtizen_audio_queue_render(&q,sink,sizeof(sink));airtizen_audio_queue_render(&q,sink,sizeof(sink));
+        airtizen_audio_queue_render(&q,sink,sizeof(sink));airtizen_audio_queue_render(&q,sink,sizeof(sink));
+        assert(q.target>AIRTIZEN_AUDIO_CUSHION);
+    }
     airtizen_audio_queue_close(&q);memset(stereo,127,sizeof(stereo));airtizen_audio_queue_render(&q,stereo,sizeof(stereo));
     for(i=0;i<8;++i)assert(stereo[i]==0);
     airtizen_audio_queue_destroy(&q);return 0;
