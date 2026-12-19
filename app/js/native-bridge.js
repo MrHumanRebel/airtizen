@@ -15,7 +15,9 @@
     try { global.localStorage.setItem(discoveryPreferenceKey, profile); } catch (ignore) {}
   }
 
+  var logging = false; /* Developer mode only: no log work on the TV otherwise */
   function log(msg){
+    if (!logging) return;
     logLines.push(now() + ' ' + msg);
     if (logLines.length > 220) logLines.shift();
   }
@@ -163,6 +165,22 @@
     });
   };
 
+  NativeBridge.prototype.logging = function(on){
+    logging = !!on; if (!logging) logLines = []; else log('Developer mode: logging on');
+    xhrJson('POST', '/logging/' + (logging ? 1 : 0), null, function(){});
+  };
+
+  /* Deletes the page's and the receiver's logs (turning logging off clears
+   * the native ring); Developer mode keeps logging afterwards. */
+  NativeBridge.prototype.deleteLogs = function(cb){
+    var self = this, keep = logging;
+    logLines = []; self.remoteLogs = [];
+    xhrJson('POST', '/logging/0', null, function(res){
+      if (!keep) { if (cb) cb(res); return; }
+      xhrJson('POST', '/logging/1', null, function(again){ if (cb) cb(again); });
+    });
+  };
+
   NativeBridge.prototype.eq = function(settings, cb){
     if (!/^[01],-?\d{1,3}(,-?\d{1,3}){32}(,[01],[01])?$/.test(settings)) { if (cb) cb({ok:false,error:'invalid eq settings'}); return; }
     xhrJson('POST', '/eq/' + settings, null, function(res){
@@ -180,7 +198,7 @@
     var now = new Date().getTime();
     /* Pushed status is current while the receiver keeps its heartbeat. */
     var pushed = self.pushAt && now - self.pushAt < 3500 && !self.wantLogs;
-    if (cb && self.cached && !self.fresh && (pushed || now - self.cachedAt < 150)) { self.cached.log = (self.remoteLogs || []).concat(logLines).join('\n'); cb(self.cached); return; }
+    if (cb && self.cached && !self.fresh && (pushed || now - self.cachedAt < 150)) { self.cached.log = logging ? (self.remoteLogs || []).concat(logLines).join('\n') : ''; cb(self.cached); return; }
     self.fresh = false;
     if (cb) self.statusWaiters.push(cb);
     if (self.statusRequestInFlight) return;
@@ -188,7 +206,7 @@
     function finish(result) {
       var callbacks = self.statusWaiters, i;
       self.statusWaiters = []; self.statusRequestInFlight = false;
-      result.log = (self.remoteLogs || []).concat(logLines).join('\n');
+      result.log = logging ? (self.remoteLogs || []).concat(logLines).join('\n') : '';
       self.cached = result; self.cachedAt = new Date().getTime();
       for (i = 0; i < callbacks.length; i++) callbacks[i](result);
     }
@@ -218,7 +236,7 @@
     try { res = JSON.parse(json); } catch (ignore) { return; }
     if (!res || !res.ok) return;
     var result = this.applyRuntimeResult(res, 'push');
-    result.log = (this.remoteLogs || []).concat(logLines).join('\n');
+    result.log = logging ? (this.remoteLogs || []).concat(logLines).join('\n') : '';
     this.cached = result; this.cachedAt = this.pushAt;
     if (this.onPushVideo) this.onPushVideo(result);
     if (this.onPush) this.onPush(result);

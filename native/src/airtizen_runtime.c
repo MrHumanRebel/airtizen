@@ -66,6 +66,9 @@ int airtizen_runtime_start(const char *device_name) {
     rc = start_locked(name);
     pthread_mutex_unlock(&g_lock); return rc;
 }
+void airtizen_runtime_set_logging(int on) {
+    pthread_mutex_lock(&g_lock); airtizen_core_set_logging(on); pthread_mutex_unlock(&g_lock);
+}
 int airtizen_runtime_rename(const char *name) {
     int rc = 0, was_started;
     if (!valid_name(name)) return -1;

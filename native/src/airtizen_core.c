@@ -33,9 +33,11 @@ static unsigned g_sessions;
 static char g_logs[LOG_COUNT][LOG_LENGTH];
 static unsigned g_log_next, g_log_count;
 
+/* Off unless Developer mode is on: the library then formats nothing either. */
+static volatile int g_logging;
 static void log_cb(void *cls, int level, const char *msg) {
     (void)cls;
-    if (!msg || level > RAOP_LOG_INFO) return;
+    if (!g_logging || !msg || level > RAOP_LOG_INFO) return;
     pthread_mutex_lock(&g_lock);
     snprintf(g_logs[g_log_next], LOG_LENGTH, "%ld [%d] %.145s", (long)time(NULL), level, msg);
     g_log_next = (g_log_next + 1) % LOG_COUNT;
@@ -217,13 +219,18 @@ int airtizen_core_start(const char *device_name) {
             raop_destroy(g_raop); g_raop = NULL; fail("discovery_identity_failed"); return -1;
         }
     }
-    raop_set_log_level(g_raop, RAOP_LOG_INFO);
+    raop_set_log_level(g_raop, g_logging ? RAOP_LOG_INFO : -1);
     raop_set_log_callback(g_raop, log_cb, NULL);
     rc = raop_start(g_raop, &port);
     if (rc < 0) { raop_destroy(g_raop); g_raop = NULL; fail("raop_start_failed"); return rc; }
     pthread_mutex_lock(&g_lock); g_state.running = 1; pthread_mutex_unlock(&g_lock);
     log_cb(NULL, RAOP_LOG_INFO, "RAOP listener started");
     return 0;
+}
+void airtizen_core_set_logging(int on) {
+    g_logging = on;
+    if (g_raop) raop_set_log_level(g_raop, on ? RAOP_LOG_INFO : -1);
+    if (!on) { pthread_mutex_lock(&g_lock); g_log_count = g_log_next = 0; pthread_mutex_unlock(&g_lock); }
 }
 void airtizen_core_stop(void) {
     /* Join producer threads before closing the audio device. */

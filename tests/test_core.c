@@ -73,7 +73,11 @@ int main(void) {
     airtizen_core_snapshot(&state);assert(strcmp(state.last_error,"audio_open_failed")==0);
     open_result=0; audio.data_len=3;callbacks.audio_process(NULL,&audio,"Phone",NULL);
     airtizen_core_snapshot(&state);assert(strcmp(state.last_error,"invalid_pcm_format")==0);
+    /* Developer mode off (the default): nothing is logged. */
+    airtizen_core_logs_json(logs,sizeof(logs));assert(!strstr(logs,"audio_open_failed"));
+    airtizen_core_set_logging(1);open_result=-1;audio.data_len=4;callbacks.audio_process(NULL,&audio,"Phone",NULL);open_result=0;
     airtizen_core_logs_json(logs,sizeof(logs));assert(strstr(logs,"audio_open_failed"));
+    airtizen_core_set_logging(0);airtizen_core_logs_json(logs,sizeof(logs));assert(!strstr(logs,"audio_open_failed"));
     airtizen_core_stop();airtizen_core_snapshot(&state);assert(!state.running && !state.connected);
     puts("Core callbacks, partial writes, gain, mute, errors, JSON and logs passed");
     return 0;

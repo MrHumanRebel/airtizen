@@ -19,6 +19,9 @@ typedef struct {
 int airtizen_core_start(const char *device_name);
 void airtizen_core_stop(void);
 void airtizen_core_snapshot(airtizen_core_state *out);
+/* Developer mode: keep the recent-log ring; off, nothing is logged. Call
+ * where airtizen_core_start/stop are serialized (the runtime lock). */
+void airtizen_core_set_logging(int on);
 /* JSON array of bounded recent logs. Caller owns the supplied buffer. */
 void airtizen_core_logs_json(char *out, size_t capacity);
 /* Append an already redacted operational diagnostic to the bounded log. */

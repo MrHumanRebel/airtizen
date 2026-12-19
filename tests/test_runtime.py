@@ -99,6 +99,12 @@ class Runtime(unittest.TestCase):
                 raise RuntimeError(cls.log.read().decode(errors='replace'))
             try:
                 if http()[0] == 200:
+                    # Logs exist only in Developer mode: turn it on, restart to log startup.
+                    control = {'X-AirTizen-Control': '1'}
+                    assert http('/status')[1]['logs'] == []
+                    assert http('/logging/1', 'POST', control)[0] == 200
+                    assert http('/logging/2', 'POST', control)[0] == 404
+                    http('/stop', 'POST', control); http('/start', 'POST', control)
                     return
             except (OSError, urllib.error.URLError):
                 pass

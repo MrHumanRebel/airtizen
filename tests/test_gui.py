@@ -77,7 +77,7 @@ class GUI(unittest.TestCase):
         self.ui.get_by_role('button',name='Developer mode: Off').click()
         self.assertEqual(self.ui.locator('#developer-toggle').get_attribute('aria-pressed'),'true')
         self.ui.get_by_role('button',name='Open diagnostics').click()
-        expect(self.ui.locator('#full-log')).to_contain_text('RAOP listener started')
+        expect(self.ui.locator('#full-log')).to_contain_text('Developer mode: logging on')  # nothing is logged before
         self.assertIn('WebAssembly:',self.ui.locator('#runtime-details').inner_text())
         self.assertTrue(self.ui.locator('#diagnostics-action').is_visible())
         self.page.keyboard.press('Escape');self.page.keyboard.press('Escape')
@@ -227,6 +227,32 @@ class GUI(unittest.TestCase):
         self.page.keyboard.press('ArrowDown')
         self.assertEqual(self.focused(),'eq-toggle')
         self.ui.locator('#eq-reset').click()
+
+    def test_reset_settings_and_delete_logs(self):
+        origin='http://127.0.0.1:'+str(self.server.server_port)
+        sent=[]
+        def proxy(route):
+            if '/logging/' in route.request.url: sent.append(route.request.url.rsplit('/',1)[1])
+            response=route.fetch(headers=dict(route.request.headers,origin='null'))
+            route.fulfill(response=response,headers=dict(response.headers,**{'access-control-allow-origin':origin}))
+        self.page.route('http://127.0.0.1:45110/**',proxy)
+        self.page.goto(origin+'/index.html')
+        expect(self.page.get_by_role('heading',name='Receiver test mode')).to_be_visible()
+        self.page.evaluate("localStorage.setItem('airtizen.style','vinyl');localStorage.setItem('airtizen.receiverId','keep-me')")
+        self.page.locator('#menu-button').click();self.page.locator('#settings-action').click()
+        sent.clear();self.page.locator('#clear-logs').click()
+        expect(self.page.locator('#clear-logs')).to_have_text('Press OK again to confirm')
+        self.assertEqual(sent,[])  # one press does nothing
+        self.page.locator('#clear-logs').click()
+        for _ in range(40):
+            if sent: break
+            self.page.wait_for_timeout(50)
+        self.assertEqual(sent[0],'0')
+        self.page.locator('#reset-settings').click();self.page.locator('#reset-settings').click()
+        expect(self.page.get_by_role('heading',name='Receiver test mode')).to_be_visible()
+        self.assertEqual(self.page.evaluate("localStorage.getItem('airtizen.style')"),'elegant')  # back to default
+        self.assertEqual(self.page.evaluate("localStorage.getItem('airtizen.receiverId')"),'keep-me')
+        self.page.evaluate("localStorage.removeItem('airtizen.receiverId')")
 
     def test_graphic_eq_persists_and_reaches_receiver(self):
         origin='http://127.0.0.1:'+str(self.server.server_port)
@@ -520,11 +546,15 @@ class GUI(unittest.TestCase):
             route.fulfill(status=403,headers={'Access-Control-Allow-Origin':'null'},
                           content_type='application/json',body='{"ok":false,"error":"invalid_origin","token":"never-log-me"}')
         self.page.route(endpoint,reject)
+        status=self.ui.evaluate('''() => new Promise(resolve => AirTizenBridge.status(resolve))''')
+        self.assertEqual(status['log'],'')  # Developer mode off: nothing is logged
+        self.ui.evaluate('AirTizenBridge.logging(true)')
         result=self.ui.evaluate('''() => new Promise(resolve => AirTizenBridge.start(resolve))''')
         self.assertEqual(result['error'],'runtime HTTP 403 (invalid_origin)')
         status=self.ui.evaluate('''() => new Promise(resolve => AirTizenBridge.status(resolve))''')
         self.assertIn('start failed: runtime HTTP 403 (invalid_origin)',status['log'])
         self.assertNotIn('never-log-me',status['log'])
+        self.ui.evaluate('AirTizenBridge.logging(false)')
         self.page.unroute(endpoint,reject)
         self.page.route(endpoint,lambda route: route.fulfill(status=503,
             headers={'Access-Control-Allow-Origin':'null'},content_type='application/json',

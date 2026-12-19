@@ -113,6 +113,7 @@
     try { localStorage.setItem('airtizen.developer', value ? '1' : '0'); } catch (ignore) {}
     text('developer-toggle', 'Developer mode: ' + (value ? 'On' : 'Off'));
     $('developer-toggle').setAttribute('aria-pressed', value ? 'true' : 'false');
+    if (window.AirTizenBridge && window.AirTizenBridge.logging) window.AirTizenBridge.logging(value);
     visible($('diagnostics-action'), value); visible($('open-diagnostics'), value);
     visible($('discovery-toggle'), value); visible($('discovery-note'), value);
     if (!value && panel === 'log-overlay') backFromPanel();
@@ -132,6 +133,27 @@
     if (window.AirTizenViz) window.AirTizenViz.setStyle(value === 'expand' ? 'elegant' : value);
     vizShow();
     planBar(); /* a bar hidden mid-glide jumped to its end */
+  }
+  /* Destructive buttons act on the second OK within 4 s. */
+  function confirmTwice(el, name) {
+    var label = name === 'reset-settings' ? 'Reset all settings' : 'Clear and delete all logs', k, key, keys = [];
+    if (el.getAttribute('data-armed') !== '1') {
+      el.setAttribute('data-armed', '1'); el.textContent = 'Press OK again to confirm';
+      setTimeout(function () { el.removeAttribute('data-armed'); el.textContent = label; }, 4000);
+      return;
+    }
+    el.removeAttribute('data-armed'); el.textContent = label;
+    if (name === 'clear-logs') {
+      if (window.AirTizenBridge && window.AirTizenBridge.deleteLogs) window.AirTizenBridge.deleteLogs();
+      text('full-log', 'All logs deleted.');
+      return;
+    }
+    /* Every saved preference; the receiver's identity and AirPlay name stay. */
+    try {
+      for (k = 0; k < localStorage.length; k++) { key = localStorage.key(k); if (key && key.indexOf('airtizen.') === 0 && key !== 'airtizen.receiverId' && key !== 'airtizen.receiverName') keys.push(key); }
+      for (k = 0; k < keys.length; k++) localStorage.removeItem(keys[k]);
+    } catch (ignore) {}
+    location.reload();
   }
   function setMeter(on) {
     setClass(document.body, 'meter-on', on);
@@ -419,6 +441,7 @@
     running = res.ok && res.service === 'running';
     lastResult = res;
     if (running && !wasRunning && window.AirTizenEq) window.AirTizenEq.resend();
+    if (running && !wasRunning && developer && window.AirTizenBridge.logging) window.AirTizenBridge.logging(true); /* a fresh receiver starts with logging off */
     wasRunning = running;
 
     text('discovery-toggle', 'Discovery profile: ' + (res.discovery && res.discovery.experimental ? 'UxPlay test' : 'Native'));
@@ -484,7 +507,7 @@
         if (metrics.frames != null) details += '\nPresented: ' + metrics.frames + '   Queued: ' + metrics.queuedFrames + '   Dropped pictures: ' + metrics.droppedPictures + '\nTV presentation average: ' + metrics.averageMs + ' ms   Last: ' + metrics.lastMs + ' ms (excludes sender/network/panel)';
       }
       text('runtime-details', details);
-      var logText = res.log || 'No recent log entries.', logEl = $('full-log');
+      var logText = res.log || (developer ? 'No recent log entries.' : 'Logging is off. Turn on Developer mode to record logs.'), logEl = $('full-log');
       if (logEl.textContent !== logText) { logEl.textContent = logText; logEl.scrollTop = logEl.scrollHeight; }
     }
   }
@@ -528,6 +551,7 @@
     else if (name === 'start' || name === 'stop') control(name);
     else if (name === 'developer') setDeveloper(!developer);
     else if (name === 'discovery' && developer) control('discovery');
+    else if (name === 'reset-settings' || name === 'clear-logs') confirmTwice(el, name);
     else if (name === 'clear') { window.AirTizenBridge.clearLog(); text('full-log', 'Local log cleared. Service logs are retained.'); }
     else if (name === 'eq-toggle' && eq) eq.toggle();
     else if (name === 'eq-preset' && eq) eq.nextPreset();
