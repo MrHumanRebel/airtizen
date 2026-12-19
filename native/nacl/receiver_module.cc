@@ -45,6 +45,7 @@ class AudioHost {
     pthread_mutex_unlock(&mutex_);return 0;
   }
   int Write(const void *pcm,size_t bytes){return airtizen_audio_queue_write(&queue_,pcm,bytes);}
+  int Levels(uint8_t *levels){return rate_ && airtizen_audio_queue_levels(&queue_,rate_,levels);}
   void Close(){pthread_mutex_lock(&mutex_);opened_=false;airtizen_audio_queue_close(&queue_);pthread_mutex_unlock(&mutex_);}
   void Shutdown(){
     pthread_mutex_lock(&mutex_);closing_=true;pending_=false;pthread_cond_broadcast(&condition_);pthread_mutex_unlock(&mutex_);
@@ -78,7 +79,7 @@ VideoHost *video_host;
 
 class ReceiverInstance:public pp::Instance {
  public:
-  explicit ReceiverInstance(PP_Instance instance):pp::Instance(instance),audio_(this),started_(false),video_callbacks_(this),video_(this),status_callbacks_(this),last_post_(0){}
+  explicit ReceiverInstance(PP_Instance instance):pp::Instance(instance),audio_(this),started_(false),video_callbacks_(this),video_(this),status_callbacks_(this),last_post_(0),levels_on_(false),levels_loop_(false),levels_lit_(false){}
   virtual bool Init(uint32_t argc,const char *argn[],const char *argv[]) {
     if(audio_host)return false; /* The core deliberately owns one receiver. */
     std::string address,id,token;name_="AirTizen TV";
@@ -100,6 +101,9 @@ class ReceiverInstance:public pp::Instance {
   }
   virtual void HandleMessage(const pp::Var& message) {
     if(!message.is_string())return;
+    /* The page asks for visualizer levels only while one is on screen. */
+    if(message.AsString()=="airtizen-levels-on"){levels_on_=true;if(!levels_loop_){levels_loop_=true;PushLevels(PP_OK);}return;}
+    if(message.AsString()=="airtizen-levels-off"){levels_on_=false;return;}
     /* While the direct decoder presents video, fallback fMP4 is built lazily. */
     if(message.AsString()=="airtizen-video-on"){airtizen_video_set_lazy(1);video_.Enable(true);return;}
     if(message.AsString()=="airtizen-video-off"){video_.Enable(false);airtizen_video_set_lazy(0);return;}
@@ -136,6 +140,20 @@ class ReceiverInstance:public pp::Instance {
     else if(now-last_post_>=2.0){PostMessage(pp::Var("airtizen-status-same"));last_post_=now;}
     pp::Module::Get()->core()->CallOnMainThread(200,status_callbacks_.NewCallback(&ReceiverInstance::PushStatus));
   }
+  /* 20 times a second: one line of 32 band levels, '0'+level each; a single
+   * silent line when the music stops, then nothing until it plays again. */
+  void PushLevels(int32_t result) {
+    if(result==PP_ERROR_ABORTED)return;
+    if(!levels_on_){levels_loop_=false;return;}
+    uint8_t levels[AIRTIZEN_LEVEL_BANDS];char text[16+AIRTIZEN_LEVEL_BANDS+1]="airtizen-levels:";
+    bool lit=audio_.Levels(levels)!=0;
+    if(lit || levels_lit_) {
+      for(int k=0;k<AIRTIZEN_LEVEL_BANDS;++k)text[16+k]=static_cast<char>('0'+(lit?levels[k]:0));
+      text[16+AIRTIZEN_LEVEL_BANDS]=0;PostMessage(pp::Var(text));
+    }
+    levels_lit_=lit;
+    pp::Module::Get()->core()->CallOnMainThread(50,status_callbacks_.NewCallback(&ReceiverInstance::PushLevels));
+  }
   void ProbeVideoDone(int32_t result) {
     char text[80];snprintf(text,sizeof(text),"airtizen-video-probe:initialize=%d",(int)result);
     PostMessage(pp::Var(text));probe_decoder_=pp::VideoDecoder();probe_graphics_=pp::Graphics3D();
@@ -148,6 +166,7 @@ class ReceiverInstance:public pp::Instance {
   AudioHost audio_;pthread_t worker_;bool started_;std::string name_;
   pp::CompletionCallbackFactory<ReceiverInstance> video_callbacks_;pp::Graphics3D probe_graphics_;pp::VideoDecoder probe_decoder_;VideoHost video_;
   pp::CompletionCallbackFactory<ReceiverInstance> status_callbacks_;std::string last_status_;double last_post_;
+  bool levels_on_,levels_loop_,levels_lit_;
 };
 class ReceiverModule:public pp::Module {
  public: virtual pp::Instance *CreateInstance(PP_Instance instance){return new ReceiverInstance(instance);}

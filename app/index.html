@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=1920, height=1080, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src http://127.0.0.1:45110; img-src 'self' data: http://127.0.0.1:45110; media-src blob: http: https:; style-src 'self'; script-src 'self'; object-src 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src http://127.0.0.1:45110; img-src 'self' data: blob: http://127.0.0.1:45110; media-src blob: http: https:; style-src 'self'; script-src 'self'; object-src 'self'">
   <title>AirTizen</title>
   <link rel="stylesheet" href="css/app.css">
 </head>
@@ -41,6 +41,7 @@
     </main>
 
     <section id="now" class="hidden" aria-live="polite">
+      <div id="vinyl" aria-hidden="true"><canvas id="viz-ring" width="960" height="960"></canvas><div class="disc"></div><img id="vinyl-label" src="assets/airtizen-logo.svg" alt=""><span class="spindle"></span></div>
       <div class="art-wrap"><img id="cover-art" src="assets/airtizen-logo.svg" alt="Album artwork"><img id="cover-prev" alt=""><div class="art-shine"></div></div>
       <div class="music-copy">
         <div class="source"><span class="eyebrow">Now playing</span><span id="device-name"></span></div>
@@ -48,13 +49,14 @@
         <div id="track-artist"></div>
         <div id="track-album"></div>
         <div class="progress" id="progress"><div class="rest-clip" id="rest-clip"><div class="rest-hold" id="rest-hold"><div class="rest-line"></div></div></div><div class="wave-clip" id="progress-fill"><div class="wave-hold" id="wave-hold"><div class="wave"></div></div></div><div id="progress-knob"></div></div>
+        <canvas id="viz" width="820" height="72" aria-hidden="true"></canvas>
         <div class="times"><span id="time-elapsed"></span><span id="time-remaining"></span></div>
         <div id="np-controls" class="transport hidden">
           <button id="np-prev" class="tbtn" data-action="remote" data-command="previtem" aria-label="Previous"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="5" width="2.6" height="14" rx="1.3"/><path d="M19.5 6.2v11.6a1.2 1.2 0 0 1-1.86 1L9.4 13a1.2 1.2 0 0 1 0-2l8.24-5.8a1.2 1.2 0 0 1 1.86 1z"/></svg></button>
           <button id="np-play" class="tbtn main" data-action="remote" data-command="playpause" aria-label="Play or pause"><svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.6v12.8a1.3 1.3 0 0 0 2 1.1l10-6.4a1.3 1.3 0 0 0 0-2.2l-10-6.4a1.3 1.3 0 0 0-2 1.1z"/></svg><svg class="i-pause" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4.2" height="14" rx="1.6"/><rect x="13.8" y="5" width="4.2" height="14" rx="1.6"/></svg></button>
           <button id="np-next" class="tbtn" data-action="remote" data-command="nextitem" aria-label="Next"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="16.9" y="5" width="2.6" height="14" rx="1.3"/><path d="M4.5 6.2v11.6a1.2 1.2 0 0 0 1.86 1L14.6 13a1.2 1.2 0 0 0 0-2L6.36 5.2a1.2 1.2 0 0 0-1.86 1z"/></svg></button>
         </div>
-        <div class="badges"><span id="quality-badge" class="badge"></span><span id="eq-badge" class="badge accent hidden">EQ</span><span id="media-state-badge" class="badge"><span class="viz"><i></i><i></i><i></i></span><span id="media-state"></span></span></div>
+        <div class="badges"><span id="quality-badge" class="badge"></span><span id="eq-badge" class="badge accent hidden">EQ</span><span id="media-state-badge" class="badge"><span class="viz"><i></i><i></i><i></i></span><span id="media-state"></span></span><span id="duration-badge" class="badge"></span></div>
       </div>
     </section>
 
@@ -109,6 +111,19 @@
   <section id="settings-overlay" class="panel hidden" role="dialog" aria-labelledby="settings-title">
     <h2 id="settings-title">Settings</h2>
     <p class="muted">Keep AirTizen open while streaming. All settings are saved on this TV.</p>
+    <h3>Style</h3>
+    <div class="choices">
+      <button id="style-elegant" data-action="style" data-style="elegant" aria-pressed="true">Elegant Android Auto</button>
+      <button id="style-dual" data-action="style" data-style="dual" aria-pressed="false">Dual Colour</button>
+      <button id="style-bars" data-action="style" data-style="bars" aria-pressed="false">Modern Bars</button>
+      <button id="style-vinyl" data-action="style" data-style="vinyl" aria-pressed="false">Vinyl</button>
+    </div>
+    <h3>Appearance</h3>
+    <div class="choices">
+      <button id="theme-dark" data-action="theme" data-theme="dark" aria-pressed="true">Dark</button>
+      <button id="theme-light" data-action="theme" data-theme="light" aria-pressed="false">Light</button>
+    </div>
+    <h3>Developer</h3>
     <button id="developer-toggle" data-action="developer" aria-pressed="false">Developer mode: Off</button>
     <p class="muted">Shows diagnostics, receiver logs and protocol options.</p>
     <button id="open-diagnostics" data-action="panel" data-panel="log-overlay" class="hidden">Open diagnostics</button>
@@ -146,6 +161,7 @@
   <script src="js/video-mse.js"></script>
   <script src="js/video.js"></script>
   <script src="js/eq.js"></script>
+  <script src="js/viz.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

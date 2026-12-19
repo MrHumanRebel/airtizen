@@ -6,6 +6,7 @@
   var artwork = -1, ambientFront = 'ambient-a', hideTimer, nowVisible = false;
   var progress = { pos: 0, dur: 0, at: 0, playing: false, visible: false, key: '' };
   var LOGO = 'assets/airtizen-logo.svg';
+  var style = 'elegant', theme = 'dark', STYLES = ['elegant', 'dual', 'bars', 'vinyl'];
 
   function $(id) { return document.getElementById(id); }
   /* Weak TV CPUs: never touch the DOM when nothing changed. */
@@ -58,6 +59,7 @@
     sidebar.setAttribute('aria-hidden', 'false');
     $('menu-button').setAttribute('aria-expanded', 'true');
     menuOpen = true; zone = 'nav';
+    setClass(document.body, 'menu-open', true); vizShow();
     var active = panel ? document.querySelector('#sidebar [data-panel="' + panel + '"]') : null;
     if (active && !hasClass(active, 'hidden')) active.focus(); else focusAt(0);
   }
@@ -76,6 +78,7 @@
     $('menu-button').setAttribute('aria-expanded', 'false');
     visible($('scrim'), false);
     menuOpen = false; zone = 'home';
+    setClass(document.body, 'menu-open', false); vizShow();
     hideTimer = setTimeout(function () { if (!menuOpen) sidebar.style.visibility = 'hidden'; }, 420);
     $('menu-button').focus();
   }
@@ -115,6 +118,31 @@
     if (!value && panel === 'log-overlay') backFromPanel();
   }
 
+  /* ---------- Style and appearance ---------- */
+  function pressed(attr, value) {
+    var all = document.querySelectorAll('[' + attr + ']'), i;
+    for (i = 0; i < all.length; i++) all[i].setAttribute('aria-pressed', all[i].getAttribute(attr) === value ? 'true' : 'false');
+  }
+  function setStyle(value) {
+    if (STYLES.indexOf(value) === -1) value = 'elegant';
+    setClass(document.body, 'style-' + style, false); style = value; setClass(document.body, 'style-' + style, true);
+    try { localStorage.setItem('airtizen.style', value); } catch (ignore) {}
+    pressed('data-style', value);
+    if (window.AirTizenViz) window.AirTizenViz.setStyle(value);
+    vizShow();
+    planBar(); /* a bar hidden mid-glide jumped to its end */
+  }
+  function setTheme(value) {
+    theme = value === 'light' ? 'light' : 'dark';
+    setClass(document.body, 'light', theme === 'light');
+    try { localStorage.setItem('airtizen.theme', theme); } catch (ignore) {}
+    pressed('data-theme', theme);
+  }
+  /* Levels flow only while a visualizer is actually on screen. */
+  function vizShow() {
+    if (window.AirTizenViz) window.AirTizenViz.show(nowVisible && !menuOpen && !hasClass(document.body, 'fx-paused'));
+  }
+
   /* ---------- Artwork and ambient gradient ---------- */
   /* Artwork reduced to 4×4 colours, then bilinearly widened to 48×27; the
    * compositor stretches that to full screen. One cheap draw per new cover. */
@@ -148,17 +176,72 @@
       c = step(c, work(5, 32, 18));
       c = step(c, work(6, 48, 27));
       step(c, canvas);
+      shade(canvas);
     } catch (ignore) { return; }
     setClass(canvas, 'on', true); setClass($(ambientFront), 'on', false);
     setClass($('backdrop'), 'has-art', true);
     ambientFront = back;
+  }
+  /* Two vivid artwork colours for the visualizers. The artwork is another
+   * origin, so it is read through XHR as a same-origin blob (an <img> of it
+   * would taint the canvas). */
+  var DEFAULT_COLORS = ['#64d2ff', '#ff6482'];
+  function hueGap(a, b) { var d = Math.abs(a - b) % 360; return d > 180 ? 360 - d : d; }
+  function pickColors(img) {
+    var d, list = [], i, r, g, b, max, min, l, sat, h, best, second, k;
+    /* Own canvases: the ambient ones are tainted by the cross-origin cover for good. */
+    try { d = step(step(img, work(7, 64, 64)), work(8, 8, 8)).getContext('2d').getImageData(0, 0, 8, 8).data; } catch (ignore) { return; }
+    for (i = 0; i < d.length; i += 4) {
+      r = d[i] / 255; g = d[i + 1] / 255; b = d[i + 2] / 255; max = Math.max(r, g, b); min = Math.min(r, g, b); l = (max + min) / 2;
+      sat = max === min ? 0 : (max - min) / (1 - Math.abs(2 * l - 1));
+      h = max === min ? 0 : max === r ? ((g - b) / (max - min) + 6) % 6 : max === g ? (b - r) / (max - min) + 2 : (r - g) / (max - min) + 4;
+      list.push({ h: h * 60, s: sat, w: sat * (1 - Math.abs(l - 0.5)) });
+    }
+    list.sort(function (x, y) { return y.w - x.w; });
+    best = list[0];
+    if (best.s < 0.15) { window.AirTizenViz.setColors(DEFAULT_COLORS[0], DEFAULT_COLORS[1]); return; }
+    for (k = 1; k < list.length && !second; k++) if (list[k].s > 0.15 && hueGap(list[k].h, best.h) > 50) second = list[k];
+    /* Fixed saturation and lightness: any cover gives the same refined tone. */
+    window.AirTizenViz.setColors('hsl(' + Math.round(best.h) + ',82%,62%)', 'hsl(' + Math.round(second ? second.h : best.h + 150) % 360 + ',82%,66%)');
+  }
+  function artColors(id) {
+    var xhr;
+    if (!window.AirTizenViz) return;
+    window.AirTizenViz.setColors(DEFAULT_COLORS[0], DEFAULT_COLORS[1]);
+    if (!id || !window.URL || !URL.createObjectURL) return;
+    xhr = new XMLHttpRequest();
+    xhr.open('GET', 'http://127.0.0.1:45110/artwork/' + id, true);
+    xhr.responseType = 'blob';
+    if (window.AirTizenControl) window.AirTizenControl.authorize(xhr);
+    xhr.onload = function () {
+      var url, img;
+      if (artwork !== id || xhr.status !== 200 || !xhr.response) return;
+      url = URL.createObjectURL(xhr.response); img = new Image();
+      img.onload = function () { URL.revokeObjectURL(url); if (artwork === id) pickColors(img); };
+      img.onerror = function () { URL.revokeObjectURL(url); };
+      img.src = url;
+    };
+    try { xhr.send(); } catch (ignore) {}
+  }
+  /* The Now Playing shade is baked into the tiny artwork canvas, so the
+   * compositor blends one full-screen layer instead of two. Stops match the
+   * CSS #ambient-shade, mapped through the canvas's scale(1.25). */
+  function shade(canvas) {
+    var ctx = canvas.getContext('2d'), w = canvas.width, h = canvas.height, g;
+    g = ctx.createLinearGradient(w * 0.1, 0, w * 0.9, 0);
+    g.addColorStop(0, 'rgba(0,0,0,.18)'); g.addColorStop(0.55, 'rgba(0,0,0,.42)'); g.addColorStop(1, 'rgba(0,0,0,.62)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+    g = ctx.createLinearGradient(0, h * 0.1, 0, h * 0.9);
+    g.addColorStop(0.55, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.5)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
   }
   function clearAmbient() { setClass($('ambient-a'), 'on', false); setClass($('ambient-b'), 'on', false); setClass($('backdrop'), 'has-art', false); }
   function setArtwork(id) {
     var url, img;
     if (id === artwork) return;
     artwork = id;
-    if (!id) { $('cover-art').src = LOGO; clearAmbient(); return; }
+    artColors(id);
+    if (!id) { $('cover-art').src = $('vinyl-label').src = LOGO; clearAmbient(); return; }
     url = 'http://127.0.0.1:45110/artwork/' + id;
     if (window.AirTizenControl) url = window.AirTizenControl.url(url);
     img = new Image();
@@ -169,10 +252,10 @@
       if (cover.getAttribute('src') && cover.getAttribute('src') !== LOGO) {
         prev.src = cover.src; setClass(prev, 'show', true); void prev.offsetWidth;
       }
-      cover.src = url; paintAmbient(img);
+      cover.src = $('vinyl-label').src = url; paintAmbient(img);
       setTimeout(function () { setClass(prev, 'show', false); }, 30);
     };
-    img.onerror = function () { if (artwork === id) { $('cover-art').src = LOGO; clearAmbient(); } };
+    img.onerror = function () { if (artwork === id) { $('cover-art').src = $('vinyl-label').src = LOGO; clearAmbient(); } };
     img.src = url;
   }
 
@@ -353,8 +436,10 @@
     text('track-artist', track.artist || '');
     text('track-album', track.album || '');
     text('quality-badge', quality(s));
+    text('duration-badge', track.durationSamples ? clock(track.durationSamples / (Number(s.rate) > 0 ? Number(s.rate) : 44100)) : '');
     text('media-state', s.audio === 'playing' ? 'Playing' : s.audio === 'host_stub' ? 'Test output' : 'Paused');
     setClass($('media-state-badge'), 'playing', playing);
+    setClass($('now'), 'playing', playing);
     var key = [track.title, track.artist, track.album].join('|');
     if (nowVisible && progress.visible && key !== trackKey && trackKey) replayCopy();
     /* TV remote drives the sender when it published its remote-control identity. */
@@ -368,6 +453,7 @@
     trackKey = key;
     var share = window.AirTizenShare && window.AirTizenShare.isActive && window.AirTizenShare.isActive();
     setClass(document.body, 'fx-paused', !!(video || share || !hasClass($('photo-overlay'), 'hidden')));
+    vizShow();
     text('eq-badge', window.AirTizenEq ? window.AirTizenEq.summary() : '');
     visible($('eq-badge'), !!(window.AirTizenEq && window.AirTizenEq.state().enabled));
     setArtwork(nowVisible ? (track.artwork || 0) : 0);
@@ -438,6 +524,8 @@
     else if (name === 'eq-reset' && eq) eq.reset();
     else if (name === 'remote') remote(el.getAttribute('data-command'));
     else if (name === 'rename') rename();
+    else if (name === 'style') setStyle(el.getAttribute('data-style'));
+    else if (name === 'theme') setTheme(el.getAttribute('data-theme'));
   }
   function back() {
     var active = document.activeElement;
@@ -512,6 +600,8 @@
       };
     }
     setDeveloper(developer); updateClock();
+    try { setStyle(localStorage.getItem('airtizen.style') || 'elegant'); setTheme(localStorage.getItem('airtizen.theme')); } catch (ignore4) { setStyle('elegant'); setTheme('dark'); }
+    if (window.AirTizenViz) window.AirTizenViz.progress = function () { return progress.dur ? elapsedNow() / progress.dur : 0; };
     document.addEventListener('keydown', key, false);
     /* Mouse/pointer remotes: hovering moves the same focus the arrow keys move,
      * so there is one highlight and keys continue from where the pointer was. */

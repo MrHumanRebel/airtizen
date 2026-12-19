@@ -1,4 +1,5 @@
 #include "audio_queue.h"
+#include <math.h>
 #include <string.h>
 void airtizen_audio_queue_init(airtizen_audio_queue *q) {
     memset(q,0,sizeof(*q));pthread_mutex_init(&q->mutex,NULL);
@@ -9,7 +10,7 @@ void airtizen_audio_queue_open(airtizen_audio_queue *q,unsigned channels) {
     q->channels=channels;q->open=channels==1 || channels==2;pthread_mutex_unlock(&q->mutex);
 }
 void airtizen_audio_queue_close(airtizen_audio_queue *q) {
-    pthread_mutex_lock(&q->mutex);q->open=0;q->count=q->read_frame=0;pthread_mutex_unlock(&q->mutex);
+    pthread_mutex_lock(&q->mutex);q->open=0;q->count=q->read_frame=0;memset(q->tap,0,sizeof(q->tap));pthread_mutex_unlock(&q->mutex);
 }
 int airtizen_audio_queue_write(airtizen_audio_queue *q,const void *pcm,size_t bytes) {
     const char *in=pcm;size_t frames,i;int result;
@@ -45,5 +46,36 @@ void airtizen_audio_queue_render(airtizen_audio_queue *q,void *output,size_t byt
         i=frames;
     }
     q->read_frame=(q->read_frame+frames)%AIRTIZEN_AUDIO_FRAMES;q->count-=frames;q->rendered_frames+=frames;
+    for(i=0;i<bytes/4;++i){q->tap[q->tap_pos]=(int16_t)((out[i*2]+out[i*2+1])/2);q->tap_pos=(q->tap_pos+1)%AIRTIZEN_AUDIO_TAP;}
     pthread_mutex_unlock(&q->mutex);
+}
+/* Hann-windowed 1024-point FFT on the main thread, ~20 times a second. */
+int airtizen_audio_queue_levels(airtizen_audio_queue *q,unsigned rate,uint8_t *levels) {
+    enum {N=AIRTIZEN_AUDIO_TAP};
+    static float re[N],im[N];size_t i,j,k,len;int any=0;
+    pthread_mutex_lock(&q->mutex);
+    /* Paused or stopped: no FFT for a silent tap. */
+    for(i=0;i<N && !q->tap[i];++i){}
+    if(i==N){pthread_mutex_unlock(&q->mutex);memset(levels,0,AIRTIZEN_LEVEL_BANDS);return 0;}
+    for(i=0;i<N;++i)re[i]=q->tap[(q->tap_pos+i)%N]*(0.5f-0.5f*cosf(6.2831853f*i/N));
+    pthread_mutex_unlock(&q->mutex);
+    memset(im,0,sizeof(im));
+    for(i=1,j=0;i<N;++i){size_t bit=N>>1;for(;j&bit;bit>>=1)j^=bit;j^=bit;if(i<j){float t=re[i];re[i]=re[j];re[j]=t;}}
+    for(len=2;len<=N;len<<=1){
+        float a=-6.2831853f/len,wr=cosf(a),wi=sinf(a);
+        for(i=0;i<N;i+=len){float cr=1,ci=0;for(k=0;k<len/2;++k){
+            size_t u=i+k,v=u+len/2;float tr=re[v]*cr-im[v]*ci,ti=re[v]*ci+im[v]*cr,n;
+            re[v]=re[u]-tr;im[v]=im[u]-ti;re[u]+=tr;im[u]+=ti;n=cr*wr-ci*wi;ci=cr*wi+ci*wr;cr=n;}}
+    }
+    for(k=0;k<AIRTIZEN_LEVEL_BANDS;++k){
+        /* 50 Hz to 16 kHz, log spaced; +3 dB/octave tilt so music's falling highs still move. */
+        float lo=50.0f*powf(320.0f,(float)k/AIRTIZEN_LEVEL_BANDS),hi=lo*powf(320.0f,1.0f/AIRTIZEN_LEVEL_BANDS),peak=0,db;
+        size_t b0=(size_t)(lo*N/rate),b1=(size_t)(hi*N/rate);
+        if(b0<1)b0=1;if(b1<=b0)b1=b0+1;if(b1>N/2)b1=N/2;
+        for(i=b0;i<b1;++i){float m=re[i]*re[i]+im[i]*im[i];if(m>peak)peak=m;}
+        db=10.0f*log10f(peak/((32768.0f*N/4)*(32768.0f*N/4))+1e-12f)+3.0f*log2f(sqrtf(lo*hi)/1000.0f);
+        levels[k]=db<=-60?0:db>=0?63:(uint8_t)((db+60)*63/60);
+        any|=levels[k];
+    }
+    return any!=0;
 }

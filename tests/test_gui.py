@@ -165,7 +165,7 @@ class GUI(unittest.TestCase):
         self.assertEqual(self.focused(),'settings-action')
         self.page.keyboard.press('ArrowRight')
         self.assertTrue(self.ui.locator('#settings-overlay').is_visible())
-        self.assertEqual(self.focused(),'developer-toggle')
+        self.assertEqual(self.focused(),'style-elegant')
         self.page.keyboard.press('Escape')
         self.assertEqual(self.focused(),'settings-action')
         self.page.keyboard.press('ArrowUp');self.page.keyboard.press('ArrowUp')
@@ -387,6 +387,28 @@ class GUI(unittest.TestCase):
         data['nowPlaying']={'title':'Track','artist':'Artist','album':'Album','artwork':0,'positionSamples':44100*10,'durationSamples':44100*200}
         data['audio'].update(audio)
         return data
+
+    def test_styles_visualizers_and_light_appearance(self):
+        data=self.playing_state()
+        self.page.route('http://127.0.0.1:45110/status*',lambda route:route.fulfill(status=200,content_type='application/json',headers={'Access-Control-Allow-Origin':'null'},body=json.dumps(data)))
+        expect(self.ui.locator('#now')).to_be_visible()
+        expect(self.ui.locator('#duration-badge')).to_have_text('3:20')
+        lit="(id) => { const c=document.getElementById(id), d=c.getContext('2d').getImageData(0,0,c.width,c.height).data; let n=0; for(let i=3;i<d.length;i+=4) if(d[i]) n++; return n; }"
+        for style,canvas in (('bars','viz'),('dual','viz'),('vinyl','viz-ring')):
+            self.open_panel('#settings-action')
+            self.assertIn('menu-open',self.ui.locator('body').get_attribute('class'))  # the screen behind blurs
+            self.ui.locator('#style-'+style).click()
+            expect(self.ui.locator('#style-'+style)).to_have_attribute('aria-pressed','true')
+            self.ui.locator('#scrim').click(position={'x':1800,'y':1000})
+            self.assertNotIn('menu-open',self.ui.locator('body').get_attribute('class'))
+            self.ui.evaluate("AirTizenViz.levels('o'.repeat(32))")
+            self.ui.wait_for_timeout(250)
+            self.assertGreater(self.ui.evaluate(lit,canvas),500,style)
+        expect(self.ui.locator('#vinyl')).to_be_visible();expect(self.ui.locator('.art-wrap')).to_be_hidden()
+        self.open_panel('#settings-action');self.ui.locator('#theme-light').click()
+        self.assertIn('light',self.ui.locator('body').get_attribute('class').split())
+        self.ui.locator('#style-elegant').click()
+        expect(self.ui.locator('#viz')).to_be_hidden();expect(self.ui.locator('#vinyl')).to_be_hidden()
 
     def test_transport_drives_sender_and_volume_indicator(self):
         data=self.playing_state(volumeDb=-15.0,volumeVersion=0)  # the receiver's initial version

@@ -1,0 +1,126 @@
+/* Now Playing visualizers. The receiver sends 32 band levels ~20 times a
+ * second only while one is on screen; one canvas is drawn at 30 fps, and
+ * nothing runs when it is hidden, silent or under the menu. ES5 only. */
+(function (global) {
+  'use strict';
+  var BANDS = 32, target = [], level = [], slow = [], i;
+  var style = 'elegant', wanted = false, sent = null, sentAt = 0, heardAt = 0, raf = 0, idle = 0, odd = false;
+  var colors = ['#64d2ff', '#ff6482'];
+  for (i = 0; i < BANDS; i++) target[i] = level[i] = slow[i] = 0;
+
+  var rafImpl = global.requestAnimationFrame || global.webkitRequestAnimationFrame || function (f) { return setTimeout(f, 33); };
+  function nextFrame(f) { return rafImpl.call(global, f); }
+  function canvas() { return document.getElementById(style === 'vinyl' ? 'viz-ring' : 'viz'); }
+  function module(message) {
+    var m = document.querySelector('#receiver-module embed');
+    if (m && typeof m.postMessage === 'function') m.postMessage(message);
+  }
+  /* Band value at t in [0,1], linearly between bands. */
+  function sample(list, t) {
+    var x = Math.max(0, Math.min(1, t)) * (BANDS - 1), k = Math.floor(x), f = x - k;
+    return k >= BANDS - 1 ? list[BANDS - 1] : list[k] * (1 - f) + list[k + 1] * f;
+  }
+  /* Fast attack, soft release: 20 Hz input looks continuous at 30 fps. */
+  function settle() {
+    var k, any = 0;
+    for (k = 0; k < BANDS; k++) {
+      level[k] += (target[k] - level[k]) * (target[k] > level[k] ? 0.6 : 0.2);
+      slow[k] += (level[k] - slow[k]) * 0.12;
+      if (level[k] > 0.004 || slow[k] > 0.004) any = 1;
+    }
+    return any;
+  }
+
+  function bars(ctx, w, h, played) {
+    var n = 110, bw = 3, pitch = (w - bw) / (n - 1), pass, k, x, v, bh;
+    for (pass = 0; pass < 2; pass++) {
+      ctx.beginPath();
+      for (k = 0; k < n; k++) {
+        x = Math.round(k * pitch);
+        if ((x < played) !== (pass === 0)) continue;
+        /* Uneven neighbours read as a live spectrum instead of a smooth hill. */
+        v = sample(level, k / (n - 1)) * (0.72 + 0.28 * Math.abs(Math.sin(k * 2.3)));
+        bh = Math.max(3, Math.round(v * h));
+        ctx.rect(x, (h - bh) >> 1, bw, bh);
+      }
+      ctx.fillStyle = '#fff'; ctx.globalAlpha = pass === 0 ? 1 : 0.28; ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+  function hill(ctx, w, h, list, shift, color) {
+    var n = 24, k, x, y, px = 0, py = h;
+    ctx.beginPath(); ctx.moveTo(0, h);
+    for (k = 0; k <= n; k++) {
+      x = w * k / n; y = h - 4 - sample(list, k / n * 0.94 + shift) * (h - 8);
+      ctx.quadraticCurveTo(px, py, (px + x) / 2, (py + y) / 2);
+      px = x; py = y;
+    }
+    ctx.lineTo(w, h); ctx.closePath();
+    ctx.fillStyle = color; ctx.fill();
+  }
+  function dual(ctx, w, h, played) {
+    ctx.globalAlpha = 0.85; hill(ctx, w, h - 2, slow, 0.06, colors[1]);
+    ctx.globalAlpha = 0.75; hill(ctx, w, h - 2, level, 0, colors[0]);
+    ctx.globalAlpha = 1; ctx.fillStyle = colors[1]; ctx.fillRect(0, h - 3, played, 3);
+    ctx.globalAlpha = 0.25; ctx.fillStyle = '#fff'; ctx.fillRect(played, h - 3, w - played, 3);
+    ctx.globalAlpha = 1;
+  }
+  /* Radial bars around the record, mirrored left and right, bass on top. */
+  function ring(ctx, w, h) {
+    var n = 64, cx = w / 2, cy = h / 2, r0 = 344, k, a, v, r1, s, c;
+    ctx.beginPath();
+    for (k = 0; k < n; k++) {
+      a = (k + 0.5) / n * Math.PI; v = sample(level, k / (n - 1));
+      r1 = r0 + 4 + v * 118; s = Math.sin(a); c = -Math.cos(a);
+      ctx.moveTo(cx + s * r0, cy + c * r0); ctx.lineTo(cx + s * r1, cy + c * r1);
+      ctx.moveTo(cx - s * r0, cy + c * r0); ctx.lineTo(cx - s * r1, cy + c * r1);
+    }
+    ctx.lineWidth = 6; ctx.lineCap = 'round'; ctx.strokeStyle = '#ffffff'; ctx.stroke();
+  }
+  function draw() {
+    var el = canvas(), ctx, w, h, played;
+    if (!el) return;
+    ctx = el.getContext('2d'); w = el.width; h = el.height;
+    ctx.clearRect(0, 0, w, h);
+    played = Math.round(Math.max(0, Math.min(1, api.progress())) * w);
+    if (style === 'bars') bars(ctx, w, h, played);
+    else if (style === 'dual') dual(ctx, w, h, played);
+    else if (style === 'vinyl') ring(ctx, w, h);
+  }
+  function frame() {
+    raf = 0;
+    if (!wanted || style === 'elegant') return;
+    odd = !odd;
+    if (odd) { raf = nextFrame(frame); return; } /* 30 fps on a 60 Hz panel */
+    var moving = settle();
+    draw();
+    /* Silent or paused: redraw twice a second so the progress still advances. */
+    if (moving) raf = nextFrame(frame); else idle = setTimeout(function () { idle = 0; kick(); }, 500);
+  }
+  function kick() { if (!raf && !idle && wanted && style !== 'elegant') raf = nextFrame(frame); }
+
+  var api = {
+    progress: function () { return 0; },
+    /* One line from the receiver: '0'+level (0..63) per band. */
+    levels: function (line) {
+      var k;
+      heardAt = Date.now();
+      for (k = 0; k < BANDS; k++) target[k] = Math.pow(Math.max(0, Math.min(63, line.charCodeAt(k) - 48)) / 63 || 0, 2); /* squared: peaks stand out of loud masters */
+      if (idle) { clearTimeout(idle); idle = 0; }
+      kick();
+    },
+    setStyle: function (name) { style = name; draw(); kick(); },
+    setColors: function (a, b) { colors = [a, b]; if (wanted) draw(); },
+    /* On while a visualizer is on screen; the module may load later, so a
+     * silent "on" is repeated every few seconds. */
+    show: function (on) {
+      var now = Date.now();
+      on = !!on && style !== 'elegant';
+      if (on !== sent || (on && now - heardAt > 3000 && now - sentAt > 3000)) { module(on ? 'airtizen-levels-on' : 'airtizen-levels-off'); sent = on; sentAt = now; }
+      if (on === wanted) return;
+      wanted = on;
+      if (on) { draw(); kick(); }
+    }
+  };
+  global.AirTizenViz = api;
+})(window);

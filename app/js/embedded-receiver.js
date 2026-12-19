@@ -59,6 +59,7 @@
     /* Status pushed by the receiver when something changes (replaces polling). */
     container.addEventListener('message', function (event) {
       var data = event.data;
+      if (typeof data === 'string' && data.indexOf('airtizen-levels:') === 0) { if (global.AirTizenViz) global.AirTizenViz.levels(data.slice(16)); return; }
       if (typeof data !== 'string' || data.indexOf('airtizen-status') !== 0 || !global.AirTizenBridge) return;
       global.AirTizenBridge.push(data === 'airtizen-status-same' ? null : data.slice(16));
     }, true);

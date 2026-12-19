@@ -127,7 +127,7 @@ if(AIRTIZEN_BUILD_NACL_MODULE)
     message(FATAL_ERROR "Build the corrected UDP runtime using scripts/build-nacl-receiver.sh")
   endif()
   target_link_libraries(airtizen_core PUBLIC "${AIRTIZEN_NACL_IO_LIBRARY}" ppapi_cpp ppapi pthread)
-  target_link_libraries(airtizen_receiver PRIVATE airtizen_runtime_lib)
+  target_link_libraries(airtizen_receiver PRIVATE airtizen_runtime_lib m)
   # Keep the browser entry points as explicit roots even with section GC/LTO.
   target_link_options(airtizen_receiver PRIVATE
     "-Wl,--undefined=PPP_InitializeModule,--undefined=PPP_GetInterface,--undefined=PPP_ShutdownModule,--undefined=airtizen_nacl_udp_multicast_v1")
@@ -174,7 +174,7 @@ if(BUILD_TESTING AND NOT AIRTIZEN_BUILD_TIZEN_SERVICE AND NOT AIRTIZEN_BUILD_NAC
   set_tests_properties(nacl_platform_and_audio_teardown PROPERTIES TIMEOUT 5)
   add_executable(airtizen_nacl_audio_test ../tests/test_nacl_audio.c nacl/audio_queue.c)
   target_include_directories(airtizen_nacl_audio_test PRIVATE nacl)
-  target_link_libraries(airtizen_nacl_audio_test PRIVATE Threads::Threads)
+  target_link_libraries(airtizen_nacl_audio_test PRIVATE Threads::Threads m)
   target_compile_options(airtizen_nacl_audio_test PRIVATE -UNDEBUG)
   add_test(NAME nacl_audio_queue COMMAND airtizen_nacl_audio_test)
   add_executable(airtizen_eq_test ../tests/test_eq.c src/airtizen_eq.c)

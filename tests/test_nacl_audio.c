@@ -1,5 +1,6 @@
 #include "audio_queue.h"
 #include <assert.h>
+#include <math.h>
 #include <string.h>
 int main(void){
     airtizen_audio_queue q;int16_t mono[]={10,-20,30},stereo[8],input[AIRTIZEN_AUDIO_FRAMES*2];unsigned i;
@@ -35,6 +36,19 @@ int main(void){
         assert(airtizen_audio_queue_write(&q,wrap,8)==8);
         airtizen_audio_queue_render(&q,got,16);
         for(k=0;k<4;++k)assert(got[k*2]==wrap[k] && got[k*2+1]==wrap[k]);
+    }
+    {
+        /* Visualizer: a played 1 kHz tone lights the band holding 1 kHz; silence after close lights none. */
+        static int16_t tone[1024*2],sink[1024*2];uint8_t levels[AIRTIZEN_LEVEL_BANDS];unsigned k,best=0;
+        airtizen_audio_queue_open(&q,2);
+        for(k=0;k<1024;++k)tone[k*2]=tone[k*2+1]=(int16_t)(16000*sin(2*3.14159265*1000*k/44100.0));
+        assert(airtizen_audio_queue_write(&q,tone,sizeof(tone))==sizeof(tone));
+        airtizen_audio_queue_render(&q,sink,sizeof(sink));
+        assert(airtizen_audio_queue_levels(&q,44100,levels));
+        for(k=1;k<AIRTIZEN_LEVEL_BANDS;++k)if(levels[k]>levels[best])best=k;
+        assert(50*pow(320,best/32.0)<=1000 && 1000<50*pow(320,(best+1)/32.0) && levels[best]>40 && levels[0]<levels[best]/2);
+        airtizen_audio_queue_close(&q);
+        assert(!airtizen_audio_queue_levels(&q,44100,levels));
     }
     airtizen_audio_queue_close(&q);memset(stereo,127,sizeof(stereo));airtizen_audio_queue_render(&q,stereo,sizeof(stereo));
     for(i=0;i<8;++i)assert(stereo[i]==0);
