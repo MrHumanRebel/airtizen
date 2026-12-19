@@ -15,7 +15,13 @@ if [ ! -f "$sdk/.airtizen-sdk-sha256" ] || [ "$(cat "$sdk/.airtizen-sdk-sha256")
   printf '%s  %s\n' "$sdk_hash" "$archive" | sha256sum -c -
   if [ "$(basename "$sdk")" != pepper_47 ]; then echo 'SDK path must end in pepper_47' >&2; exit 1; fi
   mkdir -p "$(dirname "$sdk")"
-  unzip -q -o "$archive" -d "$(dirname "$sdk")" -x 'pepper_47/toolchain/mac_*/*' 'pepper_47/toolchain/win_*/*'
+  # Only the ARM build needs: the PNaCl driver (no x86/MIPS targets), headers,
+  # ARM newlib libraries, nacl_io sources, ncval and the licences. 0.5 of 3.1 GB.
+  unzip -q -o "$archive" -d "$(dirname "$sdk")" 'pepper_47/toolchain/linux_pnacl/*' 'pepper_47/include/*' \
+    'pepper_47/lib/clang-newlib_arm/*' 'pepper_47/src/*' 'pepper_47/tools/*' 'pepper_47/LICENSE' 'pepper_47/COPYING' 'pepper_47/NOTICE' \
+    -x 'pepper_47/toolchain/linux_pnacl/x86_64-nacl/*' 'pepper_47/toolchain/linux_pnacl/mipsel-nacl/*' \
+    'pepper_47/toolchain/linux_pnacl/i686_bc-nacl/*' 'pepper_47/toolchain/linux_pnacl/x86_64_bc-nacl/*' \
+    'pepper_47/toolchain/linux_pnacl/bin/x86_64-*' 'pepper_47/toolchain/linux_pnacl/bin/i686-*' 'pepper_47/toolchain/linux_pnacl/bin/mipsel-*'
   test -s "$sdk/include/ppapi/cpp/audio.h"
   test -x "$sdk/toolchain/linux_pnacl/bin/clang"
   printf '%s\n' "$sdk_hash" > "$sdk/.airtizen-sdk-sha256"
