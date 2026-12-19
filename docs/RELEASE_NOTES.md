@@ -1,7 +1,6 @@
-AirTizen 2.5.2
+AirTizen 2.5.3
 
-- Screen mirroring no longer freezes on its first frame.
-- Lighter visualizers: fewer bars in Modern Bars, fewer spokes on the
-  Vinyl ring, a simpler Dual Colour wave.
+- Screen mirroring plays again instead of stopping after the first
+  frames: the video is drawn as in 2.4.0.
 
 Installation: see the README.
