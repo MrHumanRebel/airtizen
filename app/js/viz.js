@@ -5,7 +5,7 @@
   'use strict';
   var BANDS = 32, target = [], level = [], slow = [], i;
   var style = 'elegant', wanted = false, sent = null, sentAt = 0, heardAt = 0, raf = 0, idle = 0, odd = false;
-  var colors = ['#64d2ff', '#ff6482'];
+  var colors = ['#64d2ff', '#ff6482'], angle = 0, spinAt = 0;
   for (i = 0; i < BANDS; i++) target[i] = level[i] = slow[i] = 0;
 
   var rafImpl = global.requestAnimationFrame || global.webkitRequestAnimationFrame || function (f) { return setTimeout(f, 33); };
@@ -77,6 +77,14 @@
     }
     ctx.lineWidth = 6; ctx.lineCap = 'round'; ctx.strokeStyle = '#ffffff'; ctx.stroke();
   }
+  /* The record label turns 60 degrees a second while music plays. */
+  function spin() {
+    var now = Date.now(), label = document.getElementById('vinyl-label'), turning = (' ' + document.getElementById('now').className + ' ').indexOf(' playing ') !== -1;
+    if (turning && spinAt) angle = (angle + Math.min(now - spinAt, 100) * 0.06) % 360;
+    spinAt = turning ? now : 0;
+    label.style.webkitTransform = label.style.transform = 'rotate(' + angle.toFixed(1) + 'deg)';
+    return turning;
+  }
   function draw() {
     var el = canvas(), ctx, w, h, played;
     if (!el) return;
@@ -94,6 +102,7 @@
     if (odd) { raf = nextFrame(frame); return; } /* 30 fps on a 60 Hz panel */
     var moving = settle();
     draw();
+    if ((style === 'dual' || style === 'vinyl') && spin()) moving = true;
     /* Silent or paused: redraw twice a second so the progress still advances. */
     if (moving) raf = nextFrame(frame); else idle = setTimeout(function () { idle = 0; kick(); }, 500);
   }
