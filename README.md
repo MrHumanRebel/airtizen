@@ -12,7 +12,9 @@
 <p align="center">
   <a href="https://github.com/MrHumanRebel/airtizen/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/MrHumanRebel/airtizen?include_prereleases&label=release"></a>
   <img alt="Platform" src="https://img.shields.io/badge/Samsung-Tizen%203.0%2B-1428A0">
+  <a href="https://github.com/MrHumanRebel/airtizen/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/MrHumanRebel/airtizen/total?label=downloads&color=success"></a>
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-MIT%20%2B%20third--party-blue"></a>
+  <a href="https://buymeacoffee.com/mrhumanrebel"><img alt="Buy me a coffee" src="https://img.shields.io/badge/Buy%20me%20a%20coffee-FFDD00?logo=buymeacoffee&logoColor=black"></a>
 </p>
 
 <p align="center">
@@ -21,7 +23,13 @@
 
 ## Support development
 
-Donations are welcome and help AirTizen's development.
+AirTizen is free. If it saves you an Apple TV, a coffee keeps it going.
+
+<p align="center">
+  <a href="https://buymeacoffee.com/mrhumanrebel"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy me a coffee" height="60"></a>
+</p>
+
+Crypto donations are welcome too.
 
 | Coin | Network | Address |
 |---|---|---|
