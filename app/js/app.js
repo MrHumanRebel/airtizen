@@ -153,19 +153,6 @@
     setClass($('backdrop'), 'has-art', true);
     ambientFront = back;
   }
-  /* Fine grain over the stretched gradient breaks 8-bit banding on TV panels. */
-  function grain() {
-    var c = document.createElement('canvas'), ctx, data, i, v;
-    try {
-      c.width = c.height = 96; ctx = c.getContext('2d'); data = ctx.createImageData(96, 96);
-      /* Alpha baked into the tile (~3.5%) and layered on the shade's own
-       * background: no extra full-screen layer for the compositor. */
-      for (i = 0; i < data.data.length; i += 4) { v = Math.random() * 255 | 0; data.data[i] = data.data[i + 1] = data.data[i + 2] = v; data.data[i + 3] = 9; }
-      ctx.putImageData(data, 0, 0);
-      var shade = $('ambient-shade');
-      shade.style.backgroundImage = 'url(' + c.toDataURL('image/png') + '), ' + window.getComputedStyle(shade).backgroundImage;
-    } catch (ignore) {}
-  }
   function clearAmbient() { setClass($('ambient-a'), 'on', false); setClass($('ambient-b'), 'on', false); setClass($('backdrop'), 'has-art', false); }
   function setArtwork(id) {
     var url, img;
@@ -331,6 +318,7 @@
 
   /* ---------- Render ---------- */
   function render(res) {
+    updateClock();
     var s = res.status || {}, caps = res.capabilities || {}, track = res.nowPlaying || {};
     var video = window.AirTizenVideo && window.AirTizenVideo.isActive && window.AirTizenVideo.isActive();
     var playing = s.audio === 'playing' || s.audio === 'host_stub', name = res.receiverName || 'AirTizen TV';
@@ -498,9 +486,17 @@
     else return;
     e.preventDefault();
   }
+  /* TV local time (the TV's own clock and time zone when available), re-armed
+   * for the next minute boundary; render() also refreshes it, so a timer the
+   * TV suspended can never leave a stale time on screen. */
+  var clockTimer;
   function updateClock() {
-    var now = new Date(), h = now.getHours(), m = now.getMinutes();
+    var h, m, now;
+    clearTimeout(clockTimer);
+    try { now = window.tizen.time.getCurrentDateTime(); h = now.getHours(); m = now.getMinutes(); }
+    catch (ignore) { now = new Date(); h = now.getHours(); m = now.getMinutes(); }
     text('clock', (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m);
+    clockTimer = setTimeout(updateClock, (60 - new Date().getSeconds()) * 1000 + 50);
   }
 
   window.onload = function () {
@@ -508,7 +504,6 @@
     $('cover-art').onerror = function () { if (this.getAttribute('src') !== LOGO) this.src = LOGO; };
     $('sidebar').style.visibility = 'hidden';
     text('about-version', $('app-version').textContent);
-    grain();
     if (window.AirTizenEq) {
       window.AirTizenEq.init();
       window.AirTizenEq.onChange = function () {
@@ -516,7 +511,7 @@
         visible($('eq-badge'), window.AirTizenEq.state().enabled);
       };
     }
-    setDeveloper(developer); updateClock(); setInterval(updateClock, 10000);
+    setDeveloper(developer); updateClock();
     document.addEventListener('keydown', key, false);
     /* Mouse/pointer remotes: hovering moves the same focus the arrow keys move,
      * so there is one highlight and keys continue from where the pointer was. */

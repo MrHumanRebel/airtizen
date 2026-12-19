@@ -344,4 +344,3 @@ body.now-mode button.nav.active { background:rgba(255,255,255,.14); }
 #ambient-base { -webkit-transition:visibility 0s linear 0s; transition:visibility 0s linear 0s; }
 .has-art #ambient-base { visibility:hidden; -webkit-transition:visibility 0s linear 1.3s; transition:visibility 0s linear 1.3s; }
 .mode-home .has-art #ambient-base { visibility:visible; }
-#ambient-shade { background-repeat:repeat, no-repeat, no-repeat; }
