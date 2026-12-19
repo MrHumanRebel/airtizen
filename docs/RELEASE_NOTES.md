@@ -1,10 +1,7 @@
-AirTizen 2.5.1
+AirTizen 2.5.2
 
-- Smoother on the TV: the menu no longer blurs the whole screen, the
-  Vinyl ring draws a quarter of the pixels, and the EQ costs less CPU.
-- Nothing is logged unless Developer mode is on. Settings > Reset can
-  reset all settings or delete all logs.
-- Diagnostics count audio gaps (underruns, lost packets, overflows):
-  after a dropout, send that line.
+- Screen mirroring no longer freezes on its first frame.
+- Lighter visualizers: fewer bars in Modern Bars, fewer spokes on the
+  Vinyl ring, a simpler Dual Colour wave.
 
 Installation: see the README.
