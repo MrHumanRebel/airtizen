@@ -1,13 +1,16 @@
 {
-  "extraKnownMarketplaces": {
-    "ponytail": {
-      "source": { "source": "github", "repo": "DietrichGebert/ponytail" }
-    }
+  "env": {
+    "PONYTAIL_DEFAULT_MODE": "ultra"
   },
   "enabledPlugins": {
     "ponytail@ponytail": true
   },
-  "env": {
-    "PONYTAIL_DEFAULT_MODE": "ultra"
+  "extraKnownMarketplaces": {
+    "ponytail": {
+      "source": {
+        "source": "github",
+        "repo": "DietrichGebert/ponytail"
+      }
+    }
   }
 }
