@@ -6,7 +6,7 @@ void airtizen_audio_queue_init(airtizen_audio_queue *q) {
 }
 void airtizen_audio_queue_destroy(airtizen_audio_queue *q) {pthread_mutex_destroy(&q->mutex);}
 void airtizen_audio_queue_open(airtizen_audio_queue *q,unsigned channels) {
-    pthread_mutex_lock(&q->mutex);q->read_frame=q->count=0;q->rendered_frames=q->underruns=0;
+    pthread_mutex_lock(&q->mutex);q->read_frame=q->count=0;q->rendered_frames=q->underruns=0;q->starved=0;
     q->channels=channels;q->open=channels==1 || channels==2;pthread_mutex_unlock(&q->mutex);
 }
 void airtizen_audio_queue_close(airtizen_audio_queue *q) {
@@ -45,7 +45,8 @@ void airtizen_audio_queue_render(airtizen_audio_queue *q,void *output,size_t byt
     size_t frames=bytes/4,i;int16_t *out=output;
     memset(output,0,bytes);pthread_mutex_lock(&q->mutex);
     if(!q->open){pthread_mutex_unlock(&q->mutex);return;}
-    if(frames>q->count){++q->underruns;frames=q->count;}
+    if(frames>q->count){q->starved+=frames-q->count;frames=q->count;}
+    else if(q->starved){if(q->starved<22050)++q->underruns;q->starved=0;}
     {
         /* Two runs at most around the ring end. */
         size_t first=AIRTIZEN_AUDIO_FRAMES-q->read_frame;if(first>frames)first=frames;

@@ -40,7 +40,7 @@ static int s_loudness;
 static biquad s_kshelf, s_khigh;
 static double s_kz[2][2][2];
 static double s_sub[4], s_acc;
-static unsigned s_sub_frames, s_sub_index, s_subs, s_step;
+static unsigned s_sub_frames, s_sub_index, s_subs;
 static unsigned s_hist[LOUD_BINS], s_blocks, s_track;
 static double s_norm_db, s_norm_from, s_norm_to;
 
@@ -296,51 +296,68 @@ void airtizen_eq_process(int16_t *samples, size_t frames, unsigned channels, uns
     if (s_bypassed) { memset(s_delay, 0, sizeof(s_delay)); s_held = 0; s_hold = 0; s_gain = 1.0; s_bypassed = 0; }
     step = rate / 10;
     if (s_norm_to == 0) s_norm_from = s_norm_to = pow(10.0, s_norm_db / 20.0);
-    for (n = 0; n < frames; ++n) {
-        double frame[2], peak = 0, need, norm = 1.0;
-        if (s_loudness) {
-            /* Measure the input as sent, before any gain. */
+    while (frames) {
+        /* Blocks of up to 256 frames: each filter runs over the whole block
+         * with its state in registers (cheaper on the TV's in-order ARM). */
+        static double work[2][256];
+        size_t len = frames < 256 ? frames : 256;
+        for (n = 0; n < len; ++n) {
+            double norm = 1.0;
+            if (s_loudness) {
+                /* Measure the input as sent, before any gain. */
+                for (c = 0; c < channels; ++c) {
+                    double x = samples[n * channels + c] / 32768.0, y;
+                    y = s_kshelf.b0 * x + s_kz[c][0][0]; s_kz[c][0][0] = s_kshelf.b1 * x - s_kshelf.a1 * y + s_kz[c][0][1]; s_kz[c][0][1] = s_kshelf.b2 * x - s_kshelf.a2 * y; x = y;
+                    y = s_khigh.b0 * x + s_kz[c][1][0]; s_kz[c][1][0] = s_khigh.b1 * x - s_khigh.a1 * y + s_kz[c][1][1]; s_kz[c][1][1] = s_khigh.b2 * x - s_khigh.a2 * y;
+                    s_acc += y * y * (channels == 1 ? 2.0 : 1.0); /* mono counts as both ears */
+                }
+                norm = s_norm_from + (s_norm_to - s_norm_from) * s_sub_frames / step;
+                if (++s_sub_frames >= step) {
+                    s_sub[s_sub_index] = s_acc; s_sub_index = (s_sub_index + 1) & 3; if (s_subs < 4) ++s_subs;
+                    s_acc = 0; s_sub_frames = 0; loudness_step(rate);
+                }
+            }
+            for (c = 0; c < channels; ++c) work[c][n] = samples[n * channels + c] * s_preamp * norm;
+        }
+        for (b = 0; b < s_count; ++b) {
+            const double b0 = s_filter[b].b0, b1 = s_filter[b].b1, b2 = s_filter[b].b2, a1 = s_filter[b].a1, a2 = s_filter[b].a2;
+            double l0 = s_z[b][0][0], l1 = s_z[b][0][1], r0 = s_z[b][1][0], r1 = s_z[b][1][1], *xl = work[0], *xr = work[1];
+            if (channels == 2) for (n = 0; n < len; ++n) {
+                /* Left and right are independent chains: they overlap in the pipeline. */
+                double il = xl[n], ir = xr[n], yl = b0 * il + l0, yr = b0 * ir + r0;
+                l0 = b1 * il - a1 * yl + l1; r0 = b1 * ir - a1 * yr + r1;
+                l1 = b2 * il - a2 * yl; r1 = b2 * ir - a2 * yr;
+                xl[n] = yl; xr[n] = yr;
+            } else for (n = 0; n < len; ++n) {
+                double il = xl[n], yl = b0 * il + l0;
+                l0 = b1 * il - a1 * yl + l1; l1 = b2 * il - a2 * yl; xl[n] = yl;
+            }
+            s_z[b][0][0] = l0; s_z[b][0][1] = l1; s_z[b][1][0] = r0; s_z[b][1][1] = r1;
+        }
+        for (n = 0; n < len; ++n) {
+            double frame[2], peak = 0, need;
             for (c = 0; c < channels; ++c) {
-                double x = samples[n * channels + c] / 32768.0, y;
-                y = s_kshelf.b0 * x + s_kz[c][0][0]; s_kz[c][0][0] = s_kshelf.b1 * x - s_kshelf.a1 * y + s_kz[c][0][1]; s_kz[c][0][1] = s_kshelf.b2 * x - s_kshelf.a2 * y; x = y;
-                y = s_khigh.b0 * x + s_kz[c][1][0]; s_kz[c][1][0] = s_khigh.b1 * x - s_khigh.a1 * y + s_kz[c][1][1]; s_kz[c][1][1] = s_khigh.b2 * x - s_khigh.a2 * y;
-                s_acc += y * y * (channels == 1 ? 2.0 : 1.0); /* mono counts as both ears */
+                frame[c] = work[c][n] * s_match / 32768.0;
+                if (fabs(frame[c]) > peak) peak = fabs(frame[c]);
             }
-            norm = s_norm_from + (s_norm_to - s_norm_from) * s_sub_frames / step;
-            if (++s_sub_frames >= step) {
-                s_sub[s_sub_index] = s_acc; s_sub_index = (s_sub_index + 1) & 3; if (s_subs < 4) ++s_subs;
-                s_acc = 0; s_sub_frames = 0; loudness_step(rate);
+            /* Limiter: hold the loudest peak in the lookahead window, glide the
+             * gain down over it (attack) and back up over 150 ms (release). */
+            if (peak >= s_held) { s_held = peak; s_hold = LIMIT_AHEAD; }
+            else if (s_hold) --s_hold;
+            else s_held = peak > s_held * s_release ? peak : s_held * s_release;
+            need = s_held > LIMIT_CEILING ? LIMIT_CEILING / s_held : 1.0;
+            s_gain += (need - s_gain) * (need < s_gain ? 6.0 / LIMIT_AHEAD : 1.0 - s_release);
+            for (c = 0; c < channels; ++c) {
+                double x = s_delay[s_pos][c] * s_gain;
+                s_delay[s_pos][c] = frame[c];
+                if (x > LIMIT_CEILING) x = LIMIT_CEILING; else if (x < -LIMIT_CEILING) x = -LIMIT_CEILING;
+                x = x * 32768.0 * volume + tpdf();
+                x = x >= 0 ? floor(x + 0.5) : ceil(x - 0.5);
+                samples[n * channels + c] = (int16_t)(x > 32767.0 ? 32767 : x < -32768.0 ? -32768 : x);
             }
+            if (++s_pos == LIMIT_AHEAD) s_pos = 0;
         }
-        for (c = 0; c < channels; ++c) {
-            double x = samples[n * channels + c] * s_preamp * norm, y;
-            for (b = 0; b < s_count; ++b) {
-                const biquad *f = &s_filter[b];
-                double *z = s_z[b][c];
-                y = f->b0 * x + z[0];
-                z[0] = f->b1 * x - f->a1 * y + z[1];
-                z[1] = f->b2 * x - f->a2 * y;
-                x = y;
-            }
-            frame[c] = x * s_match / 32768.0;
-            if (fabs(frame[c]) > peak) peak = fabs(frame[c]);
-        }
-        /* Limiter: hold the loudest peak in the lookahead window, glide the
-         * gain down over it (attack) and back up over 150 ms (release). */
-        if (peak >= s_held) { s_held = peak; s_hold = LIMIT_AHEAD; }
-        else if (s_hold) --s_hold;
-        else s_held = peak > s_held * s_release ? peak : s_held * s_release;
-        need = s_held > LIMIT_CEILING ? LIMIT_CEILING / s_held : 1.0;
-        s_gain += (need - s_gain) * (need < s_gain ? 6.0 / LIMIT_AHEAD : 1.0 - s_release);
-        for (c = 0; c < channels; ++c) {
-            double x = s_delay[s_pos][c] * s_gain;
-            s_delay[s_pos][c] = frame[c];
-            if (x > LIMIT_CEILING) x = LIMIT_CEILING; else if (x < -LIMIT_CEILING) x = -LIMIT_CEILING;
-            x = x * 32768.0 * volume + tpdf();
-            x = x >= 0 ? floor(x + 0.5) : ceil(x - 0.5);
-            samples[n * channels + c] = (int16_t)(x > 32767.0 ? 32767 : x < -32768.0 ? -32768 : x);
-        }
-        s_pos = (s_pos + 1) % LIMIT_AHEAD;
+        samples += len * channels; frames -= len;
     }
     /* Flush denormals from the recursive state during silence. */
     for (b = 0; b < s_count; ++b) for (c = 0; c < 2; ++c) {

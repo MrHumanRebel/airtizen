@@ -396,7 +396,7 @@ class GUI(unittest.TestCase):
         lit="(id) => { const c=document.getElementById(id), d=c.getContext('2d').getImageData(0,0,c.width,c.height).data; let n=0; for(let i=3;i<d.length;i+=4) if(d[i]) n++; return n; }"
         for style,canvas in (('bars','viz'),('dual','viz'),('vinyl','viz-ring')):
             self.open_panel('#settings-action')
-            self.assertIn('menu-open',self.ui.locator('body').get_attribute('class'))  # the screen behind blurs
+            self.assertIn('menu-open',self.ui.locator('body').get_attribute('class'))  # the screen behind dims
             self.ui.locator('#style-'+style).click()
             expect(self.ui.locator('#style-'+style)).to_have_attribute('aria-pressed','true')
             self.ui.locator('#scrim').click(position={'x':1800,'y':1000})

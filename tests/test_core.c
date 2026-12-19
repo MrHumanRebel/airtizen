@@ -29,6 +29,8 @@ int airtizen_audio_write(const void *data,const void *dry,size_t bytes) {
     memcpy((unsigned char *)received+received_bytes,data,n); received_bytes+=n; return (int)n;
 }
 void airtizen_audio_close(void) {}
+unsigned long airtizen_audio_underruns(void) { return 0; }
+unsigned long raop_buffer_lost_packets;
 int main(void) {
     char quoted[128], small[3], logs[10000];
     airtizen_core_state state;

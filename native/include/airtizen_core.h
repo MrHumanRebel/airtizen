@@ -12,6 +12,9 @@ typedef struct {
     char device[128], audio[32], codec[16], last_error[128];
     float volume_db;          /* sender volume, -144 (mute) .. 0 */
     unsigned volume_version;  /* increments on every sender volume change */
+    unsigned long audio_overflows; /* packets dropped: the output queue was full */
+    unsigned long audio_underruns; /* output ran dry for under 0.5 s (NaCl only) */
+    unsigned long audio_lost;      /* RTP packets never received, played as silence */
 } airtizen_core_state;
 int airtizen_core_start(const char *device_name);
 void airtizen_core_stop(void);

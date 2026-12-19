@@ -74,15 +74,15 @@
   }
   /* Radial bars around the record, mirrored left and right, bass on top. */
   function ring(ctx, w, h) {
-    var n = 64, cx = w / 2, cy = h / 2, r0 = 344, k, a, v, r1, s, c;
+    var n = 64, u = w / 960, cx = w / 2, cy = h / 2, r0 = 344 * u, k, a, v, r1, s, c;
     ctx.beginPath();
     for (k = 0; k < n; k++) {
       a = (k + 0.5) / n * Math.PI; v = sample(level, k / (n - 1));
-      r1 = r0 + 4 + v * 64; s = Math.sin(a); c = -Math.cos(a);
+      r1 = r0 + (4 + v * 64) * u; s = Math.sin(a); c = -Math.cos(a);
       ctx.moveTo(cx + s * r0, cy + c * r0); ctx.lineTo(cx + s * r1, cy + c * r1);
       ctx.moveTo(cx - s * r0, cy + c * r0); ctx.lineTo(cx - s * r1, cy + c * r1);
     }
-    ctx.lineWidth = 6; ctx.lineCap = 'round'; ctx.strokeStyle = '#ffffff'; ctx.stroke();
+    ctx.lineWidth = 6 * u; ctx.lineCap = 'round'; ctx.strokeStyle = '#ffffff'; ctx.stroke();
   }
   /* The record label turns 60 degrees a second while music plays. */
   function spin() {
@@ -95,10 +95,11 @@
   function draw() {
     var el = canvas(), ctx, w, h, played;
     if (!el) return;
-    /* Dual draws at half size; the compositor's bilinear scale-up softens
-     * its edges (the TV canvas does not antialias paths) and halves fill cost. */
-    w = style === 'dual' ? 410 : style === 'vinyl' ? 960 : 820;
-    if (el.width !== w) { el.width = w; el.height = style === 'dual' ? 36 : style === 'vinyl' ? 960 : 72; }
+    /* Dual and the vinyl ring draw at half size; the compositor's bilinear
+     * scale-up softens their edges (the TV canvas does not antialias paths)
+     * and the ring uploads a quarter of the pixels (0.9 instead of 3.7 MB a frame). */
+    w = style === 'dual' ? 410 : style === 'vinyl' ? 480 : 820;
+    if (el.width !== w) { el.width = w; el.height = style === 'dual' ? 36 : style === 'vinyl' ? 480 : 72; }
     ctx = el.getContext('2d'); h = el.height;
     ctx.clearRect(0, 0, w, h);
     played = Math.round(Math.max(0, Math.min(1, api.progress())) * w);

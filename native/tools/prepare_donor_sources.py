@@ -244,6 +244,10 @@ buffer = buffer.replace("""		*length = entry->audio_buffer_size;
 		if (*length > entry->audio_buffer_size) *length = entry->audio_buffer_size;
 		memset(entry->audio_buffer, 0, *length);
 		*sample_rate = raop_buffer->configured_rate; *channels = (uint16_t)raop_buffer->configured_channels; *bits_per_sample = 16;""")
+# Count those skipped packets for Diagnostics (audible gaps of one packet).
+old_skip = "\t\t*length = (int)(raop_buffer->configured_frames"
+assert buffer.count(old_skip) == 1
+buffer = 'unsigned long raop_buffer_lost_packets;\n' + buffer.replace(old_skip, "\t\t++raop_buffer_lost_packets;\n" + old_skip)
 buffer = buffer.replace('/* Update the raop_buffer seqnums */', 'if (!entry->audio_buffer_len) { free(packetbuf);entry->available=0;return 0; }\n    /* Update the raop_buffer seqnums */')
 start = buffer.index('raop_buffer_flush(raop_buffer_t *raop_buffer, int next_seq)')
 assertion = buffer.index('assert(raop_buffer);', start) + len('assert(raop_buffer);')

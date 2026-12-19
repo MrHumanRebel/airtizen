@@ -53,3 +53,7 @@ int airtizen_audio_write(const void *pcm, const void *dry, size_t bytes) {
 }
 void airtizen_audio_close(void) { g_open = 0; }
 #endif
+#ifndef __native_client__
+/* Output gaps are measured only by the NaCl queue. */
+unsigned long airtizen_audio_underruns(void) { return 0; }
+#endif

@@ -16,7 +16,8 @@ typedef struct {
     size_t read_frame, count;
     unsigned channels;
     int open;
-    uint64_t rendered_frames, underruns;
+    uint64_t rendered_frames, underruns; /* underruns: gaps shorter than 0.5 s (a pause is not one) */
+    size_t starved; /* silent frames rendered since the queue ran dry */
     int16_t dry[AIRTIZEN_AUDIO_FRAMES]; /* queued frames before EQ and volume, mono */
     int16_t tap[AIRTIZEN_AUDIO_TAP]; /* dry copy of the last played frames, for the visualizer */
     size_t tap_pos;

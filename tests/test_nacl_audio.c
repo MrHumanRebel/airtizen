@@ -11,7 +11,14 @@ int main(void){
     assert(airtizen_audio_queue_write(&q,mono,sizeof(mono))==sizeof(mono));
     memset(stereo,127,sizeof(stereo));airtizen_audio_queue_render(&q,stereo,sizeof(stereo));
     for(i=0;i<3;++i)assert(stereo[i*2]==mono[i] && stereo[i*2+1]==mono[i]);
-    assert(stereo[6]==0 && stereo[7]==0 && q.underruns==1);
+    /* A short gap counts as an underrun once the audio returns; a pause (0.5 s
+     * or more of silence) does not. */
+    assert(stereo[6]==0 && stereo[7]==0 && q.underruns==0 && q.starved==1);
+    assert(airtizen_audio_queue_write(&q,mono,sizeof(mono))==sizeof(mono));
+    airtizen_audio_queue_render(&q,stereo,3*4);assert(q.underruns==1 && q.starved==0);
+    {static int16_t quiet[22050*2];airtizen_audio_queue_render(&q,quiet,sizeof(quiet));}
+    assert(airtizen_audio_queue_write(&q,mono,sizeof(mono))==sizeof(mono));
+    airtizen_audio_queue_render(&q,stereo,3*4);assert(q.underruns==1 && q.starved==0);
     airtizen_audio_queue_open(&q,2);
     for(i=0;i<AIRTIZEN_AUDIO_FRAMES*2;++i)input[i]=(int16_t)i;
     assert(airtizen_audio_queue_write(&q,input,sizeof(input))==sizeof(input));

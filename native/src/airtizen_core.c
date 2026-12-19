@@ -18,6 +18,8 @@
 int airtizen_audio_open(int sample_rate, int channels, int bits_per_sample);
 /* dry: the same frames before EQ and volume, for the visualizer. */
 int airtizen_audio_write(const void *pcm, const void *dry, size_t bytes);
+unsigned long airtizen_audio_underruns(void);
+extern unsigned long raop_buffer_lost_packets;
 void airtizen_audio_close(void);
 
 static raop_t *g_raop;
@@ -125,7 +127,10 @@ static void cb_audio_process(void *cls, pcm_data_struct *data, const char *name,
         size_t written = 0;
         while (written < length) {
             rc = airtizen_audio_write((const unsigned char *)data->data + written, (const unsigned char *)data->data + written, length - written);
-            if (rc <= 0 || (size_t)rc > length - written) { pthread_mutex_unlock(&g_audio_lock); fail("audio_write_failed"); return; }
+            if (rc <= 0 || (size_t)rc > length - written) {
+                if (rc == 0) { pthread_mutex_lock(&g_lock); ++g_state.audio_overflows; pthread_mutex_unlock(&g_lock); }
+                pthread_mutex_unlock(&g_audio_lock); fail("audio_write_failed"); return;
+            }
             written += (size_t)rc;
         }
         offset = length;
@@ -140,6 +145,7 @@ static void cb_audio_process(void *cls, pcm_data_struct *data, const char *name,
         while (written < bytes) {
             rc = airtizen_audio_write((unsigned char *)scaled + written, (const unsigned char *)data->data + offset + written, bytes - written);
             if (rc <= 0 || (size_t)rc > bytes - written) {
+                if (rc == 0) { pthread_mutex_lock(&g_lock); ++g_state.audio_overflows; pthread_mutex_unlock(&g_lock); }
                 pthread_mutex_unlock(&g_audio_lock); fail("audio_write_failed"); return;
             }
             written += (size_t)rc;
@@ -230,6 +236,8 @@ void airtizen_core_stop(void) {
 }
 void airtizen_core_snapshot(airtizen_core_state *out) {
     pthread_mutex_lock(&g_lock); *out = g_state; pthread_mutex_unlock(&g_lock);
+    /* Gap counters for Diagnostics; read racily, a stale value is harmless. */
+    out->audio_underruns = airtizen_audio_underruns(); out->audio_lost = raop_buffer_lost_packets;
 }
 void airtizen_core_logs_json(char *out, size_t capacity) {
     unsigned i;

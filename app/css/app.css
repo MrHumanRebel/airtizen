@@ -1,6 +1,6 @@
 /* AirTizen TV UI — neutral Apple-style liquid glass tuned for Tizen 3.0 GPUs.
- * Rules: no backdrop-filter or custom properties (Chromium 47); the one blur
- * is the static screen behind an open menu; animate only transform and
+ * Rules: no backdrop-filter, filter blur or custom properties (Chromium 47;
+ * a full-screen blur stalls the TV GPU); animate only transform and
  * opacity, keep large layers static. Light mode overrides live at the end. */
 * { box-sizing:border-box; }
 html,body { margin:0; padding:0; width:1920px; height:1080px; overflow:hidden; background:#000; color:#f5f5f7;
@@ -122,7 +122,7 @@ footer span+span { float:right; }
 .mode-now footer { display:none; }
 
 /* ---------- Sidebar ---------- */
-#scrim { position:absolute; left:0; top:0; width:1920px; height:1080px; z-index:20; background:rgba(0,0,0,.22); }
+#scrim { position:absolute; left:0; top:0; width:1920px; height:1080px; z-index:20; background:rgba(0,0,0,.5); }
 #sidebar { position:absolute; z-index:21; left:24px; top:24px; bottom:24px; width:400px; padding:34px 22px; border-radius:36px;
   background:linear-gradient(180deg,rgba(255,255,255,.1) 0%,rgba(255,255,255,.03) 100%),rgba(28,28,30,.96);
   -webkit-transform:translateX(-460px); transform:translateX(-460px); opacity:0;
@@ -353,10 +353,8 @@ button.nav.pressed { -webkit-animation:none; animation:none; }
 .has-art #ambient-base { visibility:hidden; -webkit-transition:visibility 0s linear 1.3s; transition:visibility 0s linear 1.3s; }
 .mode-home .has-art #ambient-base { visibility:visible; }
 
-/* ---------- Menu: the screen behind it blurs into frosted glass. The blur
- * is static: motion under it pauses, and visualizers stop. ---------- */
-#shell { -webkit-transition:-webkit-filter .35s ease,-webkit-transform .45s cubic-bezier(.2,.8,.2,1); transition:filter .35s ease,transform .45s cubic-bezier(.2,.8,.2,1); }
-body.menu-open #shell { -webkit-filter:blur(26px); filter:blur(26px); -webkit-transform:scale(1.05); transform:scale(1.05); }
+/* ---------- Menu: the screen behind it dims (the scrim); motion under it
+ * pauses and visualizers stop. A blur here cost the TV GPU whole frames. ---------- */
 body.menu-open #shell *, body.menu-open #shell *:before, body.menu-open #shell *:after { -webkit-animation-play-state:paused !important; animation-play-state:paused !important; }
 
 /* ---------- Styles: Elegant Android Auto (default), Dual Colour, Modern Bars, Vinyl ---------- */
@@ -409,7 +407,7 @@ body.menu-open #shell *, body.menu-open #shell *:before, body.menu-open #shell *
 .light .mode-home .hero-logo { box-shadow:0 30px 70px rgba(0,0,0,.18); }
 .light #sidebar, .light .panel { color:#1d1d1f; border-color:rgba(255,255,255,.7); background:linear-gradient(180deg,rgba(255,255,255,.5) 0%,rgba(255,255,255,.2) 100%),rgba(242,242,247,.97);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 24px 60px rgba(0,0,0,.14); }
-.light #scrim { background:rgba(255,255,255,.14); }
+.light #scrim { background:rgba(255,255,255,.35); }
 .light .row b, .light .field input, .light .panel button:not(.nav), .light button.nav, .light .band.sel .freq { color:#1d1d1f; }
 .light .panel .muted, .light .panel h3, .light .field label, .light .row, .light #eq-preamp, .light .side-foot { color:rgba(60,60,67,.6); }
 .light .panel p, .light #runtime-details { color:rgba(60,60,67,.8); }
