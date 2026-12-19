@@ -25,7 +25,7 @@
 class VideoHost {
  struct Packet {std::vector<uint8_t> bytes;double received;};
  public:
- explicit VideoHost(pp::Instance *instance):instance_(instance),dispatch_(this),callbacks_(this),enabled_(false),closing_(false),posted_(false),configure_(false),reset_(false),failed_(false),resync_(false),ready_(false),decoding_(false),painting_(false),pending_(false),queued_bytes_(0),gl_(NULL),program_(0),target_(0),buffer_(0),scale_(-1),offset_(-1),checks_(0),next_id_(0),frames_(0),dropped_(0),last_ms_(0),sum_ms_(0),decoded_(0),pictures_(0),heartbeats_(0),accepting_(false) {
+ explicit VideoHost(pp::Instance *instance):instance_(instance),dispatch_(this),callbacks_(this),enabled_(false),closing_(false),posted_(false),configure_(false),reset_(false),failed_(false),resync_(false),ready_(false),decoding_(false),painting_(false),pending_(false),queued_bytes_(0),gl_(NULL),program_(0),target_(0),buffer_(0),scale_(-1),offset_(-1),next_id_(0),frames_(0),dropped_(0),last_ms_(0),sum_ms_(0),decoded_(0),pictures_(0),heartbeats_(0),accepting_(false) {
   pthread_mutex_init(&mutex_,NULL);memset(received_,0,sizeof(received_));
  }
  ~VideoHost(){Shutdown();pthread_mutex_destroy(&mutex_);}
@@ -159,7 +159,7 @@ class VideoHost {
   gl_->EnableVertexAttribArray(c,p);gl_->VertexAttribPointer(c,p,2,GL_FLOAT,GL_FALSE,0,NULL);
   gl_->EnableVertexAttribArray(c,t);gl_->VertexAttribPointer(c,t,2,GL_FLOAT,GL_FALSE,0,reinterpret_cast<void*>(8*sizeof(float)));
   gl_->Uniform1i(c,gl_->GetUniformLocation(c,program_,"tex"),0);target_=target;
-  scale_=gl_->GetUniformLocation(c,program_,"scale");offset_=gl_->GetUniformLocation(c,program_,"offset");checks_=3;return true;
+  scale_=gl_->GetUniformLocation(c,program_,"scale");offset_=gl_->GetUniformLocation(c,program_,"offset");return true;
  }
  void Paint(const PP_VideoPicture& picture) {
   if(!Program(picture.texture_target)){decoder_.RecyclePicture(picture);return;}
@@ -171,13 +171,11 @@ class VideoHost {
   if(picture.texture_target==GL_TEXTURE_RECTANGLE_ARB){sx=width;sy=height;ox=picture.visible_rect.point.x;oy=picture.visible_rect.point.y;}
   gl_->Uniform2f(c,scale_,sx,sy);gl_->Uniform2f(c,offset_,ox,oy);
   int w=1920,h=1080;if((double)width/height<1920.0/1080)w=(int)(1080.0*width/height);else h=(int)(1920.0*height/width);
-  /* Only letterboxed pictures need the bars cleared: a full-screen 16:9
-   * picture covers every pixel, so skip a whole 1080p fill per frame. */
-  if(w<1920||h<1080){gl_->Viewport(c,0,0,1920,1080);gl_->ClearColor(c,0,0,0,1);gl_->Clear(c,GL_COLOR_BUFFER_BIT);}
+  /* Every frame clears and checks for errors (as in 2.4.0): with either
+   * skipped, the TV showed one or two mirrored frames and then froze. */
+  gl_->Viewport(c,0,0,1920,1080);gl_->ClearColor(c,0,0,0,1);gl_->Clear(c,GL_COLOR_BUFFER_BIT);
   gl_->Viewport(c,(1920-w)/2,(1080-h)/2,w,h);gl_->ActiveTexture(c,GL_TEXTURE0);gl_->BindTexture(c,picture.texture_target,picture.texture_id);gl_->DrawArrays(c,GL_TRIANGLE_STRIP,0,4);
-  /* glGetError is a synchronous GPU round trip: check the first frames of
-   * each program only, not every frame. */
-  if(checks_ && (--checks_,gl_->GetError(c)!=GL_NO_ERROR)){decoder_.RecyclePicture(picture);Error(PP_ERROR_FAILED);return;}
+  if(gl_->GetError(c)!=GL_NO_ERROR){decoder_.RecyclePicture(picture);Error(PP_ERROR_FAILED);return;}
   painting_=true;current_picture_=picture;graphics_.SwapBuffers(callbacks_.NewCallback(&VideoHost::Painted));
  }
  void Painted(int32_t result) {
@@ -189,7 +187,7 @@ class VideoHost {
  pp::Instance *instance_;pp::CompletionCallbackFactory<VideoHost> dispatch_,callbacks_;
  pthread_mutex_t mutex_;bool enabled_,closing_,posted_,configure_,reset_,failed_,resync_,ready_,decoding_,painting_,pending_;size_t queued_bytes_;
  std::deque<Packet> queue_;std::vector<uint8_t> config_;pp::Graphics3D graphics_;pp::VideoDecoder decoder_;
- const PPB_OpenGLES2 *gl_;GLuint program_,target_,buffer_;GLint scale_,offset_;int checks_;uint32_t next_id_,frames_,dropped_;double received_[128],last_ms_,sum_ms_;uint32_t decoded_,pictures_,heartbeats_;bool accepting_;
+ const PPB_OpenGLES2 *gl_;GLuint program_,target_,buffer_;GLint scale_,offset_;uint32_t next_id_,frames_,dropped_;double received_[128],last_ms_,sum_ms_;uint32_t decoded_,pictures_,heartbeats_;bool accepting_;
  PP_VideoPicture current_picture_,next_picture_;
 };
 #endif
