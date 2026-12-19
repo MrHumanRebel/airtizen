@@ -167,7 +167,9 @@ static const char *status_json_locked(int mode) {
         "host_stub",
 #endif
         airplay, mdns ? "true" : "false", state.connected ? "true" : "false", device, error,
-        audio, state.sample_rate, mode == 2 ? 0ULL : (unsigned long long)state.audio_bytes, state.volume_db, state.volume_version, airtizen_eq_loudness_gain_db(), state.audio_underruns, state.audio_lost, state.audio_overflows, airtizen_dacp_available() ? "true" : "false",
+        audio, state.sample_rate, mode == 2 ? 0ULL : (unsigned long long)state.audio_bytes, state.volume_db, state.volume_version, /* Pushed status (mode 2) leaves out values that change all the time: a
+         * push follows only real changes. Polls and Diagnostics carry them. */
+        mode == 2 ? 0.0 : airtizen_eq_loudness_gain_db(), mode == 2 ? 0UL : state.audio_underruns, mode == 2 ? 0UL : state.audio_lost, mode == 2 ? 0UL : state.audio_overflows, airtizen_dacp_available() ? "true" : "false",
         video.available ? "true" : "false",video.generation,(unsigned long long)video.start,mode == 2 ? 0ULL : (unsigned long long)video.latest,video.width,video.height,mime,mode == 2 ? 0ULL : (unsigned long long)state.video_frames,
         title,artist,album,metadata.artwork,metadata.progress,metadata.total,
         photo.active?"true":"false",photo.generation,photo.width,photo.height,photo.dissolve?"true":"false",photo.ready?"true":"false",photo.failed?"true":"false",

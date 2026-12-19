@@ -140,5 +140,16 @@ int main(int argc,char **argv) {
         }
         puts("30 H.264 access units muxed to bounded MP4 fragments; stream restart and invalid input checks passed");
     }
+    {
+        /* Pushed status must not change with ever-moving counters: a push on
+         * every change made the page resize the video plugin and freeze it. */
+        extern unsigned long raop_buffer_lost_packets;
+        char first[32768];
+        snprintf(first,sizeof(first),"%s",airtizen_runtime_status_notify_json());
+        raop_buffer_lost_packets+=7;
+        assert(!strcmp(first,airtizen_runtime_status_notify_json()));
+        assert(strstr(airtizen_runtime_status_json(),"\"lost\":"));
+        raop_buffer_lost_packets-=7;
+    }
     av_free(config);for(i=0;i<count;++i)av_free(packets[i].data);airtizen_video_reset();return 0;
 }

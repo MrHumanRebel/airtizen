@@ -35,7 +35,8 @@
   }
 
   function bars(ctx, w, h, played) {
-    var n = 110, bw = 3, pitch = (w - bw) / (n - 1), pass, k, x, v, bh;
+    /* 48 bars: fewer paths for the TV's canvas, still a live spectrum. */
+    var n = 48, bw = 7, pitch = (w - bw) / (n - 1), pass, k, x, v, bh;
     for (pass = 0; pass < 2; pass++) {
       ctx.beginPath();
       for (k = 0; k < n; k++) {
@@ -52,7 +53,7 @@
   }
   function fade(color, alpha) { return color.replace('hsl(', 'hsla(').replace(')', ',' + alpha + ')'); }
   function hill(ctx, w, h, list, shift, color) {
-    var n = 32, k, x, y, t, px = 0, py = h, g = ctx.createLinearGradient(0, 0, 0, h);
+    var n = 24, k, x, y, t, px = 0, py = h, g = ctx.createLinearGradient(0, 0, 0, h);
     g.addColorStop(0, color); g.addColorStop(1, fade(color, 0.2));
     ctx.beginPath(); ctx.moveTo(0, h);
     for (k = 0; k <= n; k++) {
@@ -74,7 +75,7 @@
   }
   /* Radial bars around the record, mirrored left and right, bass on top. */
   function ring(ctx, w, h) {
-    var n = 64, u = w / 960, cx = w / 2, cy = h / 2, r0 = 344 * u, k, a, v, r1, s, c;
+    var n = 36, u = w / 960, cx = w / 2, cy = h / 2, r0 = 344 * u, k, a, v, r1, s, c;
     ctx.beginPath();
     for (k = 0; k < n; k++) {
       a = (k + 0.5) / n * Math.PI; v = sample(level, k / (n - 1));
@@ -82,7 +83,7 @@
       ctx.moveTo(cx + s * r0, cy + c * r0); ctx.lineTo(cx + s * r1, cy + c * r1);
       ctx.moveTo(cx - s * r0, cy + c * r0); ctx.lineTo(cx - s * r1, cy + c * r1);
     }
-    ctx.lineWidth = 6 * u; ctx.lineCap = 'round'; ctx.strokeStyle = '#ffffff'; ctx.stroke();
+    ctx.lineWidth = 9 * u; ctx.lineCap = 'round'; ctx.strokeStyle = '#ffffff'; ctx.stroke();
   }
   /* The record label turns 60 degrees a second while music plays. */
   function spin() {
