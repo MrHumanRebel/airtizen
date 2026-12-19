@@ -1,10 +1,10 @@
-AirTizen 2.5.0
+AirTizen 2.5.1
 
-- Loudness: tracks louder than -14 LUFS are turned down once per track and
-  held there; nothing is turned up, quiet parts and drops keep their dynamics.
-- Level match keeps the EQ's output as loud as its input, and a lookahead
-  limiter at -1 dBFS replaces hard clipping.
-- Optional Output Meter (Settings > Appearance) in every style; the EQ badge
-  matches the other badges.
+- Smoother on the TV: the menu no longer blurs the whole screen, the
+  Vinyl ring draws a quarter of the pixels, and the EQ costs less CPU.
+- Nothing is logged unless Developer mode is on. Settings > Reset can
+  reset all settings or delete all logs.
+- Diagnostics count audio gaps (underruns, lost packets, overflows):
+  after a dropout, send that line.
 
 Installation: see the README.

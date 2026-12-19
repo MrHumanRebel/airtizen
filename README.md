@@ -209,7 +209,7 @@ Host audio is a silent test sink.
 
 ### Releases
 
-GitHub Actions runs only on demand and only builds, signs and verifies the package; the test suites run locally before every push. A manual run on `main` publishes an experimental prerelease. Publishing a GitHub release attaches the signed `AirTizen.wgt`, `SHA256SUMS` and source archives to that release. Pushes and pull requests do not start a build.
+GitHub Actions runs only on demand and only builds, signs and verifies the package; the test suites run locally before every push. A manual run on `main` publishes an experimental prerelease. A release carries only the signed `AirTizen.wgt` (GitHub lists its SHA-256). Its source is this repository at the release tag; the bundled FFmpeg is upstream n7.1.5 (commit `3a0867c2bfda4a4d4309ca1a8cbdc6175e67f587`). Pushes and pull requests do not start a build.
 
 The default package is signed with the public AirTizen community author and the Samsung SDK public distributor, like other sideloaded Tizen apps. Optional private signing identities are described in [BUILD_GITHUB_ACTIONS.md](docs/BUILD_GITHUB_ACTIONS.md).
 

@@ -172,7 +172,9 @@ jobs:
           cd release
           sha256sum -c SHA256SUMS
           cd ..
-          files=(release/AirTizen.wgt release/SHA256SUMS release/SIGNING-MODE.txt release/*source.tar.gz release/SOURCE-README.txt)
+          # Only the package goes on the release page (GitHub shows each asset's
+          # SHA-256); checksums and source bundles stay in the run's artifact.
+          files=(release/AirTizen.wgt)
           if [ "$EVENT" = release ]; then
             # Attach to the release the user published; its tag, title and notes stay as they are.
             gh release upload "$RELEASE_TAG" "${files[@]}" --clobber
@@ -192,6 +194,6 @@ jobs:
             echo "::notice::Release v$VERSION already exists; leaving its artifacts unchanged."
             exit 0
           fi
-          gh release create "v$VERSION" release/AirTizen.wgt release/SHA256SUMS release/SIGNING-MODE.txt release/*source.tar.gz release/SOURCE-README.txt \
+          gh release create "v$VERSION" "${files[@]}" \
             --target "$COMMIT" --prerelease --title "AirTizen $VERSION (experimental)" \
             --notes-file docs/RELEASE_NOTES.md
