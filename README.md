@@ -44,6 +44,7 @@ Send each coin only on the network listed next to it.
 - **AirPlay music** with lossless ALAC and AAC, a full-screen Now Playing view with artwork, an artwork-colored background, progress and codec info.
 - **Screen mirroring** from iPhone, iPad and Mac, decoded by the TV's hardware H.264 decoder.
 - **Video and photo sharing:** AirPlay video from apps, including the YouTube app (HLS up to 1080p H.264), and photos.
+- **Five Now Playing styles** with music-reactive visualizers, plus Dark and Light appearance.
 - **32-band graphic equalizer**, 20 Hz–20 kHz, ±12 dB, with presets and automatic headroom. It processes in 64-bit floating point with dither and is bit-perfect when flat or off. Settings are saved on the TV.
 - **One sender at a time.** A new device takes over cleanly. Skipping tracks keeps the connection.
 - **Remote-first UI.** Arrows, OK and Back reach every control. A pointer or mouse works too.
@@ -51,9 +52,27 @@ Send each coin only on the network listed next to it.
 
 ## Screenshots
 
-| Home | Menu |
+### Now Playing styles
+
+Five styles, chosen in **Settings → Style**. The visualizers react to the music itself, measured before EQ and volume.
+
+| Elegant Android Auto (default) | Dual Colour |
 |---|---|
-| <img src="docs/screenshots/home.jpg" alt="Home screen" width="440"> | <img src="docs/screenshots/menu.jpg" alt="Sidebar menu" width="440"> |
+| <img src="docs/screenshots/now-playing.jpg" alt="Elegant Android Auto style with wave progress" width="440"> | <img src="docs/screenshots/style-dual.jpg" alt="Dual Colour style with an artwork-coloured visualizer" width="440"> |
+| **Vinyl Expand** | **Modern Bars** |
+| <img src="docs/screenshots/style-expand.jpg" alt="Vinyl Expand style with the record out of its sleeve" width="440"> | <img src="docs/screenshots/style-bars.jpg" alt="Modern Bars style with a bar visualizer" width="440"> |
+| **Vinyl** | |
+| <img src="docs/screenshots/style-vinyl.jpg" alt="Vinyl style with a ring visualizer around a spinning record" width="440"> | |
+
+### Home and menus
+
+Dark and Light appearance; the menu blurs the screen behind it.
+
+| Home (Dark) | Home (Light) |
+|---|---|
+| <img src="docs/screenshots/home.jpg" alt="Home screen, dark" width="440"> | <img src="docs/screenshots/home-light.jpg" alt="Home screen, light" width="440"> |
+| **Menu** | **Settings** |
+| <img src="docs/screenshots/menu.jpg" alt="Sidebar menu" width="440"> | <img src="docs/screenshots/settings.jpg" alt="Settings with style and appearance" width="440"> |
 | **Equalizer** | **Receiver** |
 | <img src="docs/screenshots/equalizer.jpg" alt="32-band equalizer" width="440"> | <img src="docs/screenshots/receiver.jpg" alt="Receiver panel" width="440"> |
 
