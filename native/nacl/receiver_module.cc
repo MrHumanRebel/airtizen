@@ -109,6 +109,8 @@ class ReceiverInstance:public pp::Instance {
     /* While the direct decoder presents video, fallback fMP4 is built lazily. */
     if(message.AsString()=="airtizen-video-on"){airtizen_video_set_lazy(1);video_.Enable(true);return;}
     if(message.AsString()=="airtizen-video-off"){video_.Enable(false);airtizen_video_set_lazy(0);return;}
+    if(message.AsString()=="airtizen-video-pace-menu"){video_.SetPace(0.12);return;}
+    if(message.AsString()=="airtizen-video-pace-full"){video_.SetPace(0.01);return;}
     if(message.AsString()!="airtizen-probe-video")return;
     if(!pp::Module::Get()->GetBrowserInterface(PPB_VIDEODECODER_INTERFACE)) {
       PostMessage(pp::Var("airtizen-video-probe:interface-unavailable"));return;

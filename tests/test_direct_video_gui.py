@@ -218,7 +218,7 @@ class DirectVideo(unittest.TestCase):
                 with page.expect_request(BASE+'/video/live.m3u8*'):
                     ui.evaluate("nativeVideoState('error')")
                 self.assertEqual(ui.evaluate('AirTizenVideo.debugSnapshot().mode'), 'native-hls-fallback')
-                self.assertEqual(ui.evaluate('nativeCommands'), ['airtizen-video-on', 'airtizen-video-off'])
+                self.assertEqual(ui.evaluate('nativeCommands'), ['airtizen-video-on', 'airtizen-video-pace-menu', 'airtizen-video-pace-full', 'airtizen-video-off'])
                 with self.get('/stop', method='POST'):
                     pass
                 expect(ui.locator('#mirror-video')).not_to_have_attribute('src', re.compile('.+'))

@@ -299,6 +299,10 @@ button.nav.pressed { -webkit-animation:none; animation:none; }
 
 /* Mirroring, video or photos on screen: stop all decorative motion. */
 .fx-paused *, .fx-paused *:before, .fx-paused *:after { -webkit-animation-play-state:paused !important; animation-play-state:paused !important; }
+/* The menu and its panels stay usable over the video: a paused entrance
+ * animation left them at opacity 0 (only the scrim showed). They appear at
+ * once, without animations the busy GPU would have to composite. */
+.fx-paused #sidebar, .fx-paused #sidebar *, .fx-paused .panel, .fx-paused .panel * { -webkit-animation:none !important; animation:none !important; -webkit-transition:none !important; transition:none !important; }
 
 /* ---------- Transport (TV remote drives the sender) ---------- */
 .transport { margin-top:34px; height:96px; }

@@ -162,6 +162,8 @@
       sharedActive = false;
     },
     isActive: function () { return (player ? player.isActive() : active) || sharedActive; },
+    /* Fewer mirrored frames while the menu is open, so the TV can draw it. */
+    menu: function (open) { if (module && attached) module.postMessage(open ? 'airtizen-video-pace-menu' : 'airtizen-video-pace-full'); },
     debugSnapshot: function () { return {mode:mode, active:active, stopped:stopped, metrics:last, fallback:player ? player.debugSnapshot() : null}; }
   };
 })(window);

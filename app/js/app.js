@@ -60,6 +60,7 @@
     $('menu-button').setAttribute('aria-expanded', 'true');
     menuOpen = true; zone = 'nav';
     setClass(document.body, 'menu-open', true); vizShow();
+    if (window.AirTizenVideo && window.AirTizenVideo.menu) window.AirTizenVideo.menu(true);
     var active = panel ? document.querySelector('#sidebar [data-panel="' + panel + '"]') : null;
     if (active && !hasClass(active, 'hidden')) active.focus(); else focusAt(0);
   }
@@ -79,6 +80,7 @@
     visible($('scrim'), false);
     menuOpen = false; zone = 'home';
     setClass(document.body, 'menu-open', false); vizShow();
+    if (window.AirTizenVideo && window.AirTizenVideo.menu) window.AirTizenVideo.menu(false);
     hideTimer = setTimeout(function () { if (!menuOpen) sidebar.style.visibility = 'hidden'; }, 420);
     $('menu-button').focus();
   }
