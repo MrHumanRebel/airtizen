@@ -25,7 +25,7 @@
 class VideoHost {
  struct Packet {std::vector<uint8_t> bytes;double received;};
  public:
- explicit VideoHost(pp::Instance *instance):instance_(instance),dispatch_(this),callbacks_(this),enabled_(false),closing_(false),posted_(false),configure_(false),reset_(false),failed_(false),ready_(false),decoding_(false),painting_(false),pending_(false),queued_bytes_(0),gl_(NULL),program_(0),target_(0),buffer_(0),scale_(-1),offset_(-1),next_id_(0),frames_(0),dropped_(0),last_ms_(0),sum_ms_(0),decoded_(0),pictures_(0),heartbeats_(0),rebuild_(false),switched_(true),replayable_(false),history_bytes_(0),switch_token_(0),switch_id_(0),rebuilds_(0),open_(false),draining_(false),drain_waits_(0),waiting_(false),pace_(0.01),painted_at_(0) {
+ explicit VideoHost(pp::Instance *instance):instance_(instance),dispatch_(this),callbacks_(this),enabled_(false),closing_(false),posted_(false),configure_(false),reset_(false),failed_(false),ready_(false),decoding_(false),painting_(false),pending_(false),queued_bytes_(0),gl_(NULL),program_(0),target_(0),buffer_(0),scale_(-1),offset_(-1),next_id_(0),frames_(0),dropped_(0),last_ms_(0),sum_ms_(0),decoded_(0),pictures_(0),heartbeats_(0),rebuild_(false),switched_(true),replayable_(false),history_bytes_(0),switch_token_(0),switch_id_(0),rebuilds_(0),open_(false),draining_(false),drain_waits_(0),waiting_(false),pace_(0.01),painted_at_(0),fit_(FIT_ZOOM) {
   pthread_mutex_init(&mutex_,NULL);memset(received_,0,sizeof(received_));
  }
  ~VideoHost(){Shutdown();pthread_mutex_destroy(&mutex_);}
@@ -61,6 +61,21 @@ class VideoHost {
   pthread_mutex_unlock(&mutex_);
  }
  void Reset() {pthread_mutex_lock(&mutex_);reset_=true;configure_=false;ClearLocked();config_.clear();PostLocked();pthread_mutex_unlock(&mutex_);}
+ /* How pictures squarer than the screen (an iPad in landscape) are shown:
+  * whole with bars at the sides, cropped to fill, or stretched to fill.
+  * Every other shape is shown whole: a Mac (1.54 and wider) would lose its
+  * menu bar. */
+ enum Fit {FIT_ORIGINAL,FIT_ZOOM,FIT_STRETCH};
+ void SetFit(Fit fit){fit_=fit;}
+ /* Drawn size w x h on the 1920x1080 screen, and the share of the picture's
+  * height that is visible. */
+ static void Layout(int width,int height,Fit fit,int *w,int *h,float *visible) {
+  double aspect=(double)width/height,screen=1920.0/1080;
+  *w=1920;*h=1080;*visible=1;
+  if(aspect>=screen){*h=(int)(1920.0/aspect);return;}
+  if(fit==FIT_ORIGINAL||aspect<1.2||aspect>1.53){*w=(int)(1080.0*aspect);return;}
+  if(fit==FIT_ZOOM)*visible=(float)(aspect/screen);
+ }
  /* Pause between painted frames (seconds), so the page can draw as well. */
  void SetPace(double seconds){pace_=seconds;}
  void Shutdown() {
@@ -234,8 +249,9 @@ class VideoHost {
   float sx=(float)width/picture.texture_size.width,sy=(float)height/picture.texture_size.height;
   float ox=(float)picture.visible_rect.point.x/picture.texture_size.width,oy=(float)picture.visible_rect.point.y/picture.texture_size.height;
   if(picture.texture_target==GL_TEXTURE_RECTANGLE_ARB){sx=width;sy=height;ox=picture.visible_rect.point.x;oy=picture.visible_rect.point.y;}
+  int w,h;float visible;Layout(width,height,fit_,&w,&h,&visible);
+  oy+=sy*(1-visible)/2;sy*=visible;
   gl_->Uniform2f(c,scale_,sx,sy);gl_->Uniform2f(c,offset_,ox,oy);
-  int w=1920,h=1080;if((double)width/height<1920.0/1080)w=(int)(1080.0*width/height);else h=(int)(1920.0*height/width);
   /* Every frame clears and checks for errors (as in 2.4.0): with either
    * skipped, the TV showed one or two mirrored frames and then froze. */
   gl_->Viewport(c,0,0,1920,1080);gl_->ClearColor(c,0,0,0,1);gl_->Clear(c,GL_COLOR_BUFFER_BIT);
@@ -259,7 +275,7 @@ class VideoHost {
  void PaintLater(int32_t result){waiting_=false;if(result!=PP_ERROR_ABORTED)PaintNext();}
  pp::Instance *instance_;pp::CompletionCallbackFactory<VideoHost> dispatch_,callbacks_;
  pthread_mutex_t mutex_;bool enabled_,closing_,posted_,configure_,reset_,failed_,ready_,decoding_,painting_,pending_;size_t queued_bytes_;
- std::deque<Packet> queue_,history_;std::vector<uint8_t> config_,current_config_;bool rebuild_,switched_,replayable_;size_t history_bytes_;uint32_t switch_token_,switch_id_;int rebuilds_;bool open_,draining_;int drain_waits_;bool waiting_;double pace_,painted_at_;pp::Graphics3D graphics_;pp::VideoDecoder decoder_;
+ std::deque<Packet> queue_,history_;std::vector<uint8_t> config_,current_config_;bool rebuild_,switched_,replayable_;size_t history_bytes_;uint32_t switch_token_,switch_id_;int rebuilds_;bool open_,draining_;int drain_waits_;bool waiting_;double pace_,painted_at_;Fit fit_;pp::Graphics3D graphics_;pp::VideoDecoder decoder_;
  const PPB_OpenGLES2 *gl_;GLuint program_,target_,buffer_;GLint scale_,offset_;uint32_t next_id_,frames_,dropped_;double received_[128],last_ms_,sum_ms_;uint32_t decoded_,pictures_,heartbeats_;
  PP_VideoPicture current_picture_,next_picture_;
 };

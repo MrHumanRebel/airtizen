@@ -318,6 +318,9 @@ button.nav.pressed { -webkit-animation:none; animation:none; }
 .tbtn.main:focus { background:#fff; box-shadow:0 0 0 5px rgba(255,255,255,.35),0 16px 44px rgba(0,0,0,.4); }
 .tbtn.pressed { -webkit-animation:press .22s ease-out; animation:press .22s ease-out; }
 
+/* Screen fit, shown for a moment when the green button changes it. */
+#fit-hud { position:absolute; z-index:30; left:710px; top:34px; width:500px; height:64px; line-height:64px; border-radius:32px; text-align:center; font-size:25px; font-weight:600; color:#fff; background:rgba(28,28,30,.86); }
+
 /* ---------- Volume indicator (Apple style) ---------- */
 #volume-hud { position:absolute; z-index:30; left:760px; top:34px; width:400px; height:64px; padding:0 26px 0 72px; border-radius:32px;
   border:1px solid rgba(255,255,255,.18); background:linear-gradient(180deg,rgba(255,255,255,.16),rgba(255,255,255,.04)),rgba(28,28,30,.42);

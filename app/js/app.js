@@ -136,6 +136,18 @@
     vizShow();
     planBar(); /* a bar hidden mid-glide jumped to its end */
   }
+  /* Screen fit for mirroring from an iPad in landscape. */
+  var FITS = ['zoom', 'stretch', 'original'], FIT_NAMES = { zoom: 'Fill (crop)', stretch: 'Stretch', original: 'Original' }, fit = 'zoom', fitTimer;
+  function setFit(value, announce) {
+    if (FITS.indexOf(value) === -1) value = 'zoom';
+    fit = value;
+    try { localStorage.setItem('airtizen.fit', value); } catch (ignore) {}
+    pressed('data-fit', value);
+    if (window.AirTizenVideo && window.AirTizenVideo.setFit) window.AirTizenVideo.setFit(value);
+    if (!announce) return;
+    text('fit-hud', 'iPad fit: ' + FIT_NAMES[value]); visible($('fit-hud'), true);
+    clearTimeout(fitTimer); fitTimer = setTimeout(function () { visible($('fit-hud'), false); }, 1800);
+  }
   /* Destructive buttons act on the second OK within 4 s. */
   function confirmTwice(el, name) {
     var label = name === 'reset-settings' ? 'Reset all settings' : 'Clear and delete all logs', k, key, keys = [];
@@ -564,6 +576,7 @@
     else if (name === 'rename') rename();
     else if (name === 'style') setStyle(el.getAttribute('data-style'));
     else if (name === 'meter') setMeter(!hasClass(document.body, 'meter-on'));
+    else if (name === 'fit') setFit(el.getAttribute('data-fit'));
     else if (name === 'theme') setTheme(el.getAttribute('data-theme'));
   }
   function back() {
@@ -609,6 +622,7 @@
       if (active && active.tagName === 'BUTTON') action(active.getAttribute('data-action'), active);
     }
     else if (code === 406 && developer) showPanel('log-overlay');
+    else if (code === 404) setFit(FITS[(FITS.indexOf(fit) + 1) % FITS.length], true); /* green */
     else if (code === 403) { if (menuOpen) closeMenu(); else openMenu(); }
     else return;
     e.preventDefault();
@@ -640,6 +654,7 @@
     }
     grain();
     setDeveloper(developer); updateClock();
+    try { setFit(localStorage.getItem('airtizen.fit')); } catch (ignore5) { setFit('zoom'); }
     try { setStyle(localStorage.getItem('airtizen.style') || 'elegant'); setTheme(localStorage.getItem('airtizen.theme')); setMeter(localStorage.getItem('airtizen.meter') === '1'); } catch (ignore4) { setStyle('elegant'); setTheme('dark'); setMeter(false); }
     if (window.AirTizenViz) window.AirTizenViz.progress = function () { return progress.dur ? elapsedNow() / progress.dur : 0; };
     document.addEventListener('keydown', key, false);
@@ -671,7 +686,7 @@
       if (e.target && e.target.id === 'scrim') { closeMenu(); return; }
       if (target && target.tagName === 'BUTTON') action(target.getAttribute('data-action'), target);
     }, false);
-    try { window.tizen.tvinputdevice.registerKey('ColorF3Blue'); window.tizen.tvinputdevice.registerKey('ColorF0Red'); } catch (ignore2) {}
+    try { window.tizen.tvinputdevice.registerKey('ColorF3Blue'); window.tizen.tvinputdevice.registerKey('ColorF0Red'); window.tizen.tvinputdevice.registerKey('ColorF1Green'); } catch (ignore2) {}
     var mediaKeys = ['MediaPlayPause', 'MediaPlay', 'MediaPause', 'MediaTrackNext', 'MediaTrackPrevious', 'MediaFastForward', 'MediaRewind'], m;
     for (m = 0; m < mediaKeys.length; m++) { try { window.tizen.tvinputdevice.registerKey(mediaKeys[m]); } catch (ignore3) {} }
     /* Status pushed by the receiver: render at once (volume, track, state). */

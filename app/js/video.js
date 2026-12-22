@@ -66,7 +66,7 @@
 (function (global) {
   'use strict';
   var module, container, timer, attachTimer, active = false, stopped = true, initialized = false;
-  var attached = false, sharedActive = false, player = null, mode = 'direct-ppapi', last = {}, epoch = 0;
+  var attached = false, sharedActive = false, player = null, mode = 'direct-ppapi', last = {}, epoch = 0, fit = 'zoom';
   function log(message) { if (global.AirTizenBridge) global.AirTizenBridge.log(message); }
   var sized = null;
   function size(full) {
@@ -136,6 +136,7 @@
     }
     if (typeof module.postMessage !== 'function') { useFallback('module messaging unavailable'); return; }
     module.addEventListener('message', message); attached = true;
+    if (fit !== 'zoom') module.postMessage('airtizen-video-fit-' + fit); /* zoom is the receiver's default */
     module.postMessage('airtizen-video-on'); log('Direct hardware video enabled');
   }
   global.AirTizenVideo = {
@@ -162,6 +163,8 @@
       sharedActive = false;
     },
     isActive: function () { return (player ? player.isActive() : active) || sharedActive; },
+    /* original, zoom or stretch, for pictures squarer than the TV (iPad). */
+    setFit: function (value) { if (value === fit) return; fit = value; if (module && attached) module.postMessage('airtizen-video-fit-' + value); },
     /* Fewer mirrored frames while the menu is open, so the TV can draw it. */
     menu: function (open) { if (module && attached) module.postMessage(open ? 'airtizen-video-pace-menu' : 'airtizen-video-pace-full'); },
     debugSnapshot: function () { return {mode:mode, active:active, stopped:stopped, metrics:last, fallback:player ? player.debugSnapshot() : null}; }
