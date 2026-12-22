@@ -25,18 +25,18 @@
 class VideoHost {
  struct Packet {std::vector<uint8_t> bytes;double received;};
  public:
- explicit VideoHost(pp::Instance *instance):instance_(instance),dispatch_(this),callbacks_(this),enabled_(false),closing_(false),posted_(false),configure_(false),reset_(false),failed_(false),resync_(false),ready_(false),decoding_(false),painting_(false),pending_(false),queued_bytes_(0),gl_(NULL),program_(0),target_(0),buffer_(0),scale_(-1),offset_(-1),next_id_(0),frames_(0),dropped_(0),last_ms_(0),sum_ms_(0),decoded_(0),pictures_(0),heartbeats_(0),accepting_(false),rebuild_(false),switch_token_(0),switch_pictures_(0) {
+ explicit VideoHost(pp::Instance *instance):instance_(instance),dispatch_(this),callbacks_(this),enabled_(false),closing_(false),posted_(false),configure_(false),reset_(false),failed_(false),ready_(false),decoding_(false),painting_(false),pending_(false),queued_bytes_(0),gl_(NULL),program_(0),target_(0),buffer_(0),scale_(-1),offset_(-1),next_id_(0),frames_(0),dropped_(0),last_ms_(0),sum_ms_(0),decoded_(0),pictures_(0),heartbeats_(0),rebuild_(false),switch_token_(0),switch_pictures_(0) {
   pthread_mutex_init(&mutex_,NULL);memset(received_,0,sizeof(received_));
  }
  ~VideoHost(){Shutdown();pthread_mutex_destroy(&mutex_);}
  void Enable(bool enabled) {
-  pthread_mutex_lock(&mutex_);enabled_=enabled;reset_=true;configure_=false;failed_=false;resync_=false;queue_.clear();queued_bytes_=0;config_.clear();PostLocked();pthread_mutex_unlock(&mutex_);
+  pthread_mutex_lock(&mutex_);enabled_=enabled;reset_=true;configure_=false;failed_=false;queue_.clear();queued_bytes_=0;config_.clear();PostLocked();pthread_mutex_unlock(&mutex_);
  }
  void Configure(const uint8_t *data,size_t size) {
   if(!data || !size || size>65536)return;
   pthread_mutex_lock(&mutex_);
   if(enabled_&&!closing_) {
-   try {config_.assign(data,data+size);queue_.clear();queued_bytes_=0;configure_=true;accepting_=false;reset_=false;failed_=false;resync_=false;PostLocked();}catch(const std::bad_alloc&){failed_=true;PostLocked();}
+   try {config_.assign(data,data+size);queue_.clear();queued_bytes_=0;configure_=true;reset_=false;failed_=false;PostLocked();}catch(const std::bad_alloc&){failed_=true;PostLocked();}
   }
   pthread_mutex_unlock(&mutex_);
  }
@@ -44,29 +44,23 @@ class VideoHost {
   if(!data || !size || size>2U*1024U*1024U)return;
   pthread_mutex_lock(&mutex_);
   if(enabled_&&!closing_&&!failed_&&!reset_) {
-   /* A decoder stall must not end hardware playback (the HLS fallback adds
-    * seconds of latency), so an overflowing backlog is dropped. Until the
-    * decoder has started and drained its start-up backlog, the cap is raised:
-    * iOS sends its only keyframe first and does not repeat it while the screen
-    * is unchanged, and a Tizen 4.0 decoder starts slowly enough for a 12-frame
-    * cap to discard that keyframe, leaving mirroring blank. */
-   size_t limit=accepting_?12:240,bytes=accepting_?8U*1024U*1024U:32U*1024U*1024U;
-   if(resync_ && !HasIdr(data,size)){++dropped_;}
-   else if(queue_.size()>=limit || queued_bytes_+size>bytes){
-    /* On overflow keep the newest queued keyframe and what follows it. */
+   /* iOS sends one keyframe at the start of a stream and does not repeat it,
+    * so dropping compressed frames and waiting for the next keyframe froze
+    * the picture for good after any short stall. The backlog is kept and
+    * decoded faster than real time instead; late pictures are skipped when
+    * painting, so the latency recovers by itself. */
+   if(queue_.size()>=600 || queued_bytes_+size>48U*1024U*1024U){
+    /* The decoder is far behind: restart from the newest keyframe if there is
+     * one, otherwise go on with this frame. Brief artefacts beat a freeze. */
     size_t keep=queue_.size();
-    for(size_t i=queue_.size();i-->0;) if(HasIdr(&queue_[i].bytes[0],queue_[i].bytes.size())){keep=i;break;}
-    if(HasIdr(data,size))keep=queue_.size();
+    if(!HasIdr(data,size))for(size_t i=queue_.size();i-->1;)if(HasIdr(&queue_[i].bytes[0],queue_[i].bytes.size())){keep=i;break;}
     for(size_t i=0;i<keep;++i){queued_bytes_-=queue_.front().bytes.size();queue_.pop_front();++dropped_;}
-    if(queue_.empty() && !HasIdr(data,size)){++dropped_;resync_=true;}
-    else if(queue_.size()>=limit || queued_bytes_+size>bytes){dropped_+=queue_.size()+1;queue_.clear();queued_bytes_=0;resync_=true;}
-    else try {Packet p;p.bytes.assign(data,data+size);p.received=pp::Module::Get()->core()->GetTimeTicks();queued_bytes_+=size;queue_.push_back(p);resync_=false;PostLocked();}catch(const std::bad_alloc&){failed_=true;PostLocked();}
    }
-   else try {Packet p;p.bytes.assign(data,data+size);p.received=pp::Module::Get()->core()->GetTimeTicks();queued_bytes_+=size;queue_.push_back(p);resync_=false;PostLocked();}catch(const std::bad_alloc&){failed_=true;PostLocked();}
+   try {Packet p;p.bytes.assign(data,data+size);p.received=pp::Module::Get()->core()->GetTimeTicks();queue_.push_back(p);queued_bytes_+=size;PostLocked();}catch(const std::bad_alloc&){failed_=true;PostLocked();}
   }
   pthread_mutex_unlock(&mutex_);
  }
- void Reset() {pthread_mutex_lock(&mutex_);reset_=true;configure_=false;resync_=false;queue_.clear();queued_bytes_=0;config_.clear();PostLocked();pthread_mutex_unlock(&mutex_);}
+ void Reset() {pthread_mutex_lock(&mutex_);reset_=true;configure_=false;queue_.clear();queued_bytes_=0;config_.clear();PostLocked();pthread_mutex_unlock(&mutex_);}
  void Shutdown() {
   pthread_mutex_lock(&mutex_);closing_=true;enabled_=false;queue_.clear();queued_bytes_=0;pthread_mutex_unlock(&mutex_);
   dispatch_.CancelAll();CloseDecoder();
@@ -129,10 +123,6 @@ class VideoHost {
   pthread_mutex_lock(&mutex_);
   if(!config_.empty()){packet.bytes.swap(config_);packet.received=pp::Module::Get()->core()->GetTimeTicks();}
   else if(!queue_.empty()){packet=queue_.front();queued_bytes_-=packet.bytes.size();queue_.pop_front();}
-  /* Return to the low-latency cap only once the start-up backlog has drained:
-   * switching while it is still above the cap discards frames that depend on
-   * the keyframe just decoded, and iOS does not resend a keyframe. */
-  if(!accepting_ && queue_.size()<12)accepting_=true;
   pthread_mutex_unlock(&mutex_);
   if(packet.bytes.empty())return;
   decoding_=true;uint32_t id=++next_id_;received_[id%128]=packet.received;
@@ -205,9 +195,9 @@ class VideoHost {
   if(pending_){PP_VideoPicture next=next_picture_;pending_=false;Paint(next);}
  }
  pp::Instance *instance_;pp::CompletionCallbackFactory<VideoHost> dispatch_,callbacks_;
- pthread_mutex_t mutex_;bool enabled_,closing_,posted_,configure_,reset_,failed_,resync_,ready_,decoding_,painting_,pending_;size_t queued_bytes_;
+ pthread_mutex_t mutex_;bool enabled_,closing_,posted_,configure_,reset_,failed_,ready_,decoding_,painting_,pending_;size_t queued_bytes_;
  std::deque<Packet> queue_;std::vector<uint8_t> config_,current_config_;bool rebuild_;uint32_t switch_token_,switch_pictures_;pp::Graphics3D graphics_;pp::VideoDecoder decoder_;
- const PPB_OpenGLES2 *gl_;GLuint program_,target_,buffer_;GLint scale_,offset_;uint32_t next_id_,frames_,dropped_;double received_[128],last_ms_,sum_ms_;uint32_t decoded_,pictures_,heartbeats_;bool accepting_;
+ const PPB_OpenGLES2 *gl_;GLuint program_,target_,buffer_;GLint scale_,offset_;uint32_t next_id_,frames_,dropped_;double received_[128],last_ms_,sum_ms_;uint32_t decoded_,pictures_,heartbeats_;
  PP_VideoPicture current_picture_,next_picture_;
 };
 #endif
