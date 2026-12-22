@@ -28,6 +28,22 @@ static pthread_mutex_t g_audio_lock = PTHREAD_MUTEX_INITIALIZER;
 static airtizen_core_state g_state;
 static float g_gain = 1.0f;
 static unsigned g_sessions;
+/* Senders may pause without a FLUSH, by stopping the packets or by sending
+ * silence, and a late packet after a FLUSH set "playing" again for good. */
+#define AUDIO_STALL_US 800000ULL
+#define AUDIO_SILENCE_US 1500000ULL
+static uint64_t g_last_packet, g_last_sound;
+#ifdef __native_client__
+uint64_t airtizen_nacl_now_us(void);
+static uint64_t now_us(void) { return airtizen_nacl_now_us(); }
+#else
+static uint64_t now_us(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (uint64_t)t.tv_sec * 1000000ULL + (uint64_t)t.tv_nsec / 1000; }
+#endif
+static int has_sound(const void *pcm, size_t bytes) {
+    const int16_t *samples = pcm; size_t i, count = bytes / 2;
+    for (i = 0; i < count; ++i) if (samples[i] > 2 || samples[i] < -2) return 1;
+    return 0;
+}
 #define LOG_COUNT 32
 #define LOG_LENGTH 180
 static char g_logs[LOG_COUNT][LOG_LENGTH];
@@ -155,7 +171,14 @@ static void cb_audio_process(void *cls, pcm_data_struct *data, const char *name,
         offset += bytes;
     }
     pthread_mutex_unlock(&g_audio_lock);
-    pthread_mutex_lock(&g_lock);
+    {
+        int sound = has_sound(data->data, length);
+        uint64_t now = now_us();
+        pthread_mutex_lock(&g_lock);
+        /* Playback starts again only with sound: silence keeps a pause. */
+        if (sound) g_last_sound = now;
+        g_last_packet = now;
+    }
     g_state.connected = 1;
     snprintf(g_state.device, sizeof(g_state.device), "%s", name ? name : "AirPlay device");
     g_state.sample_rate = data->sample_rate; g_state.audio_bytes += length;
@@ -242,7 +265,12 @@ void airtizen_core_stop(void) {
     log_cb(NULL, RAOP_LOG_INFO, "RAOP listener stopped");
 }
 void airtizen_core_snapshot(airtizen_core_state *out) {
-    pthread_mutex_lock(&g_lock); *out = g_state; pthread_mutex_unlock(&g_lock);
+    uint64_t now;
+    pthread_mutex_lock(&g_lock); *out = g_state;
+    now = now_us();
+    if (!strcmp(out->audio, "playing") && (now - g_last_packet > AUDIO_STALL_US || now - g_last_sound > AUDIO_SILENCE_US))
+        snprintf(out->audio, sizeof(out->audio), "paused");
+    pthread_mutex_unlock(&g_lock);
     /* Gap counters for Diagnostics; read racily, a stale value is harmless. */
     out->audio_underruns = airtizen_audio_underruns(); out->audio_lost = raop_buffer_lost_packets;
 }
