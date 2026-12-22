@@ -571,6 +571,7 @@
     else if (name === 'eq-preset' && eq) eq.nextPreset();
     else if (name === 'eq-headroom' && eq) eq.toggleHeadroom();
     else if (name === 'eq-loudness' && eq) eq.toggleLoudness();
+    else if (name === 'eq-boost' && eq) eq.nextBoost();
     else if (name === 'eq-reset' && eq) eq.reset();
     else if (name === 'remote') remote(el.getAttribute('data-command'));
     else if (name === 'rename') rename();

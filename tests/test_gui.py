@@ -173,7 +173,7 @@ class GUI(unittest.TestCase):
         self.page.keyboard.press('Enter')
         self.assertTrue(self.ui.locator('#eq-panel').is_visible())
         self.assertFalse(self.ui.locator('#settings-overlay').is_visible())
-        for _ in range(5): self.page.keyboard.press('ArrowRight')
+        for _ in range(6): self.page.keyboard.press('ArrowRight')
         self.assertEqual(self.focused(),'eq-bands')
         for selector in ('#eq-panel','#eq-stage','#eq-readout'):
             box=self.ui.locator(selector).bounding_box()

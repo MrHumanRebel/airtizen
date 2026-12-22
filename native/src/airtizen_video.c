@@ -34,6 +34,7 @@ static unsigned raw_count;
 static size_t raw_bytes;
 static int lazy,lazy_have_pts,lazy_started,lazy_retaining;
 static uint64_t lazy_last_pts;
+static uint64_t lazy_shift;
 static void raw_clear_locked(void);
 
 static int output(void *opaque,const uint8_t *data,int size) {
@@ -62,7 +63,7 @@ static void clear_locked(void) {
     av_freep(&config);config_size=0;av_freep(&init_data);init_size=0;
     av_freep(&pending);pending_size=0;total_size=0;sequence=0;have_pts=0;write_failed=0;
     for (i=0;i<PART_COUNT;++i) { av_freep(&parts[i].data);memset(parts+i,0,sizeof(parts[i])); }
-    raw_clear_locked();lazy_have_pts=lazy_started=lazy_retaining=0;
+    raw_clear_locked();lazy_have_pts=lazy_started=lazy_retaining=0;lazy_shift=0;
     memset(&state,0,sizeof(state));
 }
 void airtizen_video_reset(void) {
@@ -76,6 +77,11 @@ int airtizen_video_configure(const uint8_t *data,size_t size) {
     unsigned generation;size_t i;
     if (!data || size<8 || size>65536 || !nalu_type(data,size,7) || !nalu_type(data,size,8)) return -1;
     pthread_mutex_lock(&lock);
+    if (lazy && lazy_started && config && config_size==size && !memcmp(config,data,size)) {
+        /* Repeated parameter sets of the running stream (screen on again): the
+         * sender may go on without a new keyframe, so keep the decoder going. */
+        pthread_mutex_unlock(&lock);return 0;
+    }
     generation=state.generation+1;clear_locked();state.generation=generation;
     config=av_mallocz(size+AV_INPUT_BUFFER_PADDING_SIZE);
     if (!config) { pthread_mutex_unlock(&lock);return -1; }
@@ -180,8 +186,11 @@ static void raw_clear_locked(void) {
 static int lazy_store_locked(const uint8_t *data,size_t size,uint64_t pts,int key) {
     uint8_t *copy;
     if (!key && !lazy_started) return 0; /* as the muxer: nothing before the first keyframe */
-    /* Same ordering rule as the muxer, so the hardware decoder sees the same frames. */
-    if (lazy_have_pts && pts<=lazy_last_pts) return -2;
+    /* The frames arrive in decoding order over TCP. A clock that went back (the
+     * device slept and woke up) moves the time base; dropping the frames until
+     * the old time was reached again left a still picture. */
+    pts+=lazy_shift;
+    if (lazy_have_pts && pts<=lazy_last_pts) { lazy_shift+=lazy_last_pts+33333-pts;pts=lazy_last_pts+33333; }
     lazy_last_pts=pts;lazy_have_pts=1;
     if (key) { raw_clear_locked();lazy_started=1;lazy_retaining=1; }
     if (!lazy_retaining) return 2; /* decoded directly; fallback history resumes at the next keyframe */
@@ -203,7 +212,7 @@ void airtizen_video_set_lazy(int enabled) {
             /* Fallback requested: build the parts from the retained keyframe on. */
             for (i=0;i<raw_count;++i) if (mux_frame_locked(raws[i].data,raws[i].size,raws[i].pts,raws[i].key)==-1) { fail_locked();break; }
         }
-        raw_clear_locked();lazy_have_pts=lazy_started=lazy_retaining=0;
+        raw_clear_locked();lazy_have_pts=lazy_started=lazy_retaining=0;lazy_shift=0;
     }
     pthread_mutex_unlock(&lock);
 }

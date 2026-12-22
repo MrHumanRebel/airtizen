@@ -12,7 +12,7 @@ typedef struct { double b0, b1, b2, a1, a2; } biquad;
 
 static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
 /* Requested settings (HTTP thread) and the copy used by the audio thread. */
-static int g_enabled, g_preamp, g_gains[AIRTIZEN_EQ_BANDS], g_match, g_loudness;
+static int g_enabled, g_preamp, g_gains[AIRTIZEN_EQ_BANDS], g_match, g_loudness, g_boost;
 static unsigned g_version = 1, g_track;
 static double g_norm_db;
 
@@ -25,6 +25,7 @@ static unsigned char s_band[AIRTIZEN_EQ_BANDS];
 static biquad s_filter[AIRTIZEN_EQ_BANDS];
 static double s_z[AIRTIZEN_EQ_BANDS][2][2];
 static uint32_t s_seed = 0x1234567u;
+static double s_boost = 1.0; /* volume boost before the limiter, linear */
 static double s_match = 1.0; /* EQ loudness compensation, linear */
 static int s_loudness;
 
@@ -73,14 +74,14 @@ int airtizen_eq_set(int enabled, int preamp_tenths, const int gains_tenths[AIRTI
 }
 
 int airtizen_eq_set_csv(const char *csv) {
-    int values[AIRTIZEN_EQ_BANDS + 4];
+    int values[AIRTIZEN_EQ_BANDS + 5];
     unsigned count = 0;
     const char *cursor = csv;
     if (!csv) return -1;
     while (*cursor) {
         char *end;
         long value;
-        if (count == AIRTIZEN_EQ_BANDS + 4) return -1;
+        if (count == AIRTIZEN_EQ_BANDS + 5) return -1;
         if (*cursor != '-' && (*cursor < '0' || *cursor > '9')) return -1;
         value = strtol(cursor, &end, 10);
         if (end == cursor || value < -1000 || value > 1000) return -1;
@@ -90,9 +91,10 @@ int airtizen_eq_set_csv(const char *csv) {
         else if (*cursor) return -1;
     }
     if (count == AIRTIZEN_EQ_BANDS + 2) values[count++] = 0, values[count++] = 0;
-    else if (count != AIRTIZEN_EQ_BANDS + 4) return -1;
+    if (count == AIRTIZEN_EQ_BANDS + 4) values[count++] = 0;
+    if (count != AIRTIZEN_EQ_BANDS + 5 || values[36] < 0 || values[36] > 120) return -1;
     if ((values[0] != 0 && values[0] != 1) || values[34] < 0 || values[34] > 1 || values[35] < 0 || values[35] > 1) return -1;
-    pthread_mutex_lock(&g_lock); g_match = values[34]; g_loudness = values[35]; pthread_mutex_unlock(&g_lock);
+    pthread_mutex_lock(&g_lock); g_match = values[34]; g_loudness = values[35]; g_boost = values[36]; pthread_mutex_unlock(&g_lock);
     return airtizen_eq_set(values[0], values[1], values + 2);
 }
 
@@ -116,7 +118,7 @@ int airtizen_eq_active(void) {
     int active = 0;
     unsigned i;
     pthread_mutex_lock(&g_lock);
-    active = g_loudness;
+    active = g_loudness || g_boost;
     if (g_enabled && !active) {
         active = g_preamp != 0;
         for (i = 0; i < AIRTIZEN_EQ_BANDS && !active; ++i) active = g_gains[i] != 0;
@@ -128,6 +130,7 @@ int airtizen_eq_active(void) {
 void airtizen_eq_reset(void) {
     int zero[AIRTIZEN_EQ_BANDS];
     memset(zero, 0, sizeof(zero));
+    pthread_mutex_lock(&g_lock); g_boost = 0; pthread_mutex_unlock(&g_lock);
     airtizen_eq_set_level(0, 0);
     airtizen_eq_set(0, 0, zero);
 }
@@ -206,11 +209,11 @@ static double compensation(double rate) {
 }
 
 static void reload(unsigned rate) {
-    int enabled, preamp, gains[AIRTIZEN_EQ_BANDS], any = 0, match, loudness;
+    int enabled, preamp, gains[AIRTIZEN_EQ_BANDS], any = 0, match, loudness, boost;
     double solved[AIRTIZEN_EQ_BANDS];
     unsigned i, version, count = 0;
     pthread_mutex_lock(&g_lock);
-    enabled = g_enabled; preamp = g_preamp; version = g_version; match = g_match; loudness = g_loudness;
+    enabled = g_enabled; preamp = g_preamp; version = g_version; match = g_match; loudness = g_loudness; boost = g_boost;
     memcpy(gains, g_gains, sizeof(gains));
     pthread_mutex_unlock(&g_lock);
     s_active = 0;
@@ -226,6 +229,8 @@ static void reload(unsigned rate) {
         }
         s_active = count || preamp;
     }
+    if (boost) s_active = 1;
+    s_boost = pow(10.0, boost / 200.0);
     if (rate != s_rate) { memset(s_z, 0, sizeof(s_z)); memset(s_kz, 0, sizeof(s_kz)); kweighting((double)rate); }
     s_count = count; s_preamp = pow(10.0, preamp / 200.0);
     s_match = match && count ? compensation((double)rate) : 1.0;
@@ -337,7 +342,7 @@ void airtizen_eq_process(int16_t *samples, size_t frames, unsigned channels, uns
         for (n = 0; n < len; ++n) {
             double frame[2], peak = 0, need;
             for (c = 0; c < channels; ++c) {
-                frame[c] = work[c][n] * s_match / 32768.0;
+                frame[c] = work[c][n] * s_match * s_boost / 32768.0;
                 if (fabs(frame[c]) > peak) peak = fabs(frame[c]);
             }
             /* Limiter: hold the loudest peak in the lookahead window, glide the

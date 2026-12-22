@@ -16,7 +16,7 @@
     ['Electronic', [[20, 6], [60, 5], [200, 1], [800, -1], [2500, 1], [8000, 4], [20000, 4]]],
     ['Late Night', [[20, -4], [60, -2], [200, 0], [2000, 1], [6000, 0], [20000, -2]]]
   ];
-  var state = { enabled: false, gains: [], preset: 'Flat', headroom: true, loudness: true };
+  var state = { enabled: false, gains: [], preset: 'Flat', headroom: true, loudness: true, boost: 60 };
   var dragging = false, selected = 15, bandEls = [], ctx, drawPending = false, sendTimer, lastSent = '', inFlight = false, queued = false;
   var i;
   for (i = 0; i < BANDS; i++) state.gains.push(0);
@@ -34,7 +34,7 @@
   /* Level match (the receiver keeps the EQ'd loudness equal to the input and
    * a limiter guards the peaks) replaces a fixed preamp; off sends none. */
   function preamp() { return 0; }
-  function csv() { return [state.enabled ? 1 : 0, preamp()].concat(state.gains, [state.headroom ? 1 : 0, state.loudness ? 1 : 0]).join(','); }
+  function csv() { return [state.enabled ? 1 : 0, preamp()].concat(state.gains, [state.headroom ? 1 : 0, state.loudness ? 1 : 0, state.boost]).join(','); }
 
   function load() {
     var saved, k;
@@ -42,6 +42,7 @@
     if (!saved || !(saved.gains instanceof Array) || saved.gains.length !== BANDS) return;
     for (k = 0; k < BANDS; k++) state.gains[k] = clamp(saved.gains[k]);
     state.enabled = !!saved.enabled; state.headroom = saved.headroom !== false; state.loudness = saved.loudness !== false;
+    state.boost = saved.boost === 0 || saved.boost === 100 ? saved.boost : 60;
     state.preset = typeof saved.preset === 'string' ? saved.preset.slice(0, 24) : 'Custom';
   }
   function save() {
@@ -165,6 +166,7 @@
     $('eq-preset').textContent = 'Preset: ' + state.preset;
     $('eq-headroom').textContent = 'Level match: ' + (state.headroom ? 'On' : 'Off');
     $('eq-loudness').textContent = 'Loudness: ' + (state.loudness ? 'Auto' : 'Off');
+    $('eq-boost').textContent = 'Volume boost: ' + (state.boost ? '+' + state.boost / 10 + ' dB' : 'Off');
     $('eq-band-label').textContent = label(selected) + (freq(selected) < 1000 ? ' Hz' : 'Hz');
     $('eq-band-value').textContent = db(state.gains[selected]);
     $('eq-preamp').textContent = state.headroom ? 'Output level matched · limiter −1 dBFS' : 'Limiter −1 dBFS';
@@ -245,6 +247,7 @@
     },
     toggleHeadroom: function () { state.headroom = !state.headroom; changed(); },
     toggleLoudness: function () { state.loudness = !state.loudness; changed(); },
+    nextBoost: function () { state.boost = state.boost === 60 ? 100 : state.boost === 100 ? 0 : 60; changed(); },
     reset: function () { var k; for (k = 0; k < BANDS; k++) state.gains[k] = 0; state.preset = 'Flat'; changed(); },
     /* Receiver (re)started: native state may be fresh, so always resend. */
     resend: function () { lastSent = ''; send(true); },
