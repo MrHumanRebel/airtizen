@@ -60,6 +60,7 @@
       </div>
     </section>
 
+    <div id="fit-hud" class="hidden" aria-live="polite"></div>
     <div id="volume-hud" aria-hidden="true"><svg class="spk" viewBox="0 0 24 24"><path d="M4 9.2h3.3L12 5.3v13.4l-4.7-3.9H4z"/><path class="w1" d="M15 9.5a3.6 3.6 0 0 1 0 5"/><path class="w2" d="M17.6 7.2a7 7 0 0 1 0 9.6"/><path class="mute" d="M15.5 9.5l5 5m0-5l-5 5"/></svg><div class="vol-track"><div id="volume-fill"></div></div></div>
 
     <footer><span id="footer-hint">Press OK to open the menu</span><span>AirTizen · <span id="app-version">2.5.3</span></span></footer>
@@ -99,6 +100,7 @@
       <button id="eq-toggle" data-action="eq-toggle" aria-pressed="false">EQ: Off</button>
       <button id="eq-preset" data-action="eq-preset">Preset: Flat</button>
       <button id="eq-loudness" data-action="eq-loudness">Loudness: Auto</button>
+      <button id="eq-boost" data-action="eq-boost">Volume boost: +6 dB</button>
       <button id="eq-headroom" data-action="eq-headroom">Level match: On</button>
       <button id="eq-reset" data-action="eq-reset">Reset</button>
     </div>
@@ -126,6 +128,20 @@
       <button id="theme-light" data-action="theme" data-theme="light" aria-pressed="false">Light</button>
       <button id="meter-toggle" data-action="meter" aria-pressed="false">Output meter</button>
     </div>
+    <h3>iPad screen fit</h3>
+    <div class="choices">
+      <button id="fit-zoom" data-action="fit" data-fit="zoom" aria-pressed="true">Fill (crop)</button>
+      <button id="fit-stretch" data-action="fit" data-fit="stretch" aria-pressed="false">Stretch</button>
+      <button id="fit-original" data-action="fit" data-fit="original" aria-pressed="false">Original</button>
+    </div>
+    <p class="muted">The green button changes this while mirroring.</p>
+    <h3>Govee light</h3>
+    <div class="choices">
+      <button id="lights-toggle" data-action="lights" aria-pressed="false">Album colours: Off</button>
+      <button id="lights-brightness" data-action="lights-brightness">Brightness: 100%</button>
+      <button id="lights-pick" data-action="lights-pick" class="hidden">Light</button>
+    </div>
+    <p id="lights-note" class="muted"></p>
     <h3>Developer</h3>
     <button id="developer-toggle" data-action="developer" aria-pressed="false">Developer mode: Off</button>
     <p class="muted">Shows diagnostics, receiver logs and protocol options.</p>
@@ -171,6 +187,7 @@
   <script src="js/video.js"></script>
   <script src="js/eq.js"></script>
   <script src="js/viz.js"></script>
+  <script src="js/lights.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

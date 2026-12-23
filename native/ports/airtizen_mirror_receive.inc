@@ -51,7 +51,10 @@ static THREAD_RETVAL raop_rtp_mirror_thread(void *arg) {
             continue;
         }
         size=(uint32_t)byteutils_get_int(header,0);type=(unsigned)byteutils_get_short(header,4)&255;
-        if(size>2U*1024U*1024U || (type==1 && size>65536))break;
+        if(size>2U*1024U*1024U || (type==1 && size>65536)) {
+            /* Framing lost: only a new data connection can recover. */
+            airtizen_mirror_channel_closed(receiver,&client,&have_base);continue;
+        }
         if(!size)continue;
         if(size>work_size) {
             unsigned char *grown=realloc(work,size);
@@ -68,7 +71,10 @@ static THREAD_RETVAL raop_rtp_mirror_thread(void *arg) {
             h264_decode_struct frame;
             decoded=payload;
             mirror_buffer_decrypt(receiver->buffer,payload,decoded,(int)size); /* in place */
-            if(airtizen_h264_frame(decoded,size)<0)break;
+            /* One bad packet must not end mirroring: this thread is the only reader. */
+            if(airtizen_h264_frame(decoded,size)<0) {
+                logger_log(receiver->logger,LOGGER_INFO,"Mirror frame skipped (%u bytes)",(unsigned)size);continue;
+            }
             if(!have_base) { base=micros;have_base=1; }
             /* A new clip may restart its timestamp clock without ending RTSP. */
             if(micros<base)base=micros;
@@ -80,7 +86,11 @@ static THREAD_RETVAL raop_rtp_mirror_thread(void *arg) {
             decoded=malloc(size+2048);
             if(!decoded)break;
             length=airtizen_h264_config(payload,size,decoded,size+2048);
-            if(!length) { free(decoded);break; }
+            if(!length) {
+                /* Sent without parameter sets when the device's screen turns off. */
+                logger_log(receiver->logger,LOGGER_INFO,"Mirror configuration without SPS/PPS skipped (%u bytes, flags %02x%02x)",(unsigned)size,header[6],header[7]);
+                free(decoded);continue;
+            }
             have_base=0;
             memset(&frame,0,sizeof(frame));frame.data=decoded;frame.data_len=(int)length;
             if(receiver->callbacks.video_process)receiver->callbacks.video_process(receiver->callbacks.cls,&frame,receiver->remoteName,receiver->remoteDeviceId);

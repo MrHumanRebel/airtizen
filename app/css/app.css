@@ -299,6 +299,10 @@ button.nav.pressed { -webkit-animation:none; animation:none; }
 
 /* Mirroring, video or photos on screen: stop all decorative motion. */
 .fx-paused *, .fx-paused *:before, .fx-paused *:after { -webkit-animation-play-state:paused !important; animation-play-state:paused !important; }
+/* The menu and its panels stay usable over the video: a paused entrance
+ * animation left them at opacity 0 (only the scrim showed). They appear at
+ * once, without animations the busy GPU would have to composite. */
+.fx-paused #sidebar, .fx-paused #sidebar *, .fx-paused .panel, .fx-paused .panel * { -webkit-animation:none !important; animation:none !important; -webkit-transition:none !important; transition:none !important; }
 
 /* ---------- Transport (TV remote drives the sender) ---------- */
 .transport { margin-top:34px; height:96px; }
@@ -313,6 +317,9 @@ button.nav.pressed { -webkit-animation:none; animation:none; }
 .tbtn:focus { outline:none; background:rgba(255,255,255,.18); -webkit-transform:scale(1.12); transform:scale(1.12); }
 .tbtn.main:focus { background:#fff; box-shadow:0 0 0 5px rgba(255,255,255,.35),0 16px 44px rgba(0,0,0,.4); }
 .tbtn.pressed { -webkit-animation:press .22s ease-out; animation:press .22s ease-out; }
+
+/* Screen fit, shown for a moment when the green button changes it. */
+#fit-hud { position:absolute; z-index:30; left:710px; top:34px; width:500px; height:64px; line-height:64px; border-radius:32px; text-align:center; font-size:25px; font-weight:600; color:#fff; background:rgba(28,28,30,.86); }
 
 /* ---------- Volume indicator (Apple style) ---------- */
 #volume-hud { position:absolute; z-index:30; left:760px; top:34px; width:400px; height:64px; padding:0 26px 0 72px; border-radius:32px;

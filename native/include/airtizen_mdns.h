@@ -16,6 +16,9 @@ int airtizen_mdns_start(const char *device_name, const char *device_id, unsigned
 const char *airtizen_mdns_last_error(void);
 void airtizen_mdns_stop(void);
 int airtizen_mdns_is_running(void);
+/* The receiver's IPv4 address; 0 when known. */
+struct in_addr;
+int airtizen_mdns_address(struct in_addr *out);
 void airtizen_mdns_identity(char *name, size_t name_size, char *id, size_t id_size);
 
 #ifdef __cplusplus

@@ -198,7 +198,7 @@ class DirectVideo(unittest.TestCase):
                 urllib.request.urlopen(photo, timeout=3).close()
                 expect(ui.locator('#photo-overlay')).to_be_visible()
                 expect(ui.locator('#photo-b')).to_have_js_property('naturalWidth', 64)
-                expect(module).to_have_css('width', '1px')
+                expect(module).to_have_css('left', '-1920px')
                 location='http://127.0.0.1:'+str(server.server_port)+'/tests/fixtures/shared-av.mp4'
                 play=urllib.request.Request('http://127.0.0.1:5000/play', data=plistlib.dumps({'Content-Location':location}, fmt=plistlib.FMT_BINARY),
                                            headers={'Content-Type':'application/x-apple-binary-plist'})
@@ -211,19 +211,19 @@ class DirectVideo(unittest.TestCase):
                 expect(ui.locator('#share-overlay')).not_to_be_visible()
                 expect(module).to_have_css('width', '1920px')
                 ui.evaluate("nativeVideoState('idle')")
-                expect(module).to_have_css('width', '1px')
+                expect(module).to_have_css('left', '-1920px')
                 self.assertFalse(ui.evaluate('AirTizenVideo.isActive()'))
                 # Observe the fallback media request; desktop Chrome need not
                 # implement the Samsung native HLS player or keep it playing.
                 with page.expect_request(BASE+'/video/live.m3u8*'):
                     ui.evaluate("nativeVideoState('error')")
                 self.assertEqual(ui.evaluate('AirTizenVideo.debugSnapshot().mode'), 'native-hls-fallback')
-                self.assertEqual(ui.evaluate('nativeCommands'), ['airtizen-video-on', 'airtizen-video-off'])
+                self.assertEqual(ui.evaluate('nativeCommands'), ['airtizen-video-on', 'airtizen-video-pace-menu', 'airtizen-video-pace-full', 'airtizen-video-off'])
                 with self.get('/stop', method='POST'):
                     pass
                 expect(ui.locator('#mirror-video')).not_to_have_attribute('src', re.compile('.+'))
                 ui.evaluate("AirTizenVideo.stop(); nativeVideoState('playing')")
-                expect(module).to_have_css('width', '1px')
+                expect(module).to_have_css('left', '-1920px')
                 self.assertFalse(ui.evaluate('AirTizenVideo.isActive()'))
                 self.assertEqual(errors, [])
             finally:

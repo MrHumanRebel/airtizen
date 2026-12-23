@@ -294,4 +294,43 @@ start = mirror.index('static THREAD_RETVAL\nraop_rtp_mirror_thread(void *arg)')
 end = mirror.index('\nvoid\nraop_rtp_start_mirror(', start)
 mirror = mirror[:start] + '#include "airtizen_mirror_receive.inc"\n' + mirror[end:]
 mirror = mirror.replace('if (raop_rtp_mirror->callbacks.disconnected != NULL) {', 'if (raop_rtp_mirror->callbacks.video_flush) raop_rtp_mirror->callbacks.video_flush(raop_rtp_mirror->callbacks.cls);\n    if (raop_rtp_mirror->callbacks.disconnected != NULL) {')
+# Stopping closed the timing socket while its thread was still using it. When
+# the TV stops, that thread sleeps between replies; when the sender stops, no
+# reply comes, the thread polls continuously and used the closed descriptor
+# (FD_SET(-1), or a number reused by another connection): the receiver died or
+# hung with the last picture on screen. The threads now end first, and the
+# picture goes away before anything that may wait.
+early_close = """    if (raop_rtp_mirror->mirror_data_sock != -1) {
+        closesocket(raop_rtp_mirror->mirror_data_sock);
+        raop_rtp_mirror->mirror_data_sock = -1;
+    }
+    if (raop_rtp_mirror->mirror_time_sock != -1) {
+        closesocket(raop_rtp_mirror->mirror_time_sock);
+        raop_rtp_mirror->mirror_time_sock = -1;
+    }
+"""
+start = mirror.index('void raop_rtp_mirror_stop(')
+stop = mirror[start:]
+assert stop.count(early_close) == 1
+stop = stop.replace(early_close, """    if (raop_rtp_mirror->callbacks.video_flush) raop_rtp_mirror->callbacks.video_flush(raop_rtp_mirror->callbacks.cls);
+""", 1)
+time_join = "    THREAD_JOIN(raop_rtp_mirror->thread_time);\n"
+assert stop.count(time_join) == 1
+stop = stop.replace(time_join, time_join + "\n" + early_close, 1)
+mirror = mirror[:start] + stop
+# Wait for a reply with a bounded select; errors and short packets are retried.
+old_wait = """        if (ret == 0) {
+            /* Timeout happened */
+            sleepms(10);  // Reduced from 1000ms to 10ms to minimize video latency
+            continue;
+        }
+"""
+assert mirror.count(old_wait) == 1
+mirror = mirror.replace(old_wait, "        if (ret <= 0) { if (ret < 0) sleepms(50); continue; }\n")
+assert mirror.count("        tv.tv_usec = 1000;\n") == 1
+mirror = mirror.replace("        tv.tv_usec = 1000;\n", "        tv.tv_usec = 250000;\n")
+mirror = mirror.replace("    unsigned int packetlen;\n    int first = 0;", "    int packetlen;\n    int first = 0;")
+old_reply = "        // 16-24 The time when the system clock was last set or updated\n"
+assert mirror.count(old_reply) == 1
+mirror = mirror.replace(old_reply, "        if (packetlen < 48) { sleepms(50); continue; }\n" + old_reply)
 write("raop_rtp_mirror.generated.c", mirror)

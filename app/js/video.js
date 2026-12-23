@@ -66,17 +66,22 @@
 (function (global) {
   'use strict';
   var module, container, timer, attachTimer, active = false, stopped = true, initialized = false;
-  var attached = false, sharedActive = false, player = null, mode = 'direct-ppapi', last = {}, epoch = 0;
+  var attached = false, sharedActive = false, player = null, mode = 'direct-ppapi', last = {}, epoch = 0, fit = 'zoom';
   function log(message) { if (global.AirTizenBridge) global.AirTizenBridge.log(message); }
-  var sized = null;
+  var shown = null, large = false;
+  /* The plugin grows to full screen once, for the first picture, and keeps that
+   * size: resizing it resets its video view and can freeze the TV app. To hide
+   * it, it moves off the screen. */
   function size(full) {
-    if (!container || !module) return;
-    /* Only on a change: resizing the embed resets the plugin's video view. */
-    if (sized === full && sized !== null) return;
-    sized = full;
-    container.style.position = 'absolute'; container.style.left = '0'; container.style.top = '0'; container.style.zIndex = full ? '5' : '';
-    container.style.width = full ? '1920px' : '1px'; container.style.height = full ? '1080px' : '1px';
-    module.setAttribute('width', full ? '1920' : '1'); module.setAttribute('height', full ? '1080' : '1');
+    if (!container || !module || shown === full) return;
+    shown = full;
+    if (full && !large) {
+      large = true;
+      container.style.width = '1920px'; container.style.height = '1080px';
+      module.setAttribute('width', '1920'); module.setAttribute('height', '1080');
+    }
+    container.style.position = 'absolute'; container.style.top = '0'; container.style.zIndex = full ? '5' : '';
+    container.style.left = full || !large ? '0' : '-1920px';
   }
   function updateShared(result) {
     /* Both sessions must receive inactive states when switching media types. */
@@ -124,18 +129,19 @@
     if (value.state === 'playing') {
       active = true; size(!sharedActive);
       if (value.frames === 1) log('Direct hardware video playing');
-    } else if (value.state === 'idle') { active = false; size(false); }
+    } else if (value.state === 'parked' || value.state === 'idle') { active = false; size(false); }
     else if (value.state === 'error') useFallback('code=' + value.code);
   }
   function attach() {
     if (stopped || player || attached) return;
-    module = document.querySelector('#receiver-module embed'); container = document.getElementById('receiver-module'); sized = null;
+    module = document.querySelector('#receiver-module embed'); container = document.getElementById('receiver-module'); shown = null;
     if (!module || !global.AirTizenEmbedded || global.AirTizenEmbedded.phase !== 'loaded') {
       if (global.AirTizenEmbedded && global.AirTizenEmbedded.phase === 'failed') { log('Direct video waiting stopped: embedded receiver failed'); return; }
       attachTimer = setTimeout(attach, 100); return;
     }
     if (typeof module.postMessage !== 'function') { useFallback('module messaging unavailable'); return; }
     module.addEventListener('message', message); attached = true;
+    if (fit !== 'zoom') module.postMessage('airtizen-video-fit-' + fit); /* zoom is the receiver's default */
     module.postMessage('airtizen-video-on'); log('Direct hardware video enabled');
   }
   global.AirTizenVideo = {
@@ -162,6 +168,10 @@
       sharedActive = false;
     },
     isActive: function () { return (player ? player.isActive() : active) || sharedActive; },
+    /* original, zoom or stretch, for pictures squarer than the TV (iPad). */
+    setFit: function (value) { if (value === fit) return; fit = value; if (module && attached) module.postMessage('airtizen-video-fit-' + value); },
+    /* Fewer mirrored frames while the menu is open, so the TV can draw it. */
+    menu: function (open) { if (module && attached) module.postMessage(open ? 'airtizen-video-pace-menu' : 'airtizen-video-pace-full'); },
     debugSnapshot: function () { return {mode:mode, active:active, stopped:stopped, metrics:last, fallback:player ? player.debugSnapshot() : null}; }
   };
 })(window);

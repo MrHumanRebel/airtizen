@@ -86,6 +86,7 @@ add_library(airtizen_core STATIC
   src/airtizen_eq.c
   src/airtizen_hls.c
   src/airtizen_dacp.c
+  src/airtizen_govee.c
   src/airtizen_apple_challenge.c
   src/airtizen_json.c
   src/airtizen_alac.c
@@ -185,6 +186,11 @@ if(BUILD_TESTING AND NOT AIRTIZEN_BUILD_TIZEN_SERVICE AND NOT AIRTIZEN_BUILD_NAC
   target_link_libraries(airtizen_hls_test PRIVATE Threads::Threads)
   target_compile_options(airtizen_hls_test PRIVATE -UNDEBUG)
   add_test(NAME airplay_hls_youtube COMMAND airtizen_hls_test)
+  add_executable(airtizen_govee_test ../tests/test_govee.c)
+  target_link_libraries(airtizen_govee_test PRIVATE Threads::Threads m)
+  target_compile_options(airtizen_govee_test PRIVATE -UNDEBUG)
+  add_test(NAME govee_album_lights COMMAND airtizen_govee_test)
+  set_tests_properties(govee_album_lights PROPERTIES TIMEOUT 60)
   add_executable(airtizen_dacp_test ../tests/test_dacp.c src/airtizen_dacp.c)
   target_link_libraries(airtizen_dacp_test PRIVATE Threads::Threads)
   target_compile_options(airtizen_dacp_test PRIVATE -UNDEBUG)

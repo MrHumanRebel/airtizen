@@ -55,7 +55,7 @@
     container.style.width = '1px'; container.style.height = '1px';
     container.addEventListener('load', function () { state.phase = 'loaded'; }, true);
     container.addEventListener('error', function () { fail('The bundled native receiver could not load: ' + (module.lastError || 'NaCl unavailable')); }, true);
-    container.addEventListener('crash', function () { fail('The bundled native receiver stopped unexpectedly.'); }, true);
+    container.addEventListener('crash', function () { fail('The bundled native receiver stopped unexpectedly.'); if (global.AirTizenBridge) global.AirTizenBridge.restart('the receiver crashed'); }, true);
     /* Status pushed by the receiver when something changes (replaces polling). */
     container.addEventListener('message', function (event) {
       var data = event.data;

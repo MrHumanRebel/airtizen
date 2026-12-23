@@ -343,6 +343,11 @@ static int query_matches(const unsigned char *packet, size_t size) {
     return 0;
 }
 
+int airtizen_mdns_address(struct in_addr *out) {
+    pthread_mutex_lock(&g_identity_lock); *out = g_address; pthread_mutex_unlock(&g_identity_lock);
+    return out->s_addr ? 0 : -1;
+}
+
 int airtizen_mdns_send_query(const unsigned char *packet, size_t size) {
     struct sockaddr_in to;
     if (!g_running || g_sock < 0 || !packet || size < 12 || size > AIRTIZEN_MDNS_MAX) return -1;

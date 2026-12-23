@@ -16,10 +16,15 @@
   }
 
   var logging = false; /* Developer mode only: no log work on the TV otherwise */
+  var lastLogKey = 'airtizen.last-log', previousLog = '';
+  try { previousLog = global.localStorage.getItem(lastLogKey) || ''; } catch (ignore) {}
+  function fullLog(remote) { return (remote || []).concat(logLines, previousLog ? ['', '--- previous session ---', previousLog] : []).join('\n'); }
   function log(msg){
     if (!logging) return;
     logLines.push(now() + ' ' + msg);
     if (logLines.length > 220) logLines.shift();
+    /* Kept across a restart: a frozen TV can only be read afterwards. */
+    try { global.localStorage.setItem(lastLogKey, logLines.slice(-40).join('\n')); } catch (ignore) {}
   }
 
   function copyStatus(src) {
@@ -174,7 +179,8 @@
    * the native ring); Developer mode keeps logging afterwards. */
   NativeBridge.prototype.deleteLogs = function(cb){
     var self = this, keep = logging;
-    logLines = []; self.remoteLogs = [];
+    logLines = []; self.remoteLogs = []; previousLog = '';
+    try { global.localStorage.removeItem(lastLogKey); } catch (ignore) {}
     xhrJson('POST', '/logging/0', null, function(res){
       if (!keep) { if (cb) cb(res); return; }
       xhrJson('POST', '/logging/1', null, function(again){ if (cb) cb(again); });
@@ -182,11 +188,17 @@
   };
 
   NativeBridge.prototype.eq = function(settings, cb){
-    if (!/^[01],-?\d{1,3}(,-?\d{1,3}){32}(,[01],[01])?$/.test(settings)) { if (cb) cb({ok:false,error:'invalid eq settings'}); return; }
+    if (!/^[01],-?\d{1,3}(,-?\d{1,3}){32}(,[01],[01](,\d{1,3})?)?$/.test(settings)) { if (cb) cb({ok:false,error:'invalid eq settings'}); return; }
     xhrJson('POST', '/eq/' + settings, null, function(res){
       if (!res || !res.ok) log('eq update failed: ' + (res && res.error ? res.error : 'unknown'));
       if (cb) cb(res || {ok:false});
     });
+  };
+
+  /* Settings and colours for the room light; null only asks for its state. */
+  NativeBridge.prototype.lights = function(settings, cb){
+    if (settings !== null && !/^[0-2],\d{1,3},[0-7](,[0-9a-f]{6}){0,6}$/.test(settings)) { if (cb) cb({ok:false}); return; }
+    xhrJson(settings === null ? 'GET' : 'POST', '/lights' + (settings === null ? '' : '/' + settings), null, function(res){ if (cb) cb(res || {ok:false}); });
   };
 
   /* Full status (with the native log ring) only while diagnostics are open;
@@ -198,7 +210,7 @@
     var now = new Date().getTime();
     /* Pushed status is current while the receiver keeps its heartbeat. */
     var pushed = self.pushAt && now - self.pushAt < 3500 && !self.wantLogs;
-    if (cb && self.cached && !self.fresh && (pushed || now - self.cachedAt < 150)) { self.cached.log = logging ? (self.remoteLogs || []).concat(logLines).join('\n') : ''; cb(self.cached); return; }
+    if (cb && self.cached && !self.fresh && (pushed || now - self.cachedAt < 150)) { self.cached.log = logging ? fullLog(self.remoteLogs) : ''; cb(self.cached); return; }
     self.fresh = false;
     if (cb) self.statusWaiters.push(cb);
     if (self.statusRequestInFlight) return;
@@ -206,7 +218,7 @@
     function finish(result) {
       var callbacks = self.statusWaiters, i;
       self.statusWaiters = []; self.statusRequestInFlight = false;
-      result.log = logging ? (self.remoteLogs || []).concat(logLines).join('\n') : '';
+      result.log = logging ? fullLog(self.remoteLogs) : '';
       self.cached = result; self.cachedAt = new Date().getTime();
       for (i = 0; i < callbacks.length; i++) callbacks[i](result);
     }
@@ -236,7 +248,7 @@
     try { res = JSON.parse(json); } catch (ignore) { return; }
     if (!res || !res.ok) return;
     var result = this.applyRuntimeResult(res, 'push');
-    result.log = logging ? (this.remoteLogs || []).concat(logLines).join('\n') : '';
+    result.log = logging ? fullLog(this.remoteLogs) : '';
     this.cached = result; this.cachedAt = this.pushAt;
     if (this.onPushVideo) this.onPushVideo(result);
     if (this.onPush) this.onPush(result);
@@ -255,7 +267,18 @@
     });
   };
 
-  NativeBridge.prototype.clearLog = function(){ logLines = []; log('log cleared'); };
+  NativeBridge.prototype.clearLog = function(){ logLines = []; previousLog = ''; log('log cleared'); };
   NativeBridge.prototype.log = log;
+  /* The receiver reports at least every 2 s. If it crashed or stays silent
+   * while this page keeps running, the picture on screen is dead: start over.
+   * Ticks are counted, not clock time, so a TV that was asleep is no reason. */
+  var silent = 0, seen = 0, uptime = 0;
+  NativeBridge.prototype.restart = function(reason){ log('restarting the app: ' + reason); if (uptime >= 10) global.location.reload(); };
+  setInterval(function () {
+    var bridge = global.AirTizenBridge, at = bridge.pushAt || 0;
+    uptime++;
+    if (!at) return;
+    if (at !== seen) { seen = at; silent = 0; } else if (++silent === 6) bridge.restart('the receiver stopped responding');
+  }, 2000);
   global.AirTizenBridge = new NativeBridge();
 })(window);
