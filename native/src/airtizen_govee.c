@@ -23,6 +23,7 @@
 #define ZONES 10
 #define LIGHTS 8
 #define FRAME_MS 80
+#define ASLEEP_S 3 /* a longer gap means the TV suspended the app */
 
 void airtizen_core_note(const char *message);
 int airtizen_mdns_address(struct in_addr *out);
@@ -193,12 +194,12 @@ static void show(int fd) {
     for (i = 0; i < ZONES; ++i) { zone[i][0] = before.r; zone[i][1] = before.g; zone[i][2] = before.b; }
     now = before; last = heard = seconds();
     for (;;) {
-        unsigned char data[2 + ZONES * 3]; double t = seconds(), dt = t - last; int mode, changed;
+        unsigned char data[2 + ZONES * 3]; double t = seconds(), dt = t - last; int mode, changed, slept = dt < 0 || dt > ASLEEP_S;
         last = t; if (dt < 0 || dt > 1) dt = FRAME_MS / 1000.0;
         pthread_mutex_lock(&g_lock);
         mode = g_mode; count = g_count; brightness = g_brightness; changed = g_light != picked; memcpy(colors, g_colors, sizeof(colors));
         pthread_mutex_unlock(&g_lock);
-        if (mode != 2 || changed) break;
+        if (mode != 2 || changed || slept) break;
         if (t - asked > 3 || t < asked) { asked = t; send_to(fd, target.address, LIGHT_PORT, "{\"msg\":{\"cmd\":\"devStatus\",\"data\":{}}}"); }
         /* Switched off by the user: leave it off until it is switched on again. */
         if (!now.on) {
@@ -238,8 +239,11 @@ static void show(int fd) {
     }
 }
 static int open_socket(void) {
-    struct sockaddr_in any; unsigned int ttl = 2; int fd = socket(AF_INET, SOCK_DGRAM, 0);
+    struct sockaddr_in any; unsigned int ttl = 2; int yes = 1, fd = socket(AF_INET, SOCK_DGRAM, 0);
     if (fd < 0) return -1;
+    /* Shared with other light apps on the TV: replies reach whichever opened it
+     * last, even if the other one was suspended before it could close. */
+    (void)setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes));
     memset(&any, 0, sizeof(any)); any.sin_family = AF_INET; any.sin_port = htons(REPLY_PORT); any.sin_addr.s_addr = htonl(INADDR_ANY);
     if (bind(fd, (struct sockaddr *)&any, sizeof(any))) { close(fd); return -1; }
     (void)setsockopt(fd, IPPROTO_IP, IP_MULTICAST_TTL, &ttl, sizeof(ttl));
@@ -256,18 +260,23 @@ static void *worker(void *unused) {
         if (fd < 0 && (fd = open_socket()) < 0) {
             snprintf(note, sizeof(note), "Govee: UDP port %d unavailable errno=%d", REPLY_PORT, errno);
             if (reported != -2) airtizen_core_note(note);
-            reported = -2; set_state("none"); sleep(5); continue;
+            reported = -2; set_state("none"); sleep(1); continue;
         }
         if (!count) count = search(fd);
         if (count != reported) { snprintf(note, sizeof(note), "Govee: %d light(s) found", count); airtizen_core_note(note); reported = count; }
         if (!count) {
             int i;
             set_state("none");
+            close(fd); fd = -1;
             for (i = 0; i < 50 && mode_now(); ++i) usleep(200000);
             continue;
         }
         if (mode_now() == 2) show(fd);
-        else { set_state("ready"); usleep(200000); }
+        else if (mode_now()) set_state("ready");
+        /* Kept open only while in use: another light app may need the port, and
+         * after a suspension the old socket no longer gets the replies. */
+        close(fd); fd = -1;
+        if (mode_now() == 1) usleep(200000);
     }
     return NULL;
 }

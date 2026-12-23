@@ -3,7 +3,7 @@
 (function (global) {
   'use strict';
   var on = false, brightness = 100, light = 0, palette = [], music = false, connected = false;
-  var steady = 0, quiet = 0, sent = '', failures = 0, open = false, info = null, busy = false;
+  var steady = 0, quiet = 0, sent = '', failures = 0, open = false, info = null, busy = 0;
   function $(id) { return document.getElementById(id); }
   function text(id, value) { var el = $(id); if (el && el.textContent !== value) el.textContent = value; }
   function hex(v) { v = Math.max(0, Math.min(255, Math.round(v))); return (v < 16 ? '0' : '') + v.toString(16); }
@@ -44,7 +44,7 @@
 
   function wanted() {
     var mode = 0;
-    if (on) {
+    if (on && !document.hidden) {
       if (palette.length && (steady >= 2 || (showing() && music))) mode = 2;
       else if (palette.length && showing() && connected && quiet < 15) mode = 2; /* a pause or a track change */
       else if (open) mode = 1;
@@ -72,10 +72,12 @@
     text('lights-note', describe());
   }
   function send(value) {
-    if (busy || !global.AirTizenBridge) return;
-    busy = true;
+    var id, now = Date.now();
+    /* An answer can get lost when the TV suspends the app in the middle. */
+    if ((busy && now >= busy && now - busy < 5000) || !global.AirTizenBridge) return;
+    id = busy = now;
     global.AirTizenBridge.lights(value, function (res) {
-      busy = false;
+      if (busy === id) busy = 0;
       if (res && res.ok) { if (value !== null) sent = value; failures = 0; info = res; }
       else if (++failures > 3) info = null;
       render();
@@ -97,7 +99,7 @@
       if (saved) { on = saved[1] === '1'; brightness = Number(saved[2]); light = Number(saved[3]); }
       render(); setInterval(tick, 1000);
       /* Leaving the app: give the light back. */
-      document.addEventListener('visibilitychange', function () { if (document.hidden) global.AirTizenLights.release(); }, false);
+      document.addEventListener('visibilitychange', function () { if (document.hidden) global.AirTizenLights.release(); else { busy = 0; sent = '?'; tick(true); } }, false);
     },
     /* playing: music plays and nothing else is on screen. */
     update: function (playing, isConnected, musicScreen) {
@@ -107,7 +109,7 @@
       if (stop) tick(true);
     },
     cover: cover,
-    release: function () { steady = 0; quiet = 99; music = false; if (showing()) { busy = false; send('0,' + brightness + ',' + light); } },
+    release: function () { steady = 0; quiet = 99; music = false; if (sent && sent.charAt(0) !== '0') { busy = 0; send('0,' + brightness + ',' + light); } },
     panel: function (shown) { if (open === shown) return; open = shown; tick(true); },
     toggle: function () { on = !on; info = null; changed(); },
     nextBrightness: function () { brightness = brightness === 100 ? 60 : brightness === 60 ? 30 : 100; changed(); },
