@@ -152,7 +152,8 @@ class Runtime(unittest.TestCase):
         control = {'X-AirTizen-Control': '1'}
         self.assertEqual(http('/status')[1]['audio']['output'], 'pcm')
         self.assertEqual(http('/audio/state')[1], {'available': False, 'generation': 0, 'start': 1, 'latest': 0, 'codec': ''})
-        for missing in ('/audio/init', '/audio/segment/1', '/audio/segment/x'):
+        self.assertEqual(http('/audio/state?generation=0&position=1500')[1]['available'], False)
+        for missing in ('/audio/init', '/audio/segment/1', '/audio/segment/x', '/audio/state?position=1'):
             self.assertEqual(http(missing)[0], 404)
         self.assertEqual(http('/output/ac3-4.1', 'POST')[0], 403)
         for invalid in ('/output/ac3', '/output/dts-7.1', '/output/'):

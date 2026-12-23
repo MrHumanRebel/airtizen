@@ -37,6 +37,13 @@ int airtizen_bitstream_stream(unsigned *generation, unsigned long long *start, u
 /* A copy of the init segment (init nonzero) or fragment seq for the caller to
  * free(), and the generation it belongs to. Returns its size, or 0. */
 size_t airtizen_bitstream_copy(int init, unsigned long long seq, uint8_t **data, unsigned *generation);
+/* The page's media player is at position_ms of stream generation. */
+void airtizen_bitstream_position(unsigned generation, long long position_ms);
+/* What plays now, by the last position report (at most 0.5 s old): the last
+ * frames of dry mono (the visualizer) and the processed stereo played since
+ * the previous call, up to front_max frames (the output meter). Returns
+ * frames, or 0 when nothing plays. */
+size_t airtizen_bitstream_tap(int16_t *dry, size_t frames, int16_t *front, size_t front_max, size_t *front_frames);
 #ifdef __cplusplus
 }
 #endif

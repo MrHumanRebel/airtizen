@@ -6,6 +6,7 @@
 #include <math.h>
 #include <pthread.h>
 #include <stdio.h>
+#include <time.h>
 #include <stdlib.h>
 #include <string.h>
 #ifndef M_PI
@@ -27,6 +28,9 @@
 /* Stream: 256 ms fMP4 fragments, the last 64 (16 s) kept for the page. */
 #define FRAGMENT_FRAMES 12288
 #define PARTS 64
+/* What the media player is playing, for the visualizer and output meter:
+ * 2.7 s of dry mono and processed stereo, indexed by stream frame. */
+#define HISTORY 131072
 
 typedef struct { double b0, b1, b2, a1, a2, z1, z2; } biquad;
 enum { PCM, AC3, DTS };
@@ -63,6 +67,15 @@ static struct { uint8_t *data; size_t size; unsigned long long seq; } g_parts[PA
 static uint8_t *g_init; static size_t g_init_size;
 static unsigned g_generation; static unsigned long long g_latest;
 static const char *g_mime = "";
+static int16_t g_hist_dry[HISTORY], g_hist_front[HISTORY * 2];
+static unsigned long long s_written, g_written, g_play_frame, g_tapped;
+static unsigned g_play_generation; static uint64_t g_play_at;
+#ifdef __native_client__
+uint64_t airtizen_nacl_now_us(void);
+static uint64_t now_us(void) { return airtizen_nacl_now_us(); }
+#else
+static uint64_t now_us(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (uint64_t)t.tv_sec * 1000000ULL + (uint64_t)t.tv_nsec / 1000; }
+#endif
 
 int airtizen_bitstream_set(const char *name) {
     static const char *names[] = { "pcm", "ac3-2.1", "ac3-4.1", "dts-2.1", "dts-4.1" };
@@ -117,12 +130,12 @@ static void clear_stream(void) {
     int i;
     pthread_mutex_lock(&g_stream_lock);
     for (i = 0; i < PARTS; ++i) { free(g_parts[i].data); g_parts[i].data = NULL; g_parts[i].size = 0; g_parts[i].seq = 0; }
-    free(g_init); g_init = NULL; g_init_size = 0; g_latest = 0; g_mime = "";
+    free(g_init); g_init = NULL; g_init_size = 0; g_latest = 0; g_mime = ""; g_written = g_tapped = 0; g_play_at = 0;
     pthread_mutex_unlock(&g_stream_lock);
 }
 static void close_mux(void) {
     if (s_mux) { if (s_mux->pb) { av_freep(&s_mux->pb->buffer); avio_context_free(&s_mux->pb); } avformat_free_context(s_mux); s_mux = NULL; }
-    free(s_pending); s_pending = NULL; s_pending_size = 0; s_write_failed = 0; s_pts = 0; s_in_fragment = 0;
+    free(s_pending); s_pending = NULL; s_pending_size = 0; s_write_failed = 0; s_pts = 0; s_in_fragment = 0; s_written = 0;
 }
 static void close_encoder(void) { close_mux(); clear_stream(); avcodec_free_context(&s_codec); av_frame_free(&s_frame); av_packet_free(&s_packet); }
 static int collect(void *opaque, const uint8_t *data, int size) {
@@ -200,6 +213,29 @@ int airtizen_bitstream_stream(unsigned *generation, unsigned long long *start, u
     pthread_mutex_unlock(&g_stream_lock);
     return ok;
 }
+void airtizen_bitstream_position(unsigned generation, long long position_ms) {
+    pthread_mutex_lock(&g_stream_lock);
+    if (generation == g_generation && position_ms >= 0) { g_play_generation = generation; g_play_frame = (unsigned long long)position_ms * RATE / 1000; g_play_at = now_us(); }
+    pthread_mutex_unlock(&g_stream_lock);
+}
+size_t airtizen_bitstream_tap(int16_t *dry, size_t frames, int16_t *front, size_t front_max, size_t *front_frames) {
+    unsigned long long at, from; uint64_t now = now_us(); size_t i, n = 0;
+    *front_frames = 0;
+    pthread_mutex_lock(&g_stream_lock);
+    /* A report older than half a second: paused, stalled or gone. */
+    if (g_play_at && g_play_generation == g_generation && now - g_play_at < 500000 && g_init) {
+        at = g_play_frame + (now - g_play_at) * RATE / 1000000;
+        if (at > g_written) at = g_written;
+        if (at >= frames && at + HISTORY - RATE / 2 > g_written) {
+            for (i = 0; i < frames; ++i) dry[i] = g_hist_dry[(at - frames + i) % HISTORY];
+            from = g_tapped > at || g_tapped + front_max < at ? at - (front_max < at ? front_max : at) : g_tapped;
+            for (; from < at; ++from, ++*front_frames) { front[*front_frames * 2] = g_hist_front[from % HISTORY * 2]; front[*front_frames * 2 + 1] = g_hist_front[from % HISTORY * 2 + 1]; }
+            g_tapped = at; n = frames;
+        }
+    }
+    pthread_mutex_unlock(&g_stream_lock);
+    return n;
+}
 size_t airtizen_bitstream_copy(int init, unsigned long long seq, uint8_t **data, unsigned *generation) {
     const uint8_t *from = NULL; size_t size = 0;
     *data = NULL;
@@ -263,6 +299,7 @@ static int encode(airtizen_bitstream_sink sink, void *opaque) {
         }
     }
     if (avcodec_send_frame(s_codec, s_frame) < 0) return -1;
+    pthread_mutex_lock(&g_stream_lock); g_written = s_written; pthread_mutex_unlock(&g_stream_lock);
     while ((rc = avcodec_receive_packet(s_codec, s_packet)) == 0) {
         int ok = mux_packet() == 0 && sink(s_dry, s_front, s_period, opaque) == 0;
         av_packet_unref(s_packet);
@@ -290,6 +327,10 @@ static int put(float l, float r, float dl, float dr, airtizen_bitstream_sink sin
     } else s_buf[4][i] = s_buf[5][i] = 0;
     s_front[i * 2] = pcm16(l); s_front[i * 2 + 1] = pcm16(r);
     s_dry[i * 2] = pcm16(dl); s_dry[i * 2 + 1] = pcm16(dr);
+    /* Published per encoded frame (g_written), so readers never see a half-written one. */
+    g_hist_dry[s_written % HISTORY] = pcm16(0.5 * (dl + dr));
+    g_hist_front[s_written % HISTORY * 2] = s_front[i * 2]; g_hist_front[s_written % HISTORY * 2 + 1] = s_front[i * 2 + 1];
+    ++s_written;
     if (++s_fill < s_period) return 0;
     s_fill = 0;
     return encode(sink, opaque);

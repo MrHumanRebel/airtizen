@@ -82,7 +82,9 @@
   }
   function poll() {
     var token = epoch;
-    request('/audio/state', false, token, function (state) {
+    /* The play position lets the receiver's visualizer and meter show what plays now. */
+    var at = generation !== -1 && audio && !audio.paused ? '?generation=' + generation + '&position=' + Math.round(audio.currentTime * 1000) : '';
+    request('/audio/state' + at, false, token, function (state) {
       if (!state || !state.available) { if (generation !== -1) dispose(); schedule(500); return; }
       if (state.generation !== generation) { begin(state); return; }
       if (!source || source.updating) { schedule(50); return; }

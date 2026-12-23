@@ -141,9 +141,9 @@ static int write_all(const void *pcm, const void *dry, size_t bytes) {
     }
     return 0;
 }
+/* The visualizer and meter follow the media player instead (airtizen_bitstream_tap). */
 static int bitstream_sink(const int16_t *dry, const int16_t *front, size_t frames, void *opaque) {
-    (void)opaque; (void)dry;
-    airtizen_audio_meter(front, frames);
+    (void)opaque; (void)dry; (void)front; (void)frames;
     return 0;
 }
 static int g_bitstream_on;

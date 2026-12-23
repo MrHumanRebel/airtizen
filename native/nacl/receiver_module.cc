@@ -5,6 +5,7 @@
 #include "airtizen_capabilities.h"
 #include "airtizen_video.h"
 #include "audio_queue.h"
+#include "airtizen_bitstream.h"
 #include "video_host.h"
 #include <nacl_io/nacl_io.h>
 #include <ppapi/cpp/audio.h>
@@ -45,7 +46,15 @@ class AudioHost {
     pthread_mutex_unlock(&mutex_);return 0;
   }
   int Write(const void *pcm,const void *dry,size_t bytes){return airtizen_audio_queue_write_dry(&queue_,pcm,dry,bytes);}
-  int Levels(uint8_t *levels){return rate_ && airtizen_audio_queue_levels(&queue_,rate_,levels);}
+  int Levels(uint8_t *levels){
+    /* Dolby Digital / DTS: the TV's media player plays; follow its position. */
+    static int16_t dry[AIRTIZEN_AUDIO_TAP],front[2400*2];size_t frames=0;
+    if(airtizen_bitstream_tap(dry,AIRTIZEN_AUDIO_TAP,front,2400,&frames)){
+      airtizen_audio_queue_tap_set(&queue_,dry);airtizen_audio_queue_meter_feed(&queue_,front,frames);
+      return airtizen_audio_queue_levels(&queue_,48000,levels);
+    }
+    return rate_ && airtizen_audio_queue_levels(&queue_,rate_,levels);
+  }
   size_t Meter(int peak[2],int *rms){return airtizen_audio_queue_meter(&queue_,peak,rms);}
   void MeterFeed(const int16_t *stereo,size_t frames){airtizen_audio_queue_meter_feed(&queue_,stereo,frames);}
   unsigned long Underruns(){pthread_mutex_lock(&queue_.mutex);unsigned long n=(unsigned long)queue_.underruns;pthread_mutex_unlock(&queue_.mutex);return n;}

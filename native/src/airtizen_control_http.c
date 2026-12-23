@@ -134,7 +134,9 @@ static void handle_client(int fd) {
     {int parsed=0;hls_segment=sscanf(path,"/video/hls/%u/%llu/%llu%n",&hls_generation,&hls_first,&hls_last,&parsed)==3 && !path[parsed];}
     {int parsed=0;hls_init=sscanf(path,"/video/hls/%u/init%n",&hls_generation,&parsed)==1 && parsed>0 && !path[parsed];}
     media_init=!strcmp(path,"/video/init");
-    audio_state=!strcmp(path,"/audio/state");audio_init=!strcmp(path,"/audio/init");
+    {unsigned g=0;long long position=-1;int parsed=0;
+     audio_state=!strcmp(path,"/audio/state");
+     if(sscanf(path,"/audio/state?generation=%u&position=%lld%n",&g,&position,&parsed)==2 && !path[parsed]){audio_state=1;airtizen_bitstream_position(g,position);}}audio_init=!strcmp(path,"/audio/init");
     {int parsed=0;audio_segment=sscanf(path,"/audio/segment/%llu%n",&audio_sequence,&parsed)==1 && parsed>15 && !path[parsed] && path[15]>='0' && path[15]<='9';}
     if(!strncmp(path,"/video/segment/",15)) {
         const char *digit=path+15;char *tail;

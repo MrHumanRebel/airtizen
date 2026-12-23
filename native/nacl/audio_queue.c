@@ -64,6 +64,9 @@ void airtizen_audio_queue_render(airtizen_audio_queue *q,void *output,size_t byt
     q->read_frame=(q->read_frame+frames)%AIRTIZEN_AUDIO_FRAMES;q->count-=frames;q->rendered_frames+=frames;
     pthread_mutex_unlock(&q->mutex);
 }
+void airtizen_audio_queue_tap_set(airtizen_audio_queue *q,const int16_t *mono) {
+    pthread_mutex_lock(&q->mutex);memcpy(q->tap,mono,sizeof(q->tap));q->tap_pos=0;pthread_mutex_unlock(&q->mutex);
+}
 void airtizen_audio_queue_meter_feed(airtizen_audio_queue *q,const int16_t *s,size_t frames) {
     size_t i;
     pthread_mutex_lock(&q->mutex);

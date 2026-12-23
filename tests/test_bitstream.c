@@ -44,6 +44,16 @@ static size_t check_stream(const char *name, const char *format) {
         free(data); ++count;
     }
     assert(!airtizen_bitstream_copy(0, latest + 1, &data, &g2) && !data);
+    {   /* The visualizer tap follows the reported play position. */
+        static int16_t dry[1024], fr[4800 * 2]; size_t got, i, peak = 0;
+        assert(!airtizen_bitstream_tap(dry, 1024, fr, 4800, &got)); /* nothing reported yet */
+        airtizen_bitstream_position(generation + 1, 1000); assert(!airtizen_bitstream_tap(dry, 1024, fr, 4800, &got));
+        airtizen_bitstream_position(generation, 1000);
+        assert(airtizen_bitstream_tap(dry, 1024, fr, 4800, &got) == 1024 && got == 4800);
+        for (i = 0; i < 1024; ++i) if ((size_t)abs(dry[i]) > peak) peak = (size_t)abs(dry[i]);
+        assert(peak > 15000 && peak < 17000); /* the 1 kHz tone at half scale */
+        assert(airtizen_bitstream_tap(dry, 1024, fr, 4800, &got) == 1024 && got < 480); /* only what played since */
+    }
     if (out) fclose(out);
     return count;
 }

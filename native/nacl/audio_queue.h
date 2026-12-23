@@ -42,6 +42,8 @@ size_t airtizen_audio_queue_meter(airtizen_audio_queue *queue, int peak_tenths[2
 /* Meter input while the output carries a bitstream (stereo frames); NULL
  * returns the meter to the rendered output. */
 void airtizen_audio_queue_meter_feed(airtizen_audio_queue *queue, const int16_t *stereo, size_t frames);
+/* Replaces the visualizer tap with AIRTIZEN_AUDIO_TAP mono frames played elsewhere. */
+void airtizen_audio_queue_tap_set(airtizen_audio_queue *queue, const int16_t *mono);
 #ifdef __cplusplus
 }
 #endif
