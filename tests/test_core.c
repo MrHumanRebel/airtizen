@@ -29,7 +29,8 @@ int airtizen_audio_write(const void *data,const void *dry,size_t bytes) {
     assert(received_bytes+n<=sizeof(received));
     memcpy((unsigned char *)received+received_bytes,data,n); received_bytes+=n; return (int)n;
 }
-void airtizen_audio_close(void) {}
+static int closes;
+void airtizen_audio_close(void) { ++closes; }
 unsigned long airtizen_audio_underruns(void) { return 0; }
 void airtizen_audio_meter(const int16_t *stereo, size_t frames) { (void)stereo; (void)frames; }
 unsigned long raop_buffer_lost_packets;
@@ -68,14 +69,16 @@ int main(void) {
     received_bytes=0; callbacks.audio_process(NULL,&audio,"Phone",NULL);
     assert(received[0]==0);
     {
-        /* Music as AC-3: 48 kHz output, IEC 61937 bursts of 1536 frames. */
+        /* Music as AC-3: the PCM output closes, the stream fills with fragments. */
         static int16_t music[2048 * 2]; int i;
         callbacks.audio_set_volume(NULL,NULL,0,NULL,NULL);
         for (i = 0; i < 2048 * 2; ++i) music[i] = (int16_t)(i * 37);
         assert(!airtizen_bitstream_set("ac3-2.1"));
-        audio.data=(unsigned short *)music; audio.data_len=sizeof(music); received_bytes=0;
-        callbacks.audio_process(NULL,&audio,"Phone",NULL);
-        assert(open_rate==48000 && received_bytes==1536*4 && (uint16_t)received[0]==0xF872 && received[1]==0x4E1F && (uint16_t)received[4]==0x0B77);
+        audio.data=(unsigned short *)music; audio.data_len=sizeof(music); received_bytes=0; open_rate=0; closes=0;
+        for (i = 0; i < 10; ++i) callbacks.audio_process(NULL,&audio,"Phone",NULL); /* 0.46 s */
+        assert(open_rate==0 && received_bytes==0 && closes==1);
+        { unsigned g; unsigned long long first, last; char codec[8];
+          assert(airtizen_bitstream_stream(&g,&first,&last,codec,sizeof(codec)) && last==1 && !strcmp(codec,"ac3")); }
         airtizen_core_snapshot(&state);assert(state.bitstream);
         /* Mirroring audio (AAC-ELD) stays PCM at its own rate. */
         callbacks.audio_format(NULL,8); received_bytes=0;

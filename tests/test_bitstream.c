@@ -1,4 +1,4 @@
-/* AC-3/DTS bitstream: IEC 61937 framing, burst rate, resampler quality. */
+/* AC-3/DTS stream: fMP4 init and fragments, frame rate, resampler quality. */
 #include "airtizen_bitstream.h"
 #include <assert.h>
 #include <math.h>
@@ -9,23 +9,43 @@
 #define M_PI 3.14159265358979323846
 #endif
 
-static size_t bursts, frames_out, front_n;
+static size_t frames_out, front_n;
 static int bad;
 static double front[48000 * 3];
-static int sink(const int16_t *burst, const int16_t *dry, const int16_t *f, size_t frames, void *opaque) {
-    const char *format = opaque; size_t i, bits;
-    uint16_t w[6]; for (i = 0; i < 6; ++i) w[i] = (uint16_t)burst[i];
+static const char *dump_dir;
+static int sink(const int16_t *dry, const int16_t *f, size_t frames, void *opaque) {
+    const char *format = opaque; size_t i;
     (void)dry;
-    if (w[0] != 0xF872 || w[1] != 0x4E1F) ++bad;
-    bits = w[3];
-    if (!strcmp(format, "ac3")) {
-        if (frames != 1536 || (w[2] & 0x1F) != 1 || w[4] != 0x0B77 || bits != 1792 * 8) ++bad; /* 448 kb/s */
-    } else if (frames != 512 || w[2] != 11 || w[4] != 0x7FFE || w[5] != 0x8001 || bits == 0 || bits / 8 + 8 > 2048) ++bad;
-    /* Everything after the payload is zero. */
-    for (i = 4 + (bits / 8 + 1) / 2; i < frames * 2; ++i) if (burst[i]) { ++bad; break; }
+    if (frames != (strcmp(format, "ac3") ? 512U : 1536U)) ++bad;
     for (i = 0; i < frames && front_n < sizeof(front) / sizeof(*front); ++i) front[front_n++] = f[i * 2] / 32768.0;
-    ++bursts; frames_out += frames;
+    frames_out += frames;
     return 0;
+}
+static unsigned be32(const uint8_t *p) { return (unsigned)p[0] << 24 | (unsigned)p[1] << 16 | (unsigned)p[2] << 8 | p[3]; }
+/* The page's view: an init segment (ftyp, moov) and 256 ms fragments (moof,
+ * mdat), each fragment carrying codec frames. Optionally written to a file. */
+static size_t check_stream(const char *name, const char *format) {
+    unsigned generation, g2; unsigned long long start, latest, seq; char mime[48]; uint8_t *data; size_t size, count = 0;
+    FILE *out = NULL;
+    assert(airtizen_bitstream_stream(&generation, &start, &latest, mime, sizeof(mime)));
+    assert(!strcmp(mime, format));
+    assert(start == 1 && latest >= 10); /* 3 s in 256 ms fragments */
+    size = airtizen_bitstream_copy(1, 0, &data, &g2);
+    assert(size > 16 && g2 == generation && !memcmp(data + 4, "ftyp", 4) && !memcmp(data + be32(data) + 4, "moov", 4));
+    if (dump_dir) { char path[512]; snprintf(path, sizeof(path), "%s/%s.mp4", dump_dir, name); out = fopen(path, "wb"); assert(out); fwrite(data, 1, size, out); }
+    free(data);
+    for (seq = start; seq <= latest; ++seq) {
+        size = airtizen_bitstream_copy(0, seq, &data, &g2);
+        assert(size > 16 && g2 == generation && !memcmp(data + 4, "moof", 4) && !memcmp(data + be32(data) + 4, "mdat", 4));
+        /* The first codec frame in mdat: AC-3 sync 0x0B77, DTS 0x7FFE8001. */
+        { const uint8_t *m = data + be32(data) + 8;
+          if (strcmp(format, "ac3")) assert(be32(m) == 0x7FFE8001U); else assert(m[0] == 0x0B && m[1] == 0x77); }
+        if (out) fwrite(data, 1, size, out);
+        free(data); ++count;
+    }
+    assert(!airtizen_bitstream_copy(0, latest + 1, &data, &g2) && !data);
+    if (out) fclose(out);
+    return count;
 }
 /* Level of everything that is not the 1 kHz tone, relative to the tone (dB). */
 static double residual(const double *x, size_t n) {
@@ -40,18 +60,20 @@ static void run(const char *name, const char *format, unsigned rate) {
     size_t n, frames = rate * 3, i;
     double tone;
     for (n = 0; n < frames; ++n) { int16_t v = (int16_t)lrint(0.5 * 32767 * sin(2 * M_PI * 1000.0 * n / rate)); pcm[n * 2] = pcm[n * 2 + 1] = v; }
-    bursts = frames_out = front_n = 0; bad = 0;
+    frames_out = front_n = 0; bad = 0;
     assert(!airtizen_bitstream_set(name) && airtizen_bitstream_wanted());
     for (i = 0; i < frames; i += 352) { size_t len = frames - i < 352 ? frames - i : 352; assert(!airtizen_bitstream_process(pcm + i * 2, pcm + i * 2, len, 2, rate, sink, (void *)format)); }
     /* 3 s of input is 144000 frames at 48 kHz, minus what is still buffered. */
     assert(!bad && frames_out > 144000 - 4096 && frames_out <= 144000);
     tone = residual(front + 4800, 96000);
-    printf("%s from %u Hz: %zu bursts, 1 kHz residual %.1f dB\n", name, rate, bursts, tone);
+    printf("%s from %u Hz: %zu fragments, 1 kHz residual %.1f dB\n", name, rate, check_stream(name, format), tone);
     assert(tone < -80); /* 16-bit output limits this to about -95 dB */
     airtizen_bitstream_reset();
+    { unsigned g; unsigned long long a, b; char m[48]; assert(!airtizen_bitstream_stream(&g, &a, &b, m, sizeof(m))); }
 }
-int main(void) {
+int main(int argc, char **argv) {
     static int16_t one[4];
+    dump_dir = argc > 1 ? argv[1] : NULL;
     assert(airtizen_bitstream_set("ac3-7.1") == -1 && airtizen_bitstream_set(NULL) == -1);
     assert(!airtizen_bitstream_set("pcm") && !airtizen_bitstream_wanted() && !strcmp(airtizen_bitstream_name(), "pcm"));
     assert(airtizen_bitstream_process(one, one, 2, 2, 44100, sink, "ac3") == -1); /* PCM selected: nothing to encode */
@@ -67,9 +89,9 @@ int main(void) {
         assert(airtizen_bitstream_tune(0, 39) == -1 && airtizen_bitstream_tune(0, 251) == -1);
         airtizen_bitstream_tuning(&d, &x); assert(d == 12000 && x == 120);
         assert(!airtizen_bitstream_tune(40000, 80)); airtizen_bitstream_tuning(&d, &x); assert(d == 40000 && x == 80);
-        run("ac3-4.1", "ac3", 44100); /* longest delay, low crossover: still valid bursts */
+        run("ac3-4.1", "ac3", 44100); /* longest delay, low crossover: still a valid stream */
         assert(!airtizen_bitstream_tune(12000, 120));
     }
-    puts("bitstream: AC-3 and DTS bursts, rates and resampler passed");
+    puts("bitstream: AC-3 and DTS fMP4 streams, rates and resampler passed");
     return 0;
 }

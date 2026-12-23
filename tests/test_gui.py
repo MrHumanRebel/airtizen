@@ -61,6 +61,47 @@ class GUI(unittest.TestCase):
             self.ui.locator('#menu-button').click()
         self.ui.locator(nav).click()
 
+    def test_bitstream_stream_feeds_media_player(self):
+        """Dolby Digital: the page appends the init segment, then fragments from
+        half a second behind the live edge, and restarts on a new generation."""
+        state = {'available': True, 'generation': 3, 'start': 1, 'latest': 5, 'codec': 'ac3'}
+        def serve(route):
+            path = route.request.url.split('45110', 1)[1]
+            headers = {'Access-Control-Allow-Origin': '*', 'Access-Control-Expose-Headers': 'X-AirTizen-Generation', 'X-AirTizen-Generation': str(state['generation'])}
+            if path == '/audio/state': route.fulfill(status=200, headers=headers, content_type='application/json', body=json.dumps(state))
+            elif path == '/audio/init': route.fulfill(status=200, headers=headers, body='INIT%d' % state['generation'])
+            elif int(path.rsplit('/', 1)[1]) <= state['latest']: route.fulfill(status=200, headers=headers, body='SEG' + path.rsplit('/', 1)[1])
+            else: route.fulfill(status=404, headers=headers, body='{}')
+        self.context.route(re.compile(r'http://127\.0\.0\.1:45110/audio/.*'), serve)
+        self.ui.evaluate("""() => {
+            window.AirTizenAudioStream.stop(); window.appended = [];
+            function SB() { this.updating = false; this.on = {}; }
+            SB.prototype.addEventListener = function (t, f) { this.on[t] = f; };
+            SB.prototype.appendBuffer = function (d) { var s = this; appended.push(String.fromCharCode.apply(null, new Uint8Array(d)));
+                s.updating = true; setTimeout(function () { s.updating = false; s.on.updateend(); }, 5); };
+            function MS() { var m = this; this.on = {}; setTimeout(function () { m.on.sourceopen(); }, 5); }
+            MS.prototype.addEventListener = function (t, f) { this.on[t] = f; };
+            MS.prototype.addSourceBuffer = function (t) { appended.push(t); return new SB(); };
+            MS.isTypeSupported = function (t) { return t === 'audio/mp4; codecs="ac-3"'; };
+            window.MediaSource = MS; URL.createObjectURL = function () { return 'about:blank'; }; URL.revokeObjectURL = function () {};
+            window.AirTizenAudioStream.start(); }""")
+        appended = lambda: self.ui.evaluate('appended.join(",")')
+        for _ in range(50):
+            if appended().endswith('SEG5'): break
+            time.sleep(.1)
+        self.assertEqual(appended(), 'audio/mp4; codecs="ac-3",INIT3,SEG4,SEG5')
+        state['latest'] = 6
+        for _ in range(50):
+            if appended().endswith('SEG6'): break
+            time.sleep(.1)
+        state.update(generation=4, start=1, latest=2)
+        for _ in range(50):
+            if appended().endswith('INIT4,SEG1,SEG2'): break
+            time.sleep(.1)
+        self.assertEqual(appended(), 'audio/mp4; codecs="ac-3",INIT3,SEG4,SEG5,SEG6,audio/mp4; codecs="ac-3",INIT4,SEG1,SEG2')
+        self.assertEqual(self.ui.evaluate('AirTizenAudioStream.supported("dts")'), '')
+        self.ui.evaluate('AirTizenAudioStream.stop()')
+
     def test_audio_codec_needs_second_ok(self):
         status = lambda: json.load(urllib.request.urlopen('http://127.0.0.1:45110/status'))['audio']['output']
         self.open_panel('#nav-codec')
@@ -70,9 +111,9 @@ class GUI(unittest.TestCase):
         expect(self.ui.locator('#codec-pcm')).to_have_attribute('aria-pressed', 'true')
         self.ui.locator('#codec-dts').click()
         expect(self.ui.locator('#codec-dts')).to_have_attribute('aria-pressed', 'true')
-        expect(self.ui.locator('#codec-state')).to_have_text('Output: DTS 2.1 (music only).')
+        expect(self.ui.locator('#codec-state')).to_contain_text('Output: DTS 2.1 (music only)')
         self.ui.locator('#channels-41').click()
-        expect(self.ui.locator('#codec-state')).to_have_text('Output: DTS 4.1 (music only).')
+        expect(self.ui.locator('#codec-state')).to_contain_text('Output: DTS 4.1 (music only)')
         for _ in range(30):
             if status() == 'dts-4.1': break
             time.sleep(.1)

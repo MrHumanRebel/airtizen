@@ -68,6 +68,7 @@
 
   <div id="photo-overlay" class="hidden"><img id="photo-a" alt="Shared AirPlay photo"><img id="photo-b" alt="Shared AirPlay photo"></div>
   <div id="share-overlay" class="hidden"><video id="shared-video" autoplay playsinline></video><div id="share-play-hint" class="hidden">Press OK to play</div></div>
+  <audio id="bitstream-audio" preload="none"></audio>
   <div id="video-overlay" class="hidden"><video id="mirror-video" autoplay muted playsinline></video></div>
 
   <div id="scrim" class="hidden"></div>
@@ -197,7 +198,7 @@
       <button id="crossover-up" data-action="crossover-up" data-tune="crossover" aria-label="Higher crossover" disabled>+</button>
     </div>
     <p id="codec-state" class="muted">Output: PCM stereo, as the TV plays it.</p>
-    <p class="muted">On the TV: Sound Output to Optical or HDMI ARC, Digital Output Audio Format to PCM. The decoder's Dolby or DTS light shows when it works. Through the TV speakers a bitstream is loud noise, so keep PCM there. 4.1 adds rear ambience from the stereo difference; the right rear plays 3 ms after the left.</p>
+    <p class="muted">On the TV: Sound Output to Optical or HDMI ARC, Digital Output Audio Format to Dolby Digital (DTS for DTS) or Auto. The TV's media player sends the bitstream on; the decoder's Dolby or DTS light shows when it works. Music then plays about half a second later. 4.1 adds rear ambience from the stereo difference; the right rear plays 3 ms after the left.</p>
   </section>
 
   <section id="about-panel" class="panel hidden" role="dialog" aria-labelledby="about-title">
@@ -219,6 +220,7 @@
   <script src="js/native-bridge.js"></script>
   <script src="js/photo.js"></script>
   <script src="js/share.js"></script>
+  <script src="js/audio-stream.js"></script>
   <script src="js/video-mse.js"></script>
   <script src="js/video.js"></script>
   <script src="js/eq.js"></script>

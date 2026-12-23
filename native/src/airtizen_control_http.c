@@ -90,6 +90,7 @@ static void handle_client(int fd) {
     int status_lite=0;int share_hls=0;unsigned share_generation=0;char share_name[24];
     int hls_manifest=0,hls_init=0,hls_segment=0;unsigned hls_generation=0;unsigned long long hls_first=0,hls_last=0;
     int media_init=0,media_segment=0;uint64_t media_sequence=0;
+    int audio_state=0,audio_init=0,audio_segment=0;unsigned long long audio_sequence=0;
     struct timeval timeout = {1, 0};
     g_response_origin = "null";
     setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
@@ -133,6 +134,8 @@ static void handle_client(int fd) {
     {int parsed=0;hls_segment=sscanf(path,"/video/hls/%u/%llu/%llu%n",&hls_generation,&hls_first,&hls_last,&parsed)==3 && !path[parsed];}
     {int parsed=0;hls_init=sscanf(path,"/video/hls/%u/init%n",&hls_generation,&parsed)==1 && parsed>0 && !path[parsed];}
     media_init=!strcmp(path,"/video/init");
+    audio_state=!strcmp(path,"/audio/state");audio_init=!strcmp(path,"/audio/init");
+    {int parsed=0;audio_segment=sscanf(path,"/audio/segment/%llu%n",&audio_sequence,&parsed)==1 && parsed>15 && !path[parsed] && path[15]>='0' && path[15]<='9';}
     if(!strncmp(path,"/video/segment/",15)) {
         const char *digit=path+15;char *tail;
         while(*digit>='0' && *digit<='9')++digit;
@@ -180,7 +183,7 @@ static void handle_client(int fd) {
     if (status_lite) path[7] = 0;
     remote_command = !strncmp(path, "/remote/", 8);
     rename = !strncmp(path, "/name/", 6);
-    if (!output && !lights && !remote_command && !rename && !share_hls && !eq_settings && !logging && !photo && !photo_report && !artwork && !playback_report && !media_init && !media_segment && !hls_manifest && !hls_init && !hls_segment && !discovery_profile && strcmp(path, "/status") && strcmp(path, "/start") && strcmp(path, "/stop")) {
+    if (!output && !lights && !remote_command && !rename && !share_hls && !eq_settings && !logging && !photo && !photo_report && !artwork && !playback_report && !media_init && !media_segment && !audio_state && !audio_init && !audio_segment && !hls_manifest && !hls_init && !hls_segment && !discovery_profile && strcmp(path, "/status") && strcmp(path, "/start") && strcmp(path, "/stop")) {
         respond(fd, "404 Not Found", "{\"ok\":false,\"error\":\"not_found\"}"); return;
     }
     if(!strcmp(method,"GET") && photo){
@@ -223,6 +226,20 @@ static void handle_client(int fd) {
         uint8_t *body=NULL;size_t size=airtizen_video_hls_segment(hls_generation,hls_first,hls_last,&body);
         if(size)respond_bytes(fd,"200 OK","video/mp4",body,size,hls_generation);
         else respond(fd,"410 Gone","{\"ok\":false}");
+        free(body);return;
+    }
+    /* Dolby Digital / DTS for the page's media player (MSE). */
+    if(!strcmp(method,"GET") && audio_state) {
+        char json[256],mime[48];unsigned generation;unsigned long long start,latest;
+        int ok=airtizen_bitstream_stream(&generation,&start,&latest,mime,sizeof(mime));
+        snprintf(json,sizeof(json),"{\"available\":%s,\"generation\":%u,\"start\":%llu,\"latest\":%llu,\"codec\":\"%s\"}",ok?"true":"false",generation,start,latest,ok?mime:"");
+        respond(fd,"200 OK",json);return;
+    }
+    if(!strcmp(method,"GET") && (audio_init || audio_segment)) {
+        uint8_t *body=NULL;unsigned generation=0;
+        size_t size=airtizen_bitstream_copy(audio_init,audio_sequence,&body,&generation);
+        if(size)respond_bytes(fd,"200 OK","audio/mp4",body,size,generation);
+        else respond(fd,"404 Not Found","{\"ok\":false,\"error\":\"audio_not_available\"}");
         free(body);return;
     }
     if(!strcmp(method,"GET") && (media_init || media_segment || hls_init)) {

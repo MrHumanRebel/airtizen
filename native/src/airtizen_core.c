@@ -141,10 +141,10 @@ static int write_all(const void *pcm, const void *dry, size_t bytes) {
     }
     return 0;
 }
-static int bitstream_sink(const int16_t *burst, const int16_t *dry, const int16_t *front, size_t frames, void *opaque) {
-    (void)opaque;
+static int bitstream_sink(const int16_t *dry, const int16_t *front, size_t frames, void *opaque) {
+    (void)opaque; (void)dry;
     airtizen_audio_meter(front, frames);
-    return write_all(burst, dry, frames * 4);
+    return 0;
 }
 static int g_bitstream_on;
 static void cb_audio_process(void *cls, pcm_data_struct *data, const char *name, const char *id) {
@@ -162,8 +162,10 @@ static void cb_audio_process(void *cls, pcm_data_struct *data, const char *name,
     bits = airtizen_bitstream_wanted() && strcmp(g_state.codec, "AAC-ELD") && (data->sample_rate == 44100 || data->sample_rate == 48000);
     pthread_mutex_unlock(&g_lock);
     pthread_mutex_lock(&g_audio_lock);
-    if (bits != g_bitstream_on) { g_bitstream_on = bits; airtizen_bitstream_reset(); if (!bits) airtizen_audio_meter(NULL, 0); }
-    rc = bits ? airtizen_audio_open(48000, 2, 16) : airtizen_audio_open((int)data->sample_rate, data->channels, data->bits_per_sample);
+    /* The TV's media player plays the bitstream (the page fetches it); the
+     * PCM output stays closed so the TV does not mix it in. */
+    if (bits != g_bitstream_on) { g_bitstream_on = bits; airtizen_bitstream_reset(); airtizen_audio_close(); if (!bits) airtizen_audio_meter(NULL, 0); }
+    rc = bits ? 0 : airtizen_audio_open((int)data->sample_rate, data->channels, data->bits_per_sample);
     if (rc != 0) { pthread_mutex_unlock(&g_audio_lock); fail("audio_open_failed"); return; }
     length = (size_t)data->data_len;
     /* Common case (EQ off, full sender volume): hand the decoder's PCM to the

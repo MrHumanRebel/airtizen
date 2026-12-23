@@ -180,7 +180,10 @@
     text('delay-value', delayUnit === 'm' ? 'Rear delay: ' + m + ' m · ' + ms + ' ms' : 'Rear delay: ' + ms + ' ms · ' + m + ' m');
     text('delay-unit', delayUnit === 'm' ? 'Step: 0.1 m' : 'Step: 1 ms');
     text('crossover-value', 'Crossover: ' + crossover + ' Hz');
-    text('codec-state', codec === 'pcm' ? 'Output: PCM stereo, as the TV plays it.' : 'Output: ' + CODEC_NAMES[codec] + ' ' + channels + ' (music only).');
+    var stream = window.AirTizenAudioStream;
+    text('codec-state', codec === 'pcm' ? 'Output: PCM stereo, as the TV plays it.' : 'Output: ' + CODEC_NAMES[codec] + ' ' + channels + ' (music only)' +
+      (stream && !stream.supported(codec) ? '. This TV\'s media player does not report ' + CODEC_NAMES[codec] + ' support, so music may stay silent.' : '.'));
+    if (stream) { if (codec === 'pcm') stream.stop(); else stream.start(); }
   }
   function setCodec(value, layout, el) {
     if (!CODEC_NAMES[value]) value = 'pcm';

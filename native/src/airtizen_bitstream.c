@@ -1,9 +1,12 @@
 #include "airtizen_bitstream.h"
 #include <libavcodec/avcodec.h>
+#include <libavformat/avformat.h>
 #include <libavutil/channel_layout.h>
 #include <libavutil/frame.h>
 #include <math.h>
 #include <pthread.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
@@ -21,6 +24,9 @@
 /* Upmix: surrounds carry the stereo difference, band-limited and delayed so
  * the image stays in front; LFE carries the mono bass. */
 #define DELAY_MAX 2560 /* > 40 ms + 3 ms at 48 kHz */
+/* Stream: 256 ms fMP4 fragments, the last 64 (16 s) kept for the page. */
+#define FRAGMENT_FRAMES 12288
+#define PARTS 64
 
 typedef struct { double b0, b1, b2, a1, a2, z1, z2; } biquad;
 enum { PCM, AC3, DTS };
@@ -43,11 +49,20 @@ static float s_hist[2][TAPS], s_dry_hist[2][TAPS];
 static unsigned long long s_in, s_out_time;
 static float s_buf[6][MAX_FRAME];
 static int16_t s_dry[MAX_FRAME * 2], s_front[MAX_FRAME * 2];
-static int16_t s_burst[MAX_FRAME * 2];
 static size_t s_fill, s_period;
 static float s_delay[2][DELAY_MAX];
 static unsigned s_delay_pos;
 static biquad s_sur_hp[2], s_sur_lp[2], s_lfe[2];
+static AVFormatContext *s_mux;
+static uint8_t *s_pending; static size_t s_pending_size; static int s_write_failed;
+static int64_t s_pts; static int s_in_fragment;
+
+/* Fragments for the TV's media player (MSE), shared with the HTTP thread. */
+static pthread_mutex_t g_stream_lock = PTHREAD_MUTEX_INITIALIZER;
+static struct { uint8_t *data; size_t size; unsigned long long seq; } g_parts[PARTS];
+static uint8_t *g_init; static size_t g_init_size;
+static unsigned g_generation; static unsigned long long g_latest;
+static const char *g_mime = "";
 
 int airtizen_bitstream_set(const char *name) {
     static const char *names[] = { "pcm", "ac3-2.1", "ac3-4.1", "dts-2.1", "dts-4.1" };
@@ -98,7 +113,104 @@ static void kernel(void) {
     s_kernel_ready = 1;
 }
 
-static void close_encoder(void) { avcodec_free_context(&s_codec); av_frame_free(&s_frame); av_packet_free(&s_packet); }
+static void clear_stream(void) {
+    int i;
+    pthread_mutex_lock(&g_stream_lock);
+    for (i = 0; i < PARTS; ++i) { free(g_parts[i].data); g_parts[i].data = NULL; g_parts[i].size = 0; g_parts[i].seq = 0; }
+    free(g_init); g_init = NULL; g_init_size = 0; g_latest = 0; g_mime = "";
+    pthread_mutex_unlock(&g_stream_lock);
+}
+static void close_mux(void) {
+    if (s_mux) { if (s_mux->pb) { av_freep(&s_mux->pb->buffer); avio_context_free(&s_mux->pb); } avformat_free_context(s_mux); s_mux = NULL; }
+    free(s_pending); s_pending = NULL; s_pending_size = 0; s_write_failed = 0; s_pts = 0; s_in_fragment = 0;
+}
+static void close_encoder(void) { close_mux(); clear_stream(); avcodec_free_context(&s_codec); av_frame_free(&s_frame); av_packet_free(&s_packet); }
+static int collect(void *opaque, const uint8_t *data, int size) {
+    uint8_t *next; (void)opaque;
+    if (size < 0 || s_pending_size + (size_t)size > (1U << 20) || !(next = realloc(s_pending, s_pending_size + (size_t)size + 1))) { s_write_failed = 1; return AVERROR(ENOMEM); }
+    s_pending = next; memcpy(s_pending + s_pending_size, data, (size_t)size); s_pending_size += (size_t)size;
+    return size;
+}
+/* Fragmented MP4: moov is written with the first fragment (AC-3 needs a
+ * packet for its dac3 box), and split off here as the init segment. */
+static int open_mux(void) {
+    AVStream *stream; AVDictionary *options = NULL; uint8_t *buffer; int rc;
+    if (avformat_alloc_output_context2(&s_mux, NULL, "mp4", NULL) < 0 || !s_mux || !(stream = avformat_new_stream(s_mux, NULL))) return -1;
+    if (avcodec_parameters_from_context(stream->codecpar, s_codec) < 0) return -1;
+    stream->time_base = (AVRational){ 1, RATE };
+    if (!(buffer = av_malloc(32768)) || !(s_mux->pb = avio_alloc_context(buffer, 32768, 1, NULL, NULL, collect, NULL))) { av_free(buffer); return -1; }
+    s_mux->flags |= AVFMT_FLAG_CUSTOM_IO; s_mux->strict_std_compliance = FF_COMPLIANCE_EXPERIMENTAL;
+    av_dict_set(&options, "movflags", "empty_moov+delay_moov+default_base_moof+frag_custom", 0);
+    rc = avformat_write_header(s_mux, &options); av_dict_free(&options);
+    return rc < 0 ? -1 : 0;
+}
+static size_t box_offset(const uint8_t *data, size_t size, const char *type) {
+    size_t at = 0;
+    while (at + 8 <= size) {
+        size_t box = (size_t)data[at] << 24 | (size_t)data[at + 1] << 16 | (size_t)data[at + 2] << 8 | data[at + 3];
+        if (!memcmp(data + at + 4, type, 4)) return at;
+        if (box < 8) break;
+        at += box;
+    }
+    return size;
+}
+static int flush_fragment(void) {
+    size_t split = 0; struct { uint8_t *data; size_t size; } part;
+    if (av_write_frame(s_mux, NULL) < 0) return -1;
+    avio_flush(s_mux->pb);
+    /* With delay_moov the first flush writes only ftyp and moov. */
+    if (!g_init && box_offset(s_pending, s_pending_size, "moof") == s_pending_size) {
+        if (av_write_frame(s_mux, NULL) < 0) return -1;
+        avio_flush(s_mux->pb);
+    }
+    if (s_write_failed || !s_pending_size) return -1;
+    pthread_mutex_lock(&g_stream_lock);
+    if (!g_init) {
+        split = box_offset(s_pending, s_pending_size, "moof");
+        if (split == s_pending_size || !(g_init = malloc(split))) { pthread_mutex_unlock(&g_stream_lock); return -1; }
+        memcpy(g_init, s_pending, split); g_init_size = split;
+        g_mime = s_format == AC3 ? "ac3" : "dts";
+        ++g_generation;
+    }
+    part.size = s_pending_size - split;
+    if (!(part.data = malloc(part.size))) { pthread_mutex_unlock(&g_stream_lock); return -1; }
+    memcpy(part.data, s_pending + split, part.size);
+    ++g_latest;
+    free(g_parts[g_latest % PARTS].data);
+    g_parts[g_latest % PARTS].data = part.data; g_parts[g_latest % PARTS].size = part.size; g_parts[g_latest % PARTS].seq = g_latest;
+    pthread_mutex_unlock(&g_stream_lock);
+    s_pending_size = 0; s_in_fragment = 0;
+    return 0;
+}
+static int mux_packet(void) {
+    s_packet->stream_index = 0;
+    s_packet->pts = s_packet->dts = av_rescale_q(s_pts, (AVRational){ 1, RATE }, s_mux->streams[0]->time_base);
+    s_packet->duration = av_rescale_q((int64_t)s_period, (AVRational){ 1, RATE }, s_mux->streams[0]->time_base);
+    s_pts += (int64_t)s_period;
+    if (av_write_frame(s_mux, s_packet) < 0) return -1;
+    s_in_fragment += (int)s_period;
+    return s_in_fragment >= FRAGMENT_FRAMES ? flush_fragment() : 0;
+}
+int airtizen_bitstream_stream(unsigned *generation, unsigned long long *start, unsigned long long *latest, char *codec, size_t codec_size) {
+    int ok;
+    pthread_mutex_lock(&g_stream_lock);
+    ok = g_init != NULL && g_latest > 0;
+    *generation = g_generation; *latest = g_latest; *start = g_latest > PARTS - 1 ? g_latest - (PARTS - 1) : 1;
+    snprintf(codec, codec_size, "%s", g_mime);
+    pthread_mutex_unlock(&g_stream_lock);
+    return ok;
+}
+size_t airtizen_bitstream_copy(int init, unsigned long long seq, uint8_t **data, unsigned *generation) {
+    const uint8_t *from = NULL; size_t size = 0;
+    *data = NULL;
+    pthread_mutex_lock(&g_stream_lock);
+    *generation = g_generation;
+    if (init) { from = g_init; size = g_init_size; }
+    else if (seq && g_parts[seq % PARTS].seq == seq) { from = g_parts[seq % PARTS].data; size = g_parts[seq % PARTS].size; }
+    if (from && size && (*data = malloc(size))) memcpy(*data, from, size); else size = 0;
+    pthread_mutex_unlock(&g_stream_lock);
+    return size;
+}
 static int open_encoder(void) {
     const AVCodec *codec = avcodec_find_encoder(s_format == AC3 ? AV_CODEC_ID_AC3 : AV_CODEC_ID_DTS);
     AVChannelLayout five = AV_CHANNEL_LAYOUT_5POINT1, two = { AV_CHANNEL_ORDER_NATIVE, 3, { AV_CH_LAYOUT_STEREO | AV_CH_LOW_FREQUENCY }, NULL };
@@ -113,7 +225,7 @@ static int open_encoder(void) {
     if (s_period != (s_format == AC3 ? 1536U : 512U)) return -1;
     s_frame->nb_samples = s_codec->frame_size; s_frame->format = s_codec->sample_fmt;
     if (av_channel_layout_copy(&s_frame->ch_layout, &s_codec->ch_layout) < 0 || av_frame_get_buffer(s_frame, 0) < 0) return -1;
-    return 0;
+    return open_mux();
 }
 
 static void restart(void) {
@@ -135,18 +247,6 @@ static void tune(void) {
 }
 void airtizen_bitstream_reset(void) { close_encoder(); s_version = 0; }
 
-/* IEC 61937 burst: Pa Pb Pc Pd, the payload as 16-bit big-endian words, zeros. */
-static int burst(const uint8_t *data, int size) {
-    size_t words = s_period * 2, i;
-    if (size <= 0 || (size_t)size + 8 > words * 2) return -1;
-    memset(s_burst, 0, words * 2);
-    s_burst[0] = (int16_t)0xF872; s_burst[1] = 0x4E1F;
-    s_burst[2] = (int16_t)(s_format == AC3 ? 1 | (data[5] & 7) << 8 : 11);
-    s_burst[3] = (int16_t)(size * 8);
-    for (i = 0; i < (size_t)size; i += 2) s_burst[4 + i / 2] = (int16_t)(data[i] << 8 | (i + 1 < (size_t)size ? data[i + 1] : 0));
-    return 0;
-}
-
 static int encode(airtizen_bitstream_sink sink, void *opaque) {
     size_t n, ch, channels = (size_t)s_codec->ch_layout.nb_channels;
     int rc;
@@ -164,7 +264,7 @@ static int encode(airtizen_bitstream_sink sink, void *opaque) {
     }
     if (avcodec_send_frame(s_codec, s_frame) < 0) return -1;
     while ((rc = avcodec_receive_packet(s_codec, s_packet)) == 0) {
-        int ok = burst(s_packet->data, s_packet->size) == 0 && sink(s_burst, s_dry, s_front, s_period, opaque) == 0;
+        int ok = mux_packet() == 0 && sink(s_dry, s_front, s_period, opaque) == 0;
         av_packet_unref(s_packet);
         if (!ok) return -1;
     }
