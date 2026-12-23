@@ -584,6 +584,7 @@
     if (panel === 'log-overlay') {
       var details = 'Embedded receiver: ' + (embedded.phase || 'not loaded') + '\n' + 'Platform: ' + (platform.version || 'unknown') + '   WebAssembly: ' + !!platform.webAssembly + '   MediaSource: ' + !!platform.mediaSource + '\n' + (platform.userAgent || '') + '\n' + 'mDNS: ' + s.mdns + '   RAOP: ' + s.raop + '   Pairing: ' + s.pair + '\nAudio: ' + s.audio + '   Codec: ' + s.codec + '   Rate: ' + s.rate + (res.audio && res.audio.gaps ? '   Gaps: ' + res.audio.gaps.underruns + ' underruns · ' + res.audio.gaps.lost + ' lost · ' + res.audio.gaps.overflows + ' overflows' : '') + '\nEQ: ' + (window.AirTizenEq ? window.AirTizenEq.csv() : 'n/a') + '   Loudness: ' + (res.audio && typeof res.audio.loudnessDb === 'number' ? res.audio.loudnessDb.toFixed(1) + ' dB' : 'n/a') + '\nLast error: ' + (s.lastError || 'none');
       if (res.discovery) details += '\nDiscovery: ' + res.discovery.profile + '   Model: ' + res.discovery.model + '\nAdvertised: ' + res.discovery.features + '   Implemented: ' + res.discovery.implementedFeatures;
+      if (codec !== 'pcm' && window.AirTizenAudioStream) details += '\nBitstream player: ' + window.AirTizenAudioStream.debugSnapshot().detail;
       if (window.AirTizenVideo && window.AirTizenVideo.debugSnapshot) {
         var presentation = window.AirTizenVideo.debugSnapshot(), metrics = presentation.metrics || {};
         details += '\nVideo: ' + presentation.mode + '   State: ' + (metrics.state || 'idle') + (metrics.code != null ? '   Code: ' + metrics.code : '');

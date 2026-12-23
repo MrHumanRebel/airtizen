@@ -69,8 +69,8 @@ class GUI(unittest.TestCase):
             path = route.request.url.split('45110', 1)[1]
             headers = {'Access-Control-Allow-Origin': '*', 'Access-Control-Expose-Headers': 'X-AirTizen-Generation', 'X-AirTizen-Generation': str(state['generation'])}
             if path == '/audio/state': route.fulfill(status=200, headers=headers, content_type='application/json', body=json.dumps(state))
-            elif path == '/audio/init': route.fulfill(status=200, headers=headers, body='INIT%d' % state['generation'])
-            elif int(path.rsplit('/', 1)[1]) <= state['latest']: route.fulfill(status=200, headers=headers, body='SEG' + path.rsplit('/', 1)[1])
+            elif path == '/audio/init/%d' % state['generation']: route.fulfill(status=200, headers=headers, body='INIT%d' % state['generation'])
+            elif path.startswith('/audio/segment/%d/' % state['generation']) and int(path.rsplit('/', 1)[1]) <= state['latest']: route.fulfill(status=200, headers=headers, body='SEG' + path.rsplit('/', 1)[1])
             else: route.fulfill(status=404, headers=headers, body='{}')
         self.context.route(re.compile(r'http://127\.0\.0\.1:45110/audio/.*'), serve)
         self.ui.evaluate("""() => {
@@ -83,6 +83,10 @@ class GUI(unittest.TestCase):
             MS.prototype.addEventListener = function (t, f) { this.on[t] = f; };
             MS.prototype.addSourceBuffer = function (t) { appended.push(t); return new SB(); };
             MS.isTypeSupported = function (t) { return t === 'audio/mp4; codecs="ac-3"'; };
+            var real = document.getElementById('bitstream-audio'), fake = document.createElement('div');
+            real.removeAttribute('id'); fake.id = 'bitstream-audio'; document.body.appendChild(fake);
+            fake.buffered = { length: 0 }; fake.currentTime = 0; fake.paused = true; fake.readyState = 0;
+            fake.play = fake.pause = fake.load = function () {};
             window.MediaSource = MS; URL.createObjectURL = function () { return 'about:blank'; }; URL.revokeObjectURL = function () {};
             window.AirTizenAudioStream.start(); }""")
         appended = lambda: self.ui.evaluate('appended.join(",")')

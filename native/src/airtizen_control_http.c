@@ -90,7 +90,7 @@ static void handle_client(int fd) {
     int status_lite=0;int share_hls=0;unsigned share_generation=0;char share_name[24];
     int hls_manifest=0,hls_init=0,hls_segment=0;unsigned hls_generation=0;unsigned long long hls_first=0,hls_last=0;
     int media_init=0,media_segment=0;uint64_t media_sequence=0;
-    int audio_state=0,audio_init=0,audio_segment=0;unsigned long long audio_sequence=0;
+    int audio_state=0,audio_init=0,audio_segment=0;unsigned audio_generation=0;unsigned long long audio_sequence=0;
     struct timeval timeout = {1, 0};
     g_response_origin = "null";
     setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
@@ -136,8 +136,10 @@ static void handle_client(int fd) {
     media_init=!strcmp(path,"/video/init");
     {unsigned g=0;long long position=-1;int parsed=0;
      audio_state=!strcmp(path,"/audio/state");
-     if(sscanf(path,"/audio/state?generation=%u&position=%lld%n",&g,&position,&parsed)==2 && !path[parsed]){audio_state=1;airtizen_bitstream_position(g,position);}}audio_init=!strcmp(path,"/audio/init");
-    {int parsed=0;audio_segment=sscanf(path,"/audio/segment/%llu%n",&audio_sequence,&parsed)==1 && parsed>15 && !path[parsed] && path[15]>='0' && path[15]<='9';}
+     if(sscanf(path,"/audio/state?generation=%u&position=%lld%n",&g,&position,&parsed)==2 && !path[parsed]){audio_state=1;airtizen_bitstream_position(g,position);}}
+    /* The generation is in the path: no response header needed to tell streams apart. */
+    {int parsed=0;audio_init=sscanf(path,"/audio/init/%u%n",&audio_generation,&parsed)==1 && !path[parsed] && path[12]>='0' && path[12]<='9';}
+    {int parsed=0;audio_segment=sscanf(path,"/audio/segment/%u/%llu%n",&audio_generation,&audio_sequence,&parsed)==2 && !path[parsed] && path[15]>='0' && path[15]<='9';}
     if(!strncmp(path,"/video/segment/",15)) {
         const char *digit=path+15;char *tail;
         while(*digit>='0' && *digit<='9')++digit;
@@ -240,6 +242,7 @@ static void handle_client(int fd) {
     if(!strcmp(method,"GET") && (audio_init || audio_segment)) {
         uint8_t *body=NULL;unsigned generation=0;
         size_t size=airtizen_bitstream_copy(audio_init,audio_sequence,&body,&generation);
+        if(generation!=audio_generation)size=0;
         if(size)respond_bytes(fd,"200 OK","audio/mp4",body,size,generation);
         else respond(fd,"404 Not Found","{\"ok\":false,\"error\":\"audio_not_available\"}");
         free(body);return;
