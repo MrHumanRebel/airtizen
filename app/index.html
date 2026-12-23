@@ -135,6 +135,13 @@
       <button id="fit-original" data-action="fit" data-fit="original" aria-pressed="false">Original</button>
     </div>
     <p class="muted">The green button changes this while mirroring.</p>
+    <h3>Govee light</h3>
+    <div class="choices">
+      <button id="lights-toggle" data-action="lights" aria-pressed="false">Album colours: Off</button>
+      <button id="lights-brightness" data-action="lights-brightness">Brightness: 100%</button>
+      <button id="lights-pick" data-action="lights-pick" class="hidden">Light</button>
+    </div>
+    <p id="lights-note" class="muted"></p>
     <h3>Developer</h3>
     <button id="developer-toggle" data-action="developer" aria-pressed="false">Developer mode: Off</button>
     <p class="muted">Shows diagnostics, receiver logs and protocol options.</p>
@@ -180,6 +187,7 @@
   <script src="js/video.js"></script>
   <script src="js/eq.js"></script>
   <script src="js/viz.js"></script>
+  <script src="js/lights.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

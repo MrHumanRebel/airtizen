@@ -195,6 +195,12 @@
     });
   };
 
+  /* Settings and colours for the room light; null only asks for its state. */
+  NativeBridge.prototype.lights = function(settings, cb){
+    if (settings !== null && !/^[0-2],\d{1,3},[0-7](,[0-9a-f]{6}){0,6}$/.test(settings)) { if (cb) cb({ok:false}); return; }
+    xhrJson(settings === null ? 'GET' : 'POST', '/lights' + (settings === null ? '' : '/' + settings), null, function(res){ if (cb) cb(res || {ok:false}); });
+  };
+
   /* Full status (with the native log ring) only while diagnostics are open;
    * regular polls use the small "lite" document. A result younger than
    * 150 ms is shared by every caller (UI and video controller). */

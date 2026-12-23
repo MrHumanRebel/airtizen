@@ -67,6 +67,7 @@
   function closePanel() {
     if (panel) visible($(panel), false);
     setDiagnostics(false);
+    if (window.AirTizenLights) window.AirTizenLights.panel(false);
     var navs = document.querySelectorAll('#sidebar .nav'), i;
     for (i = 0; i < navs.length; i++) setClass(navs[i], 'active', false);
     panel = '';
@@ -96,6 +97,7 @@
     if (panel !== id) {
       closePanel();
       panel = id; visible($(id), true); setDiagnostics(id === 'log-overlay');
+      if (window.AirTizenLights) window.AirTizenLights.panel(id === 'settings-overlay');
       var nav = document.querySelector('#sidebar [data-panel="' + id + '"]');
       if (nav) setClass(nav, 'active', true);
     }
@@ -263,7 +265,7 @@
       var url, img;
       if (artwork !== id || xhr.status !== 200 || !xhr.response) return;
       url = URL.createObjectURL(xhr.response); img = new Image();
-      img.onload = function () { URL.revokeObjectURL(url); if (artwork === id) pickColors(img); };
+      img.onload = function () { URL.revokeObjectURL(url); if (artwork === id) { pickColors(img); if (window.AirTizenLights) window.AirTizenLights.cover(img); } };
       img.onerror = function () { URL.revokeObjectURL(url); };
       img.src = url;
     };
@@ -501,6 +503,7 @@
     trackKey = key;
     var share = window.AirTizenShare && window.AirTizenShare.isActive && window.AirTizenShare.isActive();
     setClass(document.body, 'fx-paused', !!(video || share || !hasClass($('photo-overlay'), 'hidden')));
+    if (window.AirTizenLights) window.AirTizenLights.update(playing && nowVisible && !share && hasClass($('photo-overlay'), 'hidden'), nowVisible && !share, nowVisible);
     vizShow();
     text('eq-badge', window.AirTizenEq ? window.AirTizenEq.summary() : '');
     visible($('eq-badge'), !!(window.AirTizenEq && window.AirTizenEq.state().enabled));
@@ -577,6 +580,9 @@
     else if (name === 'rename') rename();
     else if (name === 'style') setStyle(el.getAttribute('data-style'));
     else if (name === 'meter') setMeter(!hasClass(document.body, 'meter-on'));
+    else if (name === 'lights') window.AirTizenLights.toggle();
+    else if (name === 'lights-brightness') window.AirTizenLights.nextBrightness();
+    else if (name === 'lights-pick') window.AirTizenLights.nextLight();
     else if (name === 'fit') setFit(el.getAttribute('data-fit'));
     else if (name === 'theme') setTheme(el.getAttribute('data-theme'));
   }
@@ -586,7 +592,8 @@
     if (zone === 'panel') { backFromPanel(); return; }
     if (menuOpen) { closeMenu(); return; }
     if (window.AirTizenVideo && window.AirTizenVideo.isActive()) { control('stop'); return; }
-    try { window.tizen.application.getCurrentApplication().exit(); } catch (ignore) {}
+    if (window.AirTizenLights) window.AirTizenLights.release(); /* the light gets its own colour back */
+    setTimeout(function () { try { window.tizen.application.getCurrentApplication().exit(); } catch (ignore) {} }, 400);
   }
   var MEDIA = { 10252: 'playpause', 415: 'playpause', 19: 'playpause', 10233: 'nextitem', 417: 'nextitem', 10232: 'previtem', 412: 'previtem' };
   /* Home zone while Now Playing shows the transport: menu button, prev, play, next. */
@@ -655,6 +662,7 @@
     }
     grain();
     setDeveloper(developer); updateClock();
+    if (window.AirTizenLights) window.AirTizenLights.init();
     try { setFit(localStorage.getItem('airtizen.fit')); } catch (ignore5) { setFit('zoom'); }
     try { setStyle(localStorage.getItem('airtizen.style') || 'elegant'); setTheme(localStorage.getItem('airtizen.theme')); setMeter(localStorage.getItem('airtizen.meter') === '1'); } catch (ignore4) { setStyle('elegant'); setTheme('dark'); setMeter(false); }
     if (window.AirTizenViz) window.AirTizenViz.progress = function () { return progress.dur ? elapsedNow() / progress.dur : 0; };
