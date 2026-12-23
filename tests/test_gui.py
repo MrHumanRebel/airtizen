@@ -77,6 +77,20 @@ class GUI(unittest.TestCase):
             if status() == 'dts-4.1': break
             time.sleep(.1)
         self.assertEqual(status(), 'dts-4.1')
+        audio = lambda: json.load(urllib.request.urlopen('http://127.0.0.1:45110/status'))['audio']
+        self.ui.locator('#delay-up').click()
+        expect(self.ui.locator('#delay-value')).to_have_text('Rear delay: 13.0 ms · 4.46 m')
+        self.ui.locator('#delay-unit').click()
+        self.ui.locator('#delay-up').click()  # 4.46 m -> 4.6 m
+        expect(self.ui.locator('#delay-value')).to_have_text('Rear delay: 4.60 m · 13.4 ms')
+        for _ in range(3): self.ui.locator('#crossover-down').click()
+        expect(self.ui.locator('#crossover-value')).to_have_text('Crossover: 90 Hz')
+        for _ in range(30):
+            if (audio()['rearDelayUs'], audio()['crossoverHz']) == (13411, 90): break
+            time.sleep(.1)
+        self.assertEqual((audio()['rearDelayUs'], audio()['crossoverHz']), (13411, 90))
+        for el in self.ui.locator('#codec-panel button:visible').all():
+            box = el.bounding_box(); self.assertLessEqual(box['y'] + box['height'], 1080)
         self.ui.locator('#codec-pcm').click()
         expect(self.ui.locator('#channels-41')).to_be_disabled()
         for _ in range(30):

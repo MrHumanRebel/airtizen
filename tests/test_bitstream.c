@@ -61,6 +61,15 @@ int main(void) {
     run("dts-4.1", "dts", 48000);
     assert(!airtizen_bitstream_set("ac3-4.1") && airtizen_bitstream_process(one, one, 2, 2, 32000, sink, "ac3") == -1);
     assert(!strcmp(airtizen_bitstream_name(), "ac3-4.1"));
+    {
+        int d, x;
+        assert(airtizen_bitstream_tune(-1, 120) == -1 && airtizen_bitstream_tune(40001, 120) == -1);
+        assert(airtizen_bitstream_tune(0, 39) == -1 && airtizen_bitstream_tune(0, 251) == -1);
+        airtizen_bitstream_tuning(&d, &x); assert(d == 12000 && x == 120);
+        assert(!airtizen_bitstream_tune(40000, 80)); airtizen_bitstream_tuning(&d, &x); assert(d == 40000 && x == 80);
+        run("ac3-4.1", "ac3", 44100); /* longest delay, low crossover: still valid bursts */
+        assert(!airtizen_bitstream_tune(12000, 120));
+    }
     puts("bitstream: AC-3 and DTS bursts, rates and resampler passed");
     return 0;
 }

@@ -169,7 +169,7 @@
     <div class="diagnostic-actions"><button data-action="clear">Clear local log</button></div>
   </section>
 
-  <section id="codec-panel" class="panel hidden" role="dialog" aria-labelledby="codec-title">
+  <section id="codec-panel" class="panel wide hidden" role="dialog" aria-labelledby="codec-title">
     <h2 id="codec-title">Audio codec</h2>
     <p class="muted">For a Dolby Digital or DTS decoder on the TV's optical or HDMI ARC output, for example a Logitech Z906. Music only: screen mirroring, video and photos stay as they are.</p>
     <h3>Codec</h3>
@@ -183,8 +183,21 @@
       <button id="channels-21" data-action="channels" data-channels="2.1" aria-pressed="true">2.1</button>
       <button id="channels-41" data-action="channels" data-channels="4.1" aria-pressed="false">4.1</button>
     </div>
+    <h3>4.1 rear delay</h3>
+    <div class="choices">
+      <button id="delay-down" data-action="delay-down" data-tune="delay" aria-label="Shorter rear delay" disabled>−</button>
+      <button id="delay-value" data-action="delay-unit" data-tune="delay" disabled>Rear delay: 12.0 ms · 4.12 m</button>
+      <button id="delay-up" data-action="delay-up" data-tune="delay" aria-label="Longer rear delay" disabled>+</button>
+      <button id="delay-unit" data-action="delay-unit" data-tune="delay" disabled>Step: 1 ms</button>
+    </div>
+    <h3>Subwoofer crossover</h3>
+    <div class="choices">
+      <button id="crossover-down" data-action="crossover-down" data-tune="crossover" aria-label="Lower crossover" disabled>−</button>
+      <button id="crossover-value" data-tune="crossover" disabled>Crossover: 120 Hz</button>
+      <button id="crossover-up" data-action="crossover-up" data-tune="crossover" aria-label="Higher crossover" disabled>+</button>
+    </div>
     <p id="codec-state" class="muted">Output: PCM stereo, as the TV plays it.</p>
-    <p class="muted">On the TV: Sound Output to Optical or HDMI ARC, Digital Output Audio Format to PCM. The decoder's Dolby or DTS light shows when it works. Through the TV speakers a bitstream is loud noise, so keep PCM there. 4.1 adds rear ambience from the stereo difference.</p>
+    <p class="muted">On the TV: Sound Output to Optical or HDMI ARC, Digital Output Audio Format to PCM. The decoder's Dolby or DTS light shows when it works. Through the TV speakers a bitstream is loud noise, so keep PCM there. 4.1 adds rear ambience from the stereo difference; the right rear plays 3 ms after the left.</p>
   </section>
 
   <section id="about-panel" class="panel hidden" role="dialog" aria-labelledby="about-title">

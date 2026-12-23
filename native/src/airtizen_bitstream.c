@@ -20,20 +20,19 @@
 #define MAX_FRAME 1536
 /* Upmix: surrounds carry the stereo difference, band-limited and delayed so
  * the image stays in front; LFE carries the mono bass. */
-#define DELAY_L 576 /* 12 ms */
-#define DELAY_R 720 /* 15 ms */
-#define DELAY_MAX 1024
+#define DELAY_MAX 2560 /* > 40 ms + 3 ms at 48 kHz */
 
 typedef struct { double b0, b1, b2, a1, a2, z1, z2; } biquad;
 enum { PCM, AC3, DTS };
 
 static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
-static int g_format = PCM, g_four;
-static unsigned g_version = 1;
+static int g_format = PCM, g_four, g_delay_us = 12000, g_crossover = 120;
+static unsigned g_version = 1, g_tuning = 1;
 static const char *g_name = "pcm";
 
 /* Audio-thread state. */
-static unsigned s_version, s_rate;
+static unsigned s_version, s_rate, s_tuning;
+static unsigned s_delay_l, s_delay_r;
 static int s_format = PCM, s_four;
 static AVCodecContext *s_codec;
 static AVFrame *s_frame;
@@ -61,6 +60,12 @@ int airtizen_bitstream_set(const char *name) {
     pthread_mutex_unlock(&g_lock);
     return 0;
 }
+int airtizen_bitstream_tune(int delay_us, int crossover_hz) {
+    if (delay_us < 0 || delay_us > 40000 || crossover_hz < 40 || crossover_hz > 250) return -1;
+    pthread_mutex_lock(&g_lock); g_delay_us = delay_us; g_crossover = crossover_hz; ++g_tuning; pthread_mutex_unlock(&g_lock);
+    return 0;
+}
+void airtizen_bitstream_tuning(int *delay_us, int *crossover_hz) { pthread_mutex_lock(&g_lock); *delay_us = g_delay_us; *crossover_hz = g_crossover; pthread_mutex_unlock(&g_lock); }
 const char *airtizen_bitstream_name(void) { const char *n; pthread_mutex_lock(&g_lock); n = g_name; pthread_mutex_unlock(&g_lock); return n; }
 int airtizen_bitstream_wanted(void) { int w; pthread_mutex_lock(&g_lock); w = g_format != PCM; pthread_mutex_unlock(&g_lock); return w; }
 
@@ -114,8 +119,19 @@ static int open_encoder(void) {
 static void restart(void) {
     int i;
     memset(s_hist, 0, sizeof(s_hist)); memset(s_dry_hist, 0, sizeof(s_dry_hist)); memset(s_delay, 0, sizeof(s_delay));
-    s_in = s_out_time = 0; s_fill = 0; s_delay_pos = 0;
-    for (i = 0; i < 2; ++i) { highpass(&s_sur_hp[i], 100, M_SQRT1_2); lowpass(&s_sur_lp[i], 7000, M_SQRT1_2); lowpass(&s_lfe[i], 120, M_SQRT1_2); }
+    s_in = s_out_time = 0; s_fill = 0; s_delay_pos = 0; memset(s_lfe, 0, sizeof(s_lfe));
+    for (i = 0; i < 2; ++i) { highpass(&s_sur_hp[i], 100, M_SQRT1_2); lowpass(&s_sur_lp[i], 7000, M_SQRT1_2); }
+    s_tuning = 0;
+}
+/* Delay and crossover change while playing, without restarting the encoder. */
+static void tune(void) {
+    int delay_us, crossover, i; unsigned tuning;
+    pthread_mutex_lock(&g_lock); tuning = g_tuning; delay_us = g_delay_us; crossover = g_crossover; pthread_mutex_unlock(&g_lock);
+    if (tuning == s_tuning) return;
+    s_tuning = tuning;
+    /* The right rear 3 ms later than the left: the two rears do not fuse into one phantom. */
+    s_delay_l = (unsigned)((long)delay_us * RATE / 1000000); s_delay_r = s_delay_l + RATE * 3 / 1000;
+    for (i = 0; i < 2; ++i) { biquad keep = s_lfe[i]; lowpass(&s_lfe[i], crossover, M_SQRT1_2); s_lfe[i].z1 = keep.z1; s_lfe[i].z2 = keep.z2; }
 }
 void airtizen_bitstream_reset(void) { close_encoder(); s_version = 0; }
 
@@ -159,7 +175,7 @@ static int16_t pcm16(double v) { v = floor(v * 32768.0 + 0.5); return (int16_t)(
 
 /* One 48 kHz stereo sample (processed and dry) into the upmix and encoder. */
 static int put(float l, float r, float dl, float dr, airtizen_bitstream_sink sink, void *opaque) {
-    double lfe = run(&s_lfe[1], run(&s_lfe[0], 0.5 * (l + r))); /* 4th-order Linkwitz-Riley, 120 Hz */
+    double lfe = run(&s_lfe[1], run(&s_lfe[0], 0.5 * (l + r))); /* 4th-order Linkwitz-Riley at the crossover */
     size_t i = s_fill;
     s_buf[0][i] = l; s_buf[1][i] = r; s_buf[2][i] = 0;
     /* -20 dB: the decoder adds 10 dB to LFE, and its bass management already
@@ -168,8 +184,8 @@ static int put(float l, float r, float dl, float dr, airtizen_bitstream_sink sin
     if (s_four) {
         double a = run(&s_sur_lp[0], run(&s_sur_hp[0], l - 0.7 * r)), b = run(&s_sur_lp[1], run(&s_sur_hp[1], r - 0.7 * l));
         s_delay[0][s_delay_pos] = (float)a; s_delay[1][s_delay_pos] = (float)b;
-        s_buf[4][i] = 0.5f * s_delay[0][(s_delay_pos + DELAY_MAX - DELAY_L) % DELAY_MAX];
-        s_buf[5][i] = 0.5f * s_delay[1][(s_delay_pos + DELAY_MAX - DELAY_R) % DELAY_MAX];
+        s_buf[4][i] = 0.5f * s_delay[0][(s_delay_pos + DELAY_MAX - s_delay_l) % DELAY_MAX];
+        s_buf[5][i] = 0.5f * s_delay[1][(s_delay_pos + DELAY_MAX - s_delay_r) % DELAY_MAX];
         s_delay_pos = (s_delay_pos + 1) % DELAY_MAX;
     } else s_buf[4][i] = s_buf[5][i] = 0;
     s_front[i * 2] = pcm16(l); s_front[i * 2 + 1] = pcm16(r);
@@ -192,6 +208,7 @@ int airtizen_bitstream_process(const int16_t *pcm, const int16_t *dry, size_t fr
         if (open_encoder()) { close_encoder(); return -1; }
         if (!s_kernel_ready) kernel();
     }
+    tune();
     for (n = 0; n < frames; ++n) {
         float x[2], d[2];
         for (c = 0; c < 2; ++c) { size_t from = n * channels + (channels == 2 ? c : 0); x[c] = pcm[from] / 32768.0f; d[c] = dry[from] / 32768.0f; }

@@ -120,6 +120,7 @@ const char *airtizen_runtime_status_notify_json(void) {
 static const char *status_json_locked(int mode) {
     int with_logs = mode == 1;
     airtizen_core_state state;
+    int delay_us, crossover_hz;
     airtizen_video_state video;
     airtizen_playback_state playback;
     airtizen_photo_state photo;
@@ -129,6 +130,7 @@ static const char *status_json_locked(int mode) {
     int mdns;
     const char *airplay, *last_error;
     airtizen_core_snapshot(&state);
+    airtizen_bitstream_tuning(&delay_us, &crossover_hz);
     airtizen_video_snapshot(&video);
     airtizen_playback_snapshot(&playback);
     airtizen_photo_snapshot(&photo);
@@ -150,7 +152,7 @@ static const char *status_json_locked(int mode) {
         "\"discovery\":{\"profile\":\"%s\",\"model\":\"%s\",\"features\":\"%s\",\"implementedFeatures\":\"" AIRTIZEN_NATIVE_FEATURES_TXT "\",\"sourceVersion\":\"" AIRTIZEN_SOURCE_VERSION "\",\"experimental\":%s},"
         "\"capabilities\":{\"audio\":true,\"mirroring\":true,\"videoStreaming\":true,\"photos\":true,\"photoCaching\":true,\"slideshow\":false,\"drm\":false,\"productionReady\":false,\"audioOutput\":\"%s\"},"
         "\"protocols\":{\"airplay\":{\"enabled\":true,\"state\":\"%s\",\"discoverable\":%s,\"connected\":%s,\"device\":%s,\"lastError\":%s}},"
-        "\"audio\":{\"state\":%s,\"sampleRate\":%u,\"bytesReceived\":%llu,\"volumeDb\":%.2f,\"volumeVersion\":%u,\"loudnessDb\":%.2f,\"gaps\":{\"underruns\":%lu,\"lost\":%lu,\"overflows\":%lu},\"output\":\"%s\",\"bitstream\":%s},\"remote\":{\"available\":%s},"
+        "\"audio\":{\"state\":%s,\"sampleRate\":%u,\"bytesReceived\":%llu,\"volumeDb\":%.2f,\"volumeVersion\":%u,\"loudnessDb\":%.2f,\"gaps\":{\"underruns\":%lu,\"lost\":%lu,\"overflows\":%lu},\"output\":\"%s\",\"bitstream\":%s,\"rearDelayUs\":%d,\"crossoverHz\":%d},\"remote\":{\"available\":%s},"
         "\"video\":{\"available\":%s,\"generation\":%u,\"start\":%llu,\"latest\":%llu,\"width\":%u,\"height\":%u,\"mime\":%s,\"framesReceived\":%llu},"
         "\"nowPlaying\":{\"title\":%s,\"artist\":%s,\"album\":%s,\"artwork\":%u,\"positionSamples\":%u,\"durationSamples\":%u},"
         "\"photo\":{\"active\":%s,\"generation\":%u,\"width\":%u,\"height\":%u,\"dissolve\":%s,\"ready\":%s,\"failed\":%s},"
@@ -170,7 +172,7 @@ static const char *status_json_locked(int mode) {
         airplay, mdns ? "true" : "false", state.connected ? "true" : "false", device, error,
         audio, state.sample_rate, mode == 2 ? 0ULL : (unsigned long long)state.audio_bytes, state.volume_db, state.volume_version, /* Pushed status (mode 2) leaves out values that change all the time: a
          * push follows only real changes. Polls and Diagnostics carry them. */
-        mode == 2 ? 0.0 : airtizen_eq_loudness_gain_db(), mode == 2 ? 0UL : state.audio_underruns, mode == 2 ? 0UL : state.audio_lost, mode == 2 ? 0UL : state.audio_overflows, airtizen_bitstream_name(), state.bitstream ? "true" : "false", airtizen_dacp_available() ? "true" : "false",
+        mode == 2 ? 0.0 : airtizen_eq_loudness_gain_db(), mode == 2 ? 0UL : state.audio_underruns, mode == 2 ? 0UL : state.audio_lost, mode == 2 ? 0UL : state.audio_overflows, airtizen_bitstream_name(), state.bitstream ? "true" : "false", delay_us, crossover_hz, airtizen_dacp_available() ? "true" : "false",
         video.available ? "true" : "false",video.generation,(unsigned long long)video.start,mode == 2 ? 0ULL : (unsigned long long)video.latest,video.width,video.height,mime,mode == 2 ? 0ULL : (unsigned long long)state.video_frames,
         title,artist,album,metadata.artwork,metadata.progress,metadata.total,
         photo.active?"true":"false",photo.generation,photo.width,photo.height,photo.dissolve?"true":"false",photo.ready?"true":"false",photo.failed?"true":"false",

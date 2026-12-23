@@ -157,6 +157,12 @@ class Runtime(unittest.TestCase):
         self.assertEqual(http('/output/dts-2.1', 'POST', control)[0], 200)
         audio = http('/status')[1]['audio']
         self.assertEqual((audio['output'], audio['bitstream']), ('dts-2.1', False))
+        self.assertEqual(http('/output/ac3-4.1/20500/80', 'POST', control)[0], 200)
+        audio = http('/status')[1]['audio']
+        self.assertEqual((audio['output'], audio['rearDelayUs'], audio['crossoverHz']), ('ac3-4.1', 20500, 80))
+        for invalid in ('/output/ac3-4.1/40001/80', '/output/ac3-4.1/0/30', '/output/ac3-4.1/0', '/output/ac3-4.1/0/80/1'):
+            self.assertEqual(http(invalid, 'POST', control)[0], 400)
+        self.assertEqual(http('/output/pcm/12000/120', 'POST', control)[0], 200)
         self.assertEqual(http('/output/pcm', 'POST', control)[0], 200)
         self.assertEqual(http('/status')[1]['audio']['output'], 'pcm')
 

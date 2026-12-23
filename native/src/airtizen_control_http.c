@@ -273,7 +273,15 @@ static void handle_client(int fd) {
     if (!strcmp(method, "POST") && output) {
         /* Music as PCM, or as an AC-3/DTS bitstream for a decoder on the TV's output. */
         if (!control) { respond(fd, "403 Forbidden", "{\"ok\":false,\"error\":\"control_header_required\"}"); return; }
-        if (airtizen_bitstream_set(path + 8)) { respond(fd, "400 Bad Request", "{\"ok\":false,\"error\":\"invalid_output\"}"); return; }
+        /* /output/<format>[/<rear delay us>/<crossover Hz>] */
+        char format[16]; int delay, crossover, used = 0, bad;
+        const char *arg = path + 8;
+        if (sscanf(arg, "%15[a-z0-9.-]/%d/%d%n", format, &delay, &crossover, &used) == 3 && !arg[used])
+            bad = airtizen_bitstream_tune(delay, crossover) || airtizen_bitstream_set(format);
+        else bad = airtizen_bitstream_set(arg);
+        if (bad) {
+            respond(fd, "400 Bad Request", "{\"ok\":false,\"error\":\"invalid_output\"}"); return;
+        }
         respond(fd, "200 OK", "{\"ok\":true}"); return;
     }
     if (!strcmp(method, "POST") && eq_settings) {

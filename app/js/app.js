@@ -154,13 +154,32 @@
   /* Audio codec: music as PCM (default) or as a Dolby Digital/DTS bitstream
    * for a decoder on the TV's optical/HDMI output. A bitstream through the TV
    * speakers is loud noise, so turning one on takes a second OK. */
-  var CODEC_NAMES = { pcm: 'PCM', ac3: 'Dolby Digital', dts: 'DTS' }, codec = 'pcm', channels = '2.1';
+  var CODEC_NAMES = { pcm: 'PCM', ac3: 'Dolby Digital', dts: 'DTS' }, codec = 'pcm', channels = '2.1', outputTimer;
+  /* 4.1 rear delay in microseconds (set in 1 ms or 0.1 m steps, sound at
+   * 343 m/s) and the subwoofer crossover in Hz. */
+  var rearDelay = 12000, crossover = 120, delayUnit = 'ms';
   function outputName() { return codec === 'pcm' ? 'pcm' : codec + '-' + channels; }
-  function sendOutput() { if (window.AirTizenBridge && window.AirTizenBridge.output) window.AirTizenBridge.output(outputName()); }
+  function sendOutput() { if (window.AirTizenBridge && window.AirTizenBridge.output) window.AirTizenBridge.output(outputName() + '/' + rearDelay + '/' + crossover); }
+  function saveTuning() {
+    try { localStorage.setItem('airtizen.output-tuning', rearDelay + ',' + crossover + ',' + delayUnit); } catch (ignore) {}
+    renderCodec(); clearTimeout(outputTimer); outputTimer = setTimeout(sendOutput, 150);
+  }
+  function stepDelay(sign) {
+    var us = delayUnit === 'm' ? Math.round((Math.round(rearDelay * 0.343 / 100) + sign) * 100 / 0.343) : (Math.round(rearDelay / 1000) + sign) * 1000;
+    rearDelay = Math.max(0, Math.min(40000, us)); saveTuning();
+  }
+  function stepCrossover(sign) { crossover = Math.max(40, Math.min(250, crossover + sign * 10)); saveTuning(); }
   function renderCodec() {
     pressed('data-codec', codec); pressed('data-channels', channels);
-    var all = document.querySelectorAll('[data-channels]'), i;
+    var all = document.querySelectorAll('[data-channels]'), i, ms = (rearDelay / 1000).toFixed(1), m = (rearDelay * 0.000343).toFixed(2);
     for (i = 0; i < all.length; i++) all[i].disabled = codec === 'pcm';
+    all = document.querySelectorAll('[data-tune="delay"]');
+    for (i = 0; i < all.length; i++) all[i].disabled = codec === 'pcm' || channels !== '4.1';
+    all = document.querySelectorAll('[data-tune="crossover"]');
+    for (i = 0; i < all.length; i++) all[i].disabled = codec === 'pcm';
+    text('delay-value', delayUnit === 'm' ? 'Rear delay: ' + m + ' m · ' + ms + ' ms' : 'Rear delay: ' + ms + ' ms · ' + m + ' m');
+    text('delay-unit', delayUnit === 'm' ? 'Step: 0.1 m' : 'Step: 1 ms');
+    text('crossover-value', 'Crossover: ' + crossover + ' Hz');
     text('codec-state', codec === 'pcm' ? 'Output: PCM stereo, as the TV plays it.' : 'Output: ' + CODEC_NAMES[codec] + ' ' + channels + ' (music only).');
   }
   function setCodec(value, layout, el) {
@@ -630,6 +649,9 @@
     else if (name === 'fit') setFit(el.getAttribute('data-fit'));
     else if (name === 'codec') setCodec(el.getAttribute('data-codec'), channels, el);
     else if (name === 'channels') setCodec(codec, el.getAttribute('data-channels'));
+    else if (name === 'delay-down' || name === 'delay-up') stepDelay(name === 'delay-up' ? 1 : -1);
+    else if (name === 'delay-unit') { delayUnit = delayUnit === 'ms' ? 'm' : 'ms'; saveTuning(); }
+    else if (name === 'crossover-down' || name === 'crossover-up') stepCrossover(name === 'crossover-up' ? 1 : -1);
     else if (name === 'theme') setTheme(el.getAttribute('data-theme'));
   }
   function back() {
@@ -710,7 +732,7 @@
     setDeveloper(developer); updateClock();
     try { if ((localStorage.getItem('airtizen.lights') || '').charAt(0) === '1') loadLights(false); } catch (ignore6) {}
     try { setFit(localStorage.getItem('airtizen.fit')); } catch (ignore5) { setFit('zoom'); }
-    try { var out = /^(ac3|dts)-([24]\.1)$/.exec(localStorage.getItem('airtizen.output') || ''); if (out) { codec = out[1]; channels = out[2]; } } catch (ignore7) {}
+    try { var out = /^(ac3|dts)-([24]\.1)$/.exec(localStorage.getItem('airtizen.output') || ''); if (out) { codec = out[1]; channels = out[2]; } out = /^(\d{1,5}),(\d{2,3}),(ms|m)$/.exec(localStorage.getItem('airtizen.output-tuning') || ''); if (out) { rearDelay = Math.min(40000, Number(out[1])); crossover = Math.max(40, Math.min(250, Number(out[2]))); delayUnit = out[3]; } } catch (ignore7) {}
     renderCodec();
     try { setStyle(localStorage.getItem('airtizen.style') || 'elegant'); setTheme(localStorage.getItem('airtizen.theme')); setMeter(localStorage.getItem('airtizen.meter') === '1'); } catch (ignore4) { setStyle('elegant'); setTheme('dark'); setMeter(false); }
     if (window.AirTizenViz) window.AirTizenViz.progress = function () { return progress.dur ? elapsedNow() / progress.dur : 0; };
