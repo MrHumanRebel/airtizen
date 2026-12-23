@@ -164,7 +164,11 @@ button.nav:focus { outline:none; background:#fff; color:#1d1d1f; box-shadow:0 10
 .panel p { font-size:23px; line-height:1.5; color:rgba(245,245,247,.86); }
 .muted, .panel .muted { font-size:20px; color:rgba(235,235,245,.55); }
 .panel h3 { margin:30px 0 4px; font-size:18px; font-weight:600; letter-spacing:2px; text-transform:uppercase; color:rgba(235,235,245,.55); }
-#settings-overlay { width:1140px; }
+#settings-overlay { width:1432px; }
+/* Settings in two columns: everything fits on screen without scrolling. */
+.cols { display:-webkit-flex; display:flex; }
+.cols > div { -webkit-flex:1; flex:1; min-width:0; }
+.cols > div + div { margin-left:56px; }
 .choices button[aria-pressed="true"]:before { content:"\2713"; margin-right:12px; }
 .panel-head h2 { display:inline-block; margin-right:24px; }
 .rows { margin:10px 0 30px; border-radius:22px; overflow:hidden; border:1px solid rgba(255,255,255,.08); }

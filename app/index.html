@@ -100,7 +100,7 @@
       <button id="eq-toggle" data-action="eq-toggle" aria-pressed="false">EQ: Off</button>
       <button id="eq-preset" data-action="eq-preset">Preset: Flat</button>
       <button id="eq-loudness" data-action="eq-loudness">Loudness: Auto</button>
-      <button id="eq-boost" data-action="eq-boost">Volume boost: +6 dB</button>
+      <button id="eq-boost" data-action="eq-boost">Volume boost: Off</button>
       <button id="eq-headroom" data-action="eq-headroom">Level match: On</button>
       <button id="eq-reset" data-action="eq-reset">Reset</button>
     </div>
@@ -111,9 +111,10 @@
     <div id="eq-readout"><span id="eq-band-label">1 kHz</span><span id="eq-band-value">0.0 dB</span><span id="eq-preamp">Preamp 0.0 dB</span><span class="muted">◀ ▶ band · ▲ ▼ gain · OK resets band · Back to exit</span></div>
   </section>
 
-  <section id="settings-overlay" class="panel hidden" role="dialog" aria-labelledby="settings-title">
+  <section id="settings-overlay" class="panel wide hidden" role="dialog" aria-labelledby="settings-title">
     <h2 id="settings-title">Settings</h2>
     <p class="muted">Keep AirTizen open while streaming. All settings are saved on this TV.</p>
+    <div class="cols"><div>
     <h3>Style</h3>
     <div class="choices">
       <button id="style-elegant" data-action="style" data-style="elegant" aria-pressed="true">Elegant Android Auto</button>
@@ -142,6 +143,7 @@
       <button id="lights-pick" data-action="lights-pick" class="hidden">Light</button>
     </div>
     <p id="lights-note" class="muted"></p>
+    </div><div>
     <h3>Developer</h3>
     <button id="developer-toggle" data-action="developer" aria-pressed="false">Developer mode: Off</button>
     <p class="muted">Shows diagnostics, receiver logs and protocol options.</p>
@@ -155,6 +157,7 @@
       <button id="reset-settings" data-action="reset-settings">Reset all settings</button>
       <button id="clear-logs" data-action="clear-logs">Clear and delete all logs</button>
     </div>
+    </div></div>
   </section>
 
   <section id="log-overlay" class="panel wide hidden" role="dialog" aria-labelledby="log-title">

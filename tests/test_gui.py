@@ -425,7 +425,7 @@ class GUI(unittest.TestCase):
             self.assertIn('menu-open',self.ui.locator('body').get_attribute('class'))  # the screen behind dims
             self.ui.locator('#style-'+style).click()
             expect(self.ui.locator('#style-'+style)).to_have_attribute('aria-pressed','true')
-            self.ui.locator('#scrim').click(position={'x':1800,'y':1000})
+            self.ui.locator('#scrim').click(position={'x':1910,'y':1070})
             self.assertNotIn('menu-open',self.ui.locator('body').get_attribute('class'))
             self.ui.evaluate("AirTizenViz.levels('o'.repeat(32))")
             self.ui.wait_for_timeout(250)
@@ -441,7 +441,7 @@ class GUI(unittest.TestCase):
         expect(self.ui.locator('#out-meter')).to_be_hidden()  # optional, off by default
         self.ui.locator('#meter-toggle').click()
         expect(self.ui.locator('#meter-toggle')).to_have_attribute('aria-pressed','true')
-        self.ui.locator('#scrim').click(position={'x':1800,'y':1000})
+        self.ui.locator('#scrim').click(position={'x':1910,'y':1070})
         expect(self.ui.locator('#out-meter')).to_be_visible()
         self.ui.evaluate("AirTizenViz.levels('o'.repeat(32)+'|-128,-140,-180')")
         expect(self.ui.locator('#out-meter-db')).to_have_text('-12.8 dBFS')

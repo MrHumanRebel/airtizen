@@ -116,7 +116,6 @@ int main(int argc,char **argv) {
             airtizen_video_set_lazy(1);
             assert(airtizen_video_frame(packets[1].data,packets[1].size,1)==0); /* before a keyframe: skipped, as before */
             for(j=0;j<count;++j)assert(airtizen_video_frame(packets[j].data,packets[j].size,(uint64_t)j*33333)>0);
-            
             airtizen_video_snapshot(&state);assert(!state.available && state.latest==0);
             assert(airtizen_video_copy(0,1,&data,&generation)==0);
             airtizen_video_set_lazy(0);

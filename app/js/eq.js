@@ -16,7 +16,7 @@
     ['Electronic', [[20, 6], [60, 5], [200, 1], [800, -1], [2500, 1], [8000, 4], [20000, 4]]],
     ['Late Night', [[20, -4], [60, -2], [200, 0], [2000, 1], [6000, 0], [20000, -2]]]
   ];
-  var state = { enabled: false, gains: [], preset: 'Flat', headroom: true, loudness: true, boost: 60 };
+  var state = { enabled: false, gains: [], preset: 'Flat', headroom: true, loudness: true, boost: 0 };
   var dragging = false, selected = 15, bandEls = [], ctx, drawPending = false, sendTimer, lastSent = '', inFlight = false, queued = false;
   var i;
   for (i = 0; i < BANDS; i++) state.gains.push(0);
@@ -42,7 +42,7 @@
     if (!saved || !(saved.gains instanceof Array) || saved.gains.length !== BANDS) return;
     for (k = 0; k < BANDS; k++) state.gains[k] = clamp(saved.gains[k]);
     state.enabled = !!saved.enabled; state.headroom = saved.headroom !== false; state.loudness = saved.loudness !== false;
-    state.boost = saved.boost === 0 || saved.boost === 100 ? saved.boost : 60;
+    state.boost = saved.boost === 60 || saved.boost === 100 ? saved.boost : 0; /* off unless chosen: no boost into the limiter by default */
     state.preset = typeof saved.preset === 'string' ? saved.preset.slice(0, 24) : 'Custom';
   }
   function save() {
@@ -247,7 +247,7 @@
     },
     toggleHeadroom: function () { state.headroom = !state.headroom; changed(); },
     toggleLoudness: function () { state.loudness = !state.loudness; changed(); },
-    nextBoost: function () { state.boost = state.boost === 60 ? 100 : state.boost === 100 ? 0 : 60; changed(); },
+    nextBoost: function () { state.boost = state.boost === 0 ? 60 : state.boost === 60 ? 100 : 0; changed(); },
     reset: function () { var k; for (k = 0; k < BANDS; k++) state.gains[k] = 0; state.preset = 'Flat'; changed(); },
     /* Receiver (re)started: native state may be fresh, so always resend. */
     resend: function () { lastSent = ''; send(true); },
