@@ -47,6 +47,7 @@ class AudioHost {
   int Write(const void *pcm,const void *dry,size_t bytes){return airtizen_audio_queue_write_dry(&queue_,pcm,dry,bytes);}
   int Levels(uint8_t *levels){return rate_ && airtizen_audio_queue_levels(&queue_,rate_,levels);}
   size_t Meter(int peak[2],int *rms){return airtizen_audio_queue_meter(&queue_,peak,rms);}
+  void MeterFeed(const int16_t *stereo,size_t frames){airtizen_audio_queue_meter_feed(&queue_,stereo,frames);}
   unsigned long Underruns(){pthread_mutex_lock(&queue_.mutex);unsigned long n=(unsigned long)queue_.underruns;pthread_mutex_unlock(&queue_.mutex);return n;}
   void Close(){pthread_mutex_lock(&mutex_);opened_=false;airtizen_audio_queue_close(&queue_);pthread_mutex_unlock(&mutex_);}
   void Shutdown(){
@@ -191,5 +192,6 @@ extern "C" uint64_t airtizen_nacl_now_us(void){return static_cast<uint64_t>(pp::
 extern "C" int airtizen_audio_open(int rate,int channels,int bits){return audio_host?audio_host->Open(rate,channels,bits):-1;}
 extern "C" int airtizen_audio_write(const void *pcm,const void *dry,size_t bytes){return audio_host?audio_host->Write(pcm,dry,bytes):-1;}
 extern "C" void airtizen_audio_close(void){if(audio_host)audio_host->Close();}
+extern "C" void airtizen_audio_meter(const int16_t *stereo,size_t frames){if(audio_host)audio_host->MeterFeed(stereo,frames);}
 extern "C" unsigned long airtizen_audio_underruns(void){return audio_host?audio_host->Underruns():0;}
 namespace pp {Module *CreateModule(){return new ReceiverModule();}}

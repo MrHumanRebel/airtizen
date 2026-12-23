@@ -151,6 +151,33 @@
     clearTimeout(fitTimer); fitTimer = setTimeout(function () { visible($('fit-hud'), false); }, 1800);
   }
   /* Destructive buttons act on the second OK within 4 s. */
+  /* Audio codec: music as PCM (default) or as a Dolby Digital/DTS bitstream
+   * for a decoder on the TV's optical/HDMI output. A bitstream through the TV
+   * speakers is loud noise, so turning one on takes a second OK. */
+  var CODEC_NAMES = { pcm: 'PCM', ac3: 'Dolby Digital', dts: 'DTS' }, codec = 'pcm', channels = '2.1';
+  function outputName() { return codec === 'pcm' ? 'pcm' : codec + '-' + channels; }
+  function sendOutput() { if (window.AirTizenBridge && window.AirTizenBridge.output) window.AirTizenBridge.output(outputName()); }
+  function renderCodec() {
+    pressed('data-codec', codec); pressed('data-channels', channels);
+    var all = document.querySelectorAll('[data-channels]'), i;
+    for (i = 0; i < all.length; i++) all[i].disabled = codec === 'pcm';
+    text('codec-state', codec === 'pcm' ? 'Output: PCM stereo, as the TV plays it.' : 'Output: ' + CODEC_NAMES[codec] + ' ' + channels + ' (music only).');
+  }
+  function setCodec(value, layout, el) {
+    if (!CODEC_NAMES[value]) value = 'pcm';
+    if (layout !== '2.1' && layout !== '4.1') layout = channels;
+    if (el && value !== 'pcm' && value !== codec) {
+      if (el.getAttribute('data-armed') !== '1') {
+        el.setAttribute('data-armed', '1'); el.textContent = 'Decoder connected? Press OK again';
+        setTimeout(function () { el.removeAttribute('data-armed'); el.textContent = CODEC_NAMES[value]; }, 4000);
+        return;
+      }
+      el.removeAttribute('data-armed'); el.textContent = CODEC_NAMES[value];
+    }
+    codec = value; channels = layout;
+    try { localStorage.setItem('airtizen.output', outputName()); } catch (ignore) {}
+    renderCodec(); sendOutput();
+  }
   function confirmTwice(el, name) {
     var label = name === 'reset-settings' ? 'Reset all settings' : 'Clear and delete all logs', k, key, keys = [];
     if (el.getAttribute('data-armed') !== '1') {
@@ -414,6 +441,7 @@
     if (rate) parts.push((rate / 1000).toFixed(rate % 1000 ? 1 : 0) + ' kHz');
     parts.push('16-bit');
     if (codec === 'ALAC') parts.push('Lossless');
+    if (s.output && s.output !== 'pcm') parts.push(CODEC_NAMES[s.output.split('-')[0]] + ' ' + s.output.split('-')[1]);
     return parts.join(' · ');
   }
 
@@ -472,6 +500,7 @@
     running = res.ok && res.service === 'running';
     lastResult = res;
     if (running && !wasRunning && window.AirTizenEq) window.AirTizenEq.resend();
+    if (running && !wasRunning) sendOutput(); /* a fresh receiver starts with PCM */
     if (running && !wasRunning && developer && window.AirTizenBridge.logging) window.AirTizenBridge.logging(true); /* a fresh receiver starts with logging off */
     wasRunning = running;
 
@@ -599,6 +628,8 @@
     else if (name === 'lights-brightness' && window.AirTizenLights) window.AirTizenLights.nextBrightness();
     else if (name === 'lights-pick' && window.AirTizenLights) window.AirTizenLights.nextLight();
     else if (name === 'fit') setFit(el.getAttribute('data-fit'));
+    else if (name === 'codec') setCodec(el.getAttribute('data-codec'), channels, el);
+    else if (name === 'channels') setCodec(codec, el.getAttribute('data-channels'));
     else if (name === 'theme') setTheme(el.getAttribute('data-theme'));
   }
   function back() {
@@ -679,6 +710,8 @@
     setDeveloper(developer); updateClock();
     try { if ((localStorage.getItem('airtizen.lights') || '').charAt(0) === '1') loadLights(false); } catch (ignore6) {}
     try { setFit(localStorage.getItem('airtizen.fit')); } catch (ignore5) { setFit('zoom'); }
+    try { var out = /^(ac3|dts)-([24]\.1)$/.exec(localStorage.getItem('airtizen.output') || ''); if (out) { codec = out[1]; channels = out[2]; } } catch (ignore7) {}
+    renderCodec();
     try { setStyle(localStorage.getItem('airtizen.style') || 'elegant'); setTheme(localStorage.getItem('airtizen.theme')); setMeter(localStorage.getItem('airtizen.meter') === '1'); } catch (ignore4) { setStyle('elegant'); setTheme('dark'); setMeter(false); }
     if (window.AirTizenViz) window.AirTizenViz.progress = function () { return progress.dur ? elapsedNow() / progress.dur : 0; };
     document.addEventListener('keydown', key, false);

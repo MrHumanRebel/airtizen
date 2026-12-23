@@ -1,0 +1,214 @@
+#include "airtizen_bitstream.h"
+#include <libavcodec/avcodec.h>
+#include <libavutil/channel_layout.h>
+#include <libavutil/frame.h>
+#include <math.h>
+#include <pthread.h>
+#include <string.h>
+#ifndef M_PI
+#define M_PI 3.14159265358979323846
+#endif
+#ifndef M_SQRT1_2
+#define M_SQRT1_2 0.70710678118654752440
+#endif
+
+#define RATE 48000
+/* 44.1 -> 48 kHz: 160/147 polyphase windowed sinc, 32 taps per phase. */
+#define UP 160
+#define DOWN 147
+#define TAPS 32
+#define MAX_FRAME 1536
+/* Upmix: surrounds carry the stereo difference, band-limited and delayed so
+ * the image stays in front; LFE carries the mono bass. */
+#define DELAY_L 576 /* 12 ms */
+#define DELAY_R 720 /* 15 ms */
+#define DELAY_MAX 1024
+
+typedef struct { double b0, b1, b2, a1, a2, z1, z2; } biquad;
+enum { PCM, AC3, DTS };
+
+static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
+static int g_format = PCM, g_four;
+static unsigned g_version = 1;
+static const char *g_name = "pcm";
+
+/* Audio-thread state. */
+static unsigned s_version, s_rate;
+static int s_format = PCM, s_four;
+static AVCodecContext *s_codec;
+static AVFrame *s_frame;
+static AVPacket *s_packet;
+static float s_kernel[UP][TAPS];
+static int s_kernel_ready;
+static float s_hist[2][TAPS], s_dry_hist[2][TAPS];
+static unsigned long long s_in, s_out_time;
+static float s_buf[6][MAX_FRAME];
+static int16_t s_dry[MAX_FRAME * 2], s_front[MAX_FRAME * 2];
+static int16_t s_burst[MAX_FRAME * 2];
+static size_t s_fill, s_period;
+static float s_delay[2][DELAY_MAX];
+static unsigned s_delay_pos;
+static biquad s_sur_hp[2], s_sur_lp[2], s_lfe[2];
+
+int airtizen_bitstream_set(const char *name) {
+    static const char *names[] = { "pcm", "ac3-2.1", "ac3-4.1", "dts-2.1", "dts-4.1" };
+    int i;
+    if (!name) return -1;
+    for (i = 0; i < 5 && strcmp(name, names[i]); ++i) {}
+    if (i == 5) return -1;
+    pthread_mutex_lock(&g_lock);
+    g_format = i == 0 ? PCM : i <= 2 ? AC3 : DTS; g_four = i == 2 || i == 4; g_name = names[i]; ++g_version;
+    pthread_mutex_unlock(&g_lock);
+    return 0;
+}
+const char *airtizen_bitstream_name(void) { const char *n; pthread_mutex_lock(&g_lock); n = g_name; pthread_mutex_unlock(&g_lock); return n; }
+int airtizen_bitstream_wanted(void) { int w; pthread_mutex_lock(&g_lock); w = g_format != PCM; pthread_mutex_unlock(&g_lock); return w; }
+
+static void lowpass(biquad *f, double hz, double q) {
+    double w = 2 * M_PI * hz / RATE, a = sin(w) / (2 * q), c = cos(w), n = 1 + a;
+    f->b0 = (1 - c) / 2 / n; f->b1 = (1 - c) / n; f->b2 = f->b0; f->a1 = -2 * c / n; f->a2 = (1 - a) / n; f->z1 = f->z2 = 0;
+}
+static void highpass(biquad *f, double hz, double q) {
+    double w = 2 * M_PI * hz / RATE, a = sin(w) / (2 * q), c = cos(w), n = 1 + a;
+    f->b0 = (1 + c) / 2 / n; f->b1 = -(1 + c) / n; f->b2 = f->b0; f->a1 = -2 * c / n; f->a2 = (1 - a) / n; f->z1 = f->z2 = 0;
+}
+static double run(biquad *f, double x) { double y = f->b0 * x + f->z1; f->z1 = f->b1 * x - f->a1 * y + f->z2; f->z2 = f->b2 * x - f->a2 * y; return y; }
+
+static void kernel(void) {
+    /* Pass band to 20 kHz, Kaiser window (beta 8.6): images and aliases below -90 dB. */
+    int p, k;
+    double fc = 20000.0 / 44100.0, beta = 8.6, i0b = 0, t;
+    for (k = 0, t = 1; k < 40; ++k) { i0b += t; t *= (beta / 2) * (beta / 2) / ((k + 1) * (k + 1)); }
+    for (p = 0; p < UP; ++p) {
+        double sum = 0, h[TAPS];
+        for (k = 0; k < TAPS; ++k) {
+            double d = (double)p / UP + k - TAPS / 2, x = d / (TAPS / 2), w = 0, s, i0 = 0, term = 1; int j;
+            if (fabs(x) < 1) { double b = beta * sqrt(1 - x * x); for (j = 0; j < 40; ++j) { i0 += term; term *= (b / 2) * (b / 2) / ((j + 1) * (j + 1)); } w = i0 / i0b; }
+            s = fabs(d) < 1e-9 ? 2 * fc : sin(2 * M_PI * fc * d) / (M_PI * d);
+            h[k] = s * w; sum += h[k];
+        }
+        /* k counts back from the newest input sample, which lies TAPS/2 - frac ahead. */
+        for (k = 0; k < TAPS; ++k) s_kernel[p][k] = (float)(h[k] / sum);
+    }
+    s_kernel_ready = 1;
+}
+
+static void close_encoder(void) { avcodec_free_context(&s_codec); av_frame_free(&s_frame); av_packet_free(&s_packet); }
+static int open_encoder(void) {
+    const AVCodec *codec = avcodec_find_encoder(s_format == AC3 ? AV_CODEC_ID_AC3 : AV_CODEC_ID_DTS);
+    AVChannelLayout five = AV_CHANNEL_LAYOUT_5POINT1, two = { AV_CHANNEL_ORDER_NATIVE, 3, { AV_CH_LAYOUT_STEREO | AV_CH_LOW_FREQUENCY }, NULL };
+    if (!codec || !(s_codec = avcodec_alloc_context3(codec)) || !(s_frame = av_frame_alloc()) || !(s_packet = av_packet_alloc())) return -1;
+    s_codec->sample_rate = RATE;
+    /* AC-3 has 2/0 + LFE; 4.1 and DTS 2.1 use 5.1 with silent channels. */
+    if (av_channel_layout_copy(&s_codec->ch_layout, s_format == AC3 && !s_four ? &two : &five) < 0) return -1;
+    if (s_format == AC3) { s_codec->sample_fmt = AV_SAMPLE_FMT_FLTP; s_codec->bit_rate = 448000; }
+    else { s_codec->sample_fmt = AV_SAMPLE_FMT_S32; s_codec->bit_rate = 1411200; s_codec->strict_std_compliance = FF_COMPLIANCE_EXPERIMENTAL; }
+    if (avcodec_open2(s_codec, codec, NULL) < 0) return -1;
+    s_period = (size_t)s_codec->frame_size;
+    if (s_period != (s_format == AC3 ? 1536U : 512U)) return -1;
+    s_frame->nb_samples = s_codec->frame_size; s_frame->format = s_codec->sample_fmt;
+    if (av_channel_layout_copy(&s_frame->ch_layout, &s_codec->ch_layout) < 0 || av_frame_get_buffer(s_frame, 0) < 0) return -1;
+    return 0;
+}
+
+static void restart(void) {
+    int i;
+    memset(s_hist, 0, sizeof(s_hist)); memset(s_dry_hist, 0, sizeof(s_dry_hist)); memset(s_delay, 0, sizeof(s_delay));
+    s_in = s_out_time = 0; s_fill = 0; s_delay_pos = 0;
+    for (i = 0; i < 2; ++i) { highpass(&s_sur_hp[i], 100, M_SQRT1_2); lowpass(&s_sur_lp[i], 7000, M_SQRT1_2); lowpass(&s_lfe[i], 120, M_SQRT1_2); }
+}
+void airtizen_bitstream_reset(void) { close_encoder(); s_version = 0; }
+
+/* IEC 61937 burst: Pa Pb Pc Pd, the payload as 16-bit big-endian words, zeros. */
+static int burst(const uint8_t *data, int size) {
+    size_t words = s_period * 2, i;
+    if (size <= 0 || (size_t)size + 8 > words * 2) return -1;
+    memset(s_burst, 0, words * 2);
+    s_burst[0] = (int16_t)0xF872; s_burst[1] = 0x4E1F;
+    s_burst[2] = (int16_t)(s_format == AC3 ? 1 | (data[5] & 7) << 8 : 11);
+    s_burst[3] = (int16_t)(size * 8);
+    for (i = 0; i < (size_t)size; i += 2) s_burst[4 + i / 2] = (int16_t)(data[i] << 8 | (i + 1 < (size_t)size ? data[i + 1] : 0));
+    return 0;
+}
+
+static int encode(airtizen_bitstream_sink sink, void *opaque) {
+    size_t n, ch, channels = (size_t)s_codec->ch_layout.nb_channels;
+    int rc;
+    if (av_frame_make_writable(s_frame) < 0) return -1;
+    if (s_format == AC3) {
+        /* Native order: FL FR (FC) LFE (SL SR); 2.1 is FL FR LFE. */
+        static const int two[3] = { 0, 1, 3 };
+        for (ch = 0; ch < channels; ++ch) memcpy(s_frame->data[ch], s_buf[channels == 3 ? two[ch] : ch], s_period * sizeof(float));
+    } else {
+        int32_t *out = (int32_t *)s_frame->data[0];
+        for (n = 0; n < s_period; ++n) for (ch = 0; ch < 6; ++ch) {
+            double v = s_buf[ch][n] * 2147483648.0;
+            out[n * 6 + ch] = v >= 2147483647.0 ? 2147483647 : v <= -2147483648.0 ? (int32_t)-2147483647 - 1 : (int32_t)v;
+        }
+    }
+    if (avcodec_send_frame(s_codec, s_frame) < 0) return -1;
+    while ((rc = avcodec_receive_packet(s_codec, s_packet)) == 0) {
+        int ok = burst(s_packet->data, s_packet->size) == 0 && sink(s_burst, s_dry, s_front, s_period, opaque) == 0;
+        av_packet_unref(s_packet);
+        if (!ok) return -1;
+    }
+    return rc == AVERROR(EAGAIN) ? 0 : -1;
+}
+
+static int16_t pcm16(double v) { v = floor(v * 32768.0 + 0.5); return (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v); }
+
+/* One 48 kHz stereo sample (processed and dry) into the upmix and encoder. */
+static int put(float l, float r, float dl, float dr, airtizen_bitstream_sink sink, void *opaque) {
+    double lfe = run(&s_lfe[1], run(&s_lfe[0], 0.5 * (l + r))); /* 4th-order Linkwitz-Riley, 120 Hz */
+    size_t i = s_fill;
+    s_buf[0][i] = l; s_buf[1][i] = r; s_buf[2][i] = 0;
+    /* -20 dB: the decoder adds 10 dB to LFE, and its bass management already
+     * sends the mains' bass to the subwoofer. */
+    s_buf[3][i] = (float)(lfe * 0.1);
+    if (s_four) {
+        double a = run(&s_sur_lp[0], run(&s_sur_hp[0], l - 0.7 * r)), b = run(&s_sur_lp[1], run(&s_sur_hp[1], r - 0.7 * l));
+        s_delay[0][s_delay_pos] = (float)a; s_delay[1][s_delay_pos] = (float)b;
+        s_buf[4][i] = 0.5f * s_delay[0][(s_delay_pos + DELAY_MAX - DELAY_L) % DELAY_MAX];
+        s_buf[5][i] = 0.5f * s_delay[1][(s_delay_pos + DELAY_MAX - DELAY_R) % DELAY_MAX];
+        s_delay_pos = (s_delay_pos + 1) % DELAY_MAX;
+    } else s_buf[4][i] = s_buf[5][i] = 0;
+    s_front[i * 2] = pcm16(l); s_front[i * 2 + 1] = pcm16(r);
+    s_dry[i * 2] = pcm16(dl); s_dry[i * 2 + 1] = pcm16(dr);
+    if (++s_fill < s_period) return 0;
+    s_fill = 0;
+    return encode(sink, opaque);
+}
+
+int airtizen_bitstream_process(const int16_t *pcm, const int16_t *dry, size_t frames, unsigned channels, unsigned rate, airtizen_bitstream_sink sink, void *opaque) {
+    unsigned version; size_t n, c;
+    if (!pcm || !dry || !sink || (channels != 1 && channels != 2) || (rate != 44100 && rate != RATE)) return -1;
+    pthread_mutex_lock(&g_lock);
+    version = g_version;
+    if (version != s_version || rate != s_rate) { s_format = g_format; s_four = g_four; }
+    pthread_mutex_unlock(&g_lock);
+    if (version != s_version || rate != s_rate || !s_codec) {
+        close_encoder(); s_version = version; s_rate = rate; restart();
+        if (s_format == PCM) return -1;
+        if (open_encoder()) { close_encoder(); return -1; }
+        if (!s_kernel_ready) kernel();
+    }
+    for (n = 0; n < frames; ++n) {
+        float x[2], d[2];
+        for (c = 0; c < 2; ++c) { size_t from = n * channels + (channels == 2 ? c : 0); x[c] = pcm[from] / 32768.0f; d[c] = dry[from] / 32768.0f; }
+        if (rate == RATE) { if (put(x[0], x[1], d[0], d[1], sink, opaque)) return -1; continue; }
+        for (c = 0; c < 2; ++c) { s_hist[c][s_in % TAPS] = x[c]; s_dry_hist[c][s_in % TAPS] = d[c]; }
+        /* Output m sits at input time m*147/160; it needs input up to floor+TAPS/2. */
+        while (s_out_time / UP + TAPS / 2 == s_in) {
+            const float *h = s_kernel[s_out_time % UP];
+            float y[2] = { 0, 0 }; size_t k;
+            for (k = 0; k < TAPS; ++k) { size_t at = (size_t)((s_in - k) % TAPS); y[0] += h[k] * s_hist[0][at]; y[1] += h[k] * s_hist[1][at]; }
+            {
+                size_t at = (size_t)((s_in - TAPS / 2) % TAPS); /* the visualizer's copy: nearest sample */
+                if (put(y[0], y[1], s_dry_hist[0][at], s_dry_hist[1][at], sink, opaque)) return -1;
+            }
+            s_out_time += DOWN;
+        }
+        ++s_in;
+    }
+    return 0;
+}

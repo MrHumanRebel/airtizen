@@ -5,13 +5,14 @@
 #include <assert.h>
 #include <math.h>
 #include <stdint.h>
+#include "airtizen_bitstream.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 static raop_callbacks_t callbacks;
-static int16_t received[16];
+static int16_t received[16384];
 static size_t received_bytes;
-static int open_result;
+static int open_result, open_rate;
 raop_t *raop_init(int clients, raop_callbacks_t *cb) { (void)clients; callbacks=*cb; return (raop_t *)1; }
 void raop_get_public_key(raop_t *r, unsigned char key[32]) { (void)r; memset(key, 1, 32); }
 int airtizen_mdns_set_public_key(const unsigned char key[32]) { assert(key[0] == 1); return 0; }
@@ -21,7 +22,7 @@ void raop_set_log_callback(raop_t *r,raop_log_callback_t cb,void *cls) { (void)r
 int raop_start(raop_t *r,unsigned short *p) { (void)r;(void)p;return 1; }
 void raop_stop(raop_t *r) { (void)r; }
 void raop_destroy(raop_t *r) { (void)r; }
-int airtizen_audio_open(int rate,int channels,int bits) { (void)rate;(void)channels;(void)bits;return open_result; }
+int airtizen_audio_open(int rate,int channels,int bits) { (void)channels;(void)bits;open_rate=rate;return open_result; }
 int airtizen_audio_write(const void *data,const void *dry,size_t bytes) {
     (void)dry;
     size_t n=bytes>4?4:bytes; /* Real callback must handle partial device writes. */
@@ -30,6 +31,7 @@ int airtizen_audio_write(const void *data,const void *dry,size_t bytes) {
 }
 void airtizen_audio_close(void) {}
 unsigned long airtizen_audio_underruns(void) { return 0; }
+void airtizen_audio_meter(const int16_t *stereo, size_t frames) { (void)stereo; (void)frames; }
 unsigned long raop_buffer_lost_packets;
 int main(void) {
     char quoted[128], small[3], logs[10000];
@@ -65,6 +67,24 @@ int main(void) {
     callbacks.audio_set_volume(NULL,NULL,NAN,NULL,NULL);
     received_bytes=0; callbacks.audio_process(NULL,&audio,"Phone",NULL);
     assert(received[0]==0);
+    {
+        /* Music as AC-3: 48 kHz output, IEC 61937 bursts of 1536 frames. */
+        static int16_t music[2048 * 2]; int i;
+        callbacks.audio_set_volume(NULL,NULL,0,NULL,NULL);
+        for (i = 0; i < 2048 * 2; ++i) music[i] = (int16_t)(i * 37);
+        assert(!airtizen_bitstream_set("ac3-2.1"));
+        audio.data=(unsigned short *)music; audio.data_len=sizeof(music); received_bytes=0;
+        callbacks.audio_process(NULL,&audio,"Phone",NULL);
+        assert(open_rate==48000 && received_bytes==1536*4 && (uint16_t)received[0]==0xF872 && received[1]==0x4E1F && (uint16_t)received[4]==0x0B77);
+        airtizen_core_snapshot(&state);assert(state.bitstream);
+        /* Mirroring audio (AAC-ELD) stays PCM at its own rate. */
+        callbacks.audio_format(NULL,8); received_bytes=0;
+        callbacks.audio_process(NULL,&audio,"Phone",NULL);
+        assert(open_rate==44100 && received_bytes==sizeof(music) && received[5]==5*37);
+        airtizen_core_snapshot(&state);assert(!state.bitstream);
+        assert(!airtizen_bitstream_set("pcm")); callbacks.audio_format(NULL,2);
+        audio.data=(unsigned short *)pcm; audio.data_len=sizeof(pcm);
+    }
     video.data=(unsigned char *)pcm;video.data_len=sizeof(pcm);video.frame_type=1;
     callbacks.video_process(NULL,&video,"Phone",NULL);
     airtizen_core_snapshot(&state);assert(state.video_frames==1);

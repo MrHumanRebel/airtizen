@@ -1,4 +1,5 @@
 #include <stddef.h>
+#include <stdint.h>
 
 #ifdef __TIZEN__
 #include <audio_io.h>
@@ -54,6 +55,7 @@ int airtizen_audio_write(const void *pcm, const void *dry, size_t bytes) {
 void airtizen_audio_close(void) { g_open = 0; }
 #endif
 #ifndef __native_client__
-/* Output gaps are measured only by the NaCl queue. */
+/* Output gaps and the meter exist only in the NaCl queue. */
 unsigned long airtizen_audio_underruns(void) { return 0; }
+void airtizen_audio_meter(const int16_t *stereo, size_t frames) { (void)stereo; (void)frames; }
 #endif

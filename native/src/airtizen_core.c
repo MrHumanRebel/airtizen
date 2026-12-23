@@ -3,6 +3,7 @@
 #include "airtizen_video.h"
 #include "airtizen_metadata.h"
 #include "airtizen_photo.h"
+#include "airtizen_bitstream.h"
 #include "airtizen_playback.h"
 #include "airtizen_mdns.h"
 #include "airtizen_eq.h"
@@ -18,6 +19,8 @@
 int airtizen_audio_open(int sample_rate, int channels, int bits_per_sample);
 /* dry: the same frames before EQ and volume, for the visualizer. */
 int airtizen_audio_write(const void *pcm, const void *dry, size_t bytes);
+/* Output meter fed from here while a bitstream plays; NULL hands it back to the output. */
+void airtizen_audio_meter(const int16_t *stereo, size_t frames);
 unsigned long airtizen_audio_underruns(void);
 extern unsigned long raop_buffer_lost_packets;
 void airtizen_audio_close(void);
@@ -108,9 +111,10 @@ static void cb_audio_flush(void *cls, void *session, const char *name, const cha
     (void)cls; (void)session; (void)name; (void)id;
     pthread_mutex_lock(&g_audio_lock);
     airtizen_audio_close();
+    airtizen_bitstream_reset();
     pthread_mutex_unlock(&g_audio_lock);
     pthread_mutex_lock(&g_lock);
-    snprintf(g_state.audio, sizeof(g_state.audio), "idle");
+    snprintf(g_state.audio, sizeof(g_state.audio), "idle"); g_state.bitstream = 0;
     pthread_mutex_unlock(&g_lock);
 }
 static void cb_disconnected(void *cls, const char *name, const char *id) {
@@ -124,8 +128,27 @@ static void cb_disconnected(void *cls, const char *name, const char *id) {
     log_cb(NULL,RAOP_LOG_INFO,"Client stream disconnected");
 }
 static void cb_video_flush(void *cls){(void)cls;airtizen_video_reset();}
+/* Writes everything or fails: 0, or -1 with the failure recorded. */
+static int write_all(const void *pcm, const void *dry, size_t bytes) {
+    size_t written = 0;
+    while (written < bytes) {
+        int rc = airtizen_audio_write((const unsigned char *)pcm + written, (const unsigned char *)dry + written, bytes - written);
+        if (rc <= 0 || (size_t)rc > bytes - written) {
+            if (rc == 0) { pthread_mutex_lock(&g_lock); ++g_state.audio_overflows; pthread_mutex_unlock(&g_lock); }
+            return -1;
+        }
+        written += (size_t)rc;
+    }
+    return 0;
+}
+static int bitstream_sink(const int16_t *burst, const int16_t *dry, const int16_t *front, size_t frames, void *opaque) {
+    (void)opaque;
+    airtizen_audio_meter(front, frames);
+    return write_all(burst, dry, frames * 4);
+}
+static int g_bitstream_on;
 static void cb_audio_process(void *cls, pcm_data_struct *data, const char *name, const char *id) {
-    int rc;
+    int rc, bits;
     int16_t scaled[4096];
     size_t offset = 0, length;
     float gain;
@@ -134,40 +157,31 @@ static void cb_audio_process(void *cls, pcm_data_struct *data, const char *name,
     if (data->bits_per_sample != 16 || data->channels < 1 || data->channels > 2 ||
         data->sample_rate < 8000 || data->sample_rate > 192000 ||
         data->data_len % (2 * data->channels)) { fail("invalid_pcm_format"); return; }
-    pthread_mutex_lock(&g_lock); gain = g_gain; pthread_mutex_unlock(&g_lock);
+    pthread_mutex_lock(&g_lock); gain = g_gain;
+    /* Music only: mirroring audio (AAC-ELD) stays PCM, in sync with its picture. */
+    bits = airtizen_bitstream_wanted() && strcmp(g_state.codec, "AAC-ELD") && (data->sample_rate == 44100 || data->sample_rate == 48000);
+    pthread_mutex_unlock(&g_lock);
     pthread_mutex_lock(&g_audio_lock);
-    rc = airtizen_audio_open((int)data->sample_rate, data->channels, data->bits_per_sample);
+    if (bits != g_bitstream_on) { g_bitstream_on = bits; airtizen_bitstream_reset(); if (!bits) airtizen_audio_meter(NULL, 0); }
+    rc = bits ? airtizen_audio_open(48000, 2, 16) : airtizen_audio_open((int)data->sample_rate, data->channels, data->bits_per_sample);
     if (rc != 0) { pthread_mutex_unlock(&g_audio_lock); fail("audio_open_failed"); return; }
     length = (size_t)data->data_len;
     /* Common case (EQ off, full sender volume): hand the decoder's PCM to the
      * output queue directly, without the intermediate copy. */
-    if (gain == 1.0f && !airtizen_eq_active()) {
-        size_t written = 0;
-        while (written < length) {
-            rc = airtizen_audio_write((const unsigned char *)data->data + written, (const unsigned char *)data->data + written, length - written);
-            if (rc <= 0 || (size_t)rc > length - written) {
-                if (rc == 0) { pthread_mutex_lock(&g_lock); ++g_state.audio_overflows; pthread_mutex_unlock(&g_lock); }
-                pthread_mutex_unlock(&g_audio_lock); fail("audio_write_failed"); return;
-            }
-            written += (size_t)rc;
-        }
+    if (!bits && gain == 1.0f && !airtizen_eq_active()) {
+        if (write_all(data->data, data->data, length)) { pthread_mutex_unlock(&g_audio_lock); fail("audio_write_failed"); return; }
         offset = length;
     }
     while (offset < length) {
-        size_t bytes = length - offset, written = 0;
+        size_t bytes = length - offset;
         if (bytes > sizeof(scaled)) bytes = sizeof(scaled);
         bytes -= bytes % (2 * data->channels);
         memcpy(scaled, (const unsigned char *)data->data + offset, bytes);
         /* Graphic EQ; flat/disabled settings keep the exact legacy gain path. */
         airtizen_eq_process(scaled, bytes / (2 * data->channels), data->channels, data->sample_rate, gain);
-        while (written < bytes) {
-            rc = airtizen_audio_write((unsigned char *)scaled + written, (const unsigned char *)data->data + offset + written, bytes - written);
-            if (rc <= 0 || (size_t)rc > bytes - written) {
-                if (rc == 0) { pthread_mutex_lock(&g_lock); ++g_state.audio_overflows; pthread_mutex_unlock(&g_lock); }
-                pthread_mutex_unlock(&g_audio_lock); fail("audio_write_failed"); return;
-            }
-            written += (size_t)rc;
-        }
+        rc = bits ? airtizen_bitstream_process(scaled, (const int16_t *)((const unsigned char *)data->data + offset), bytes / (2 * data->channels), data->channels, data->sample_rate, bitstream_sink, NULL)
+                  : write_all(scaled, (const unsigned char *)data->data + offset, bytes);
+        if (rc) { pthread_mutex_unlock(&g_audio_lock); fail(bits ? "bitstream_failed" : "audio_write_failed"); return; }
         offset += bytes;
     }
     pthread_mutex_unlock(&g_audio_lock);
@@ -181,7 +195,7 @@ static void cb_audio_process(void *cls, pcm_data_struct *data, const char *name,
     }
     g_state.connected = 1;
     snprintf(g_state.device, sizeof(g_state.device), "%s", name ? name : "AirPlay device");
-    g_state.sample_rate = data->sample_rate; g_state.audio_bytes += length;
+    g_state.sample_rate = data->sample_rate; g_state.audio_bytes += length; g_state.bitstream = bits;
 #if defined(__TIZEN__) || defined(__native_client__)
     snprintf(g_state.audio, sizeof(g_state.audio), "playing");
 #else

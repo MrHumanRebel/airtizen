@@ -47,6 +47,7 @@ Send each coin only on the network listed next to it.
 - **Five Now Playing styles** with music-reactive visualizers, plus Dark and Light appearance.
 - **32-band graphic equalizer**, 20 Hz–20 kHz, ±12 dB, with presets. It processes in 64-bit floating point with dither and is bit-perfect when flat or off. Settings are saved on the TV.
 - **Audio engine:** loudness normalization (BS.1770) before the EQ that only turns loud tracks down, once per track, so dynamics stay intact; level match after the EQ (0 dB line level); a lookahead limiter at −1 dBFS against clipping; an optional volume boost (+6 or +10 dB, off by default).
+- **Dolby Digital and DTS output** (optional, **Audio codec** menu): music goes to a decoder on the TV's optical or HDMI ARC output, for example a Logitech Z906, as a 2.1 or 4.1 AC-3 (448 kb/s) or DTS (1.4 Mb/s) bitstream. The stereo source is resampled to 48 kHz and upmixed (rear ambience from the stereo difference, LFE below 120 Hz); EQ and volume run before the encoder. Screen mirroring, video and photos stay PCM.
 - **Output meter** (optional, any style): peak and RMS level of what goes to the TV; red only at 0 dBFS.
 - **Govee light** (optional): a Govee light in the room shows the album's main colours while music plays, over Govee's LAN API. Off by default; when off, its code is not even loaded.
 - **One sender at a time.** A new device takes over cleanly. Skipping tracks keeps the connection.
@@ -198,6 +199,8 @@ AirTizen then appears under **Apps**. You can move it to the home bar.
 **Equalizer:** select the band strip, then **◀ ▶** chooses a band, **▲ ▼** changes it by 0.5 dB and **OK** resets it to 0 dB. **Preset** cycles through Flat, Bass Boost, Warm, Vocal, Bright, Loudness, Classical, Electronic and Late Night.
 
 **Equalizer options:** **Level match** keeps the output as loud as the input whatever the EQ curve; **Loudness** evens out tracks; **Volume boost** adds +6 or +10 dB into the limiter.
+
+**Audio codec:** choose **Dolby Digital** or **DTS** (press OK twice) and **2.1** or **4.1**. On the TV, set Sound Output to Optical or HDMI ARC and Digital Output Audio Format to PCM; the decoder's Dolby or DTS light shows when the stream arrives intact. The stream is carried as IEC 61937 in PCM, so it works only if the TV outputs PCM unchanged. Through the TV speakers it is loud noise: keep **PCM** there.
 
 **Govee light:** turn on **LAN Control** for the light in the Govee Home app, then **Settings → Govee light**. The TV and the light must be on the same network. Brightness and, with several lights, which one to use are set there. The light gets its own colour back when AirTizen closes.
 

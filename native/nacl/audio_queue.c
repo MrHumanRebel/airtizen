@@ -53,13 +53,25 @@ void airtizen_audio_queue_render(airtizen_audio_queue *q,void *output,size_t byt
         memcpy(out,q->samples+q->read_frame*2,first*4);
         if(frames>first)memcpy(out+first*2,q->samples,(frames-first)*4);
     }
+    if(!q->meter_fed){
     for(i=0;i<frames;++i){int l=out[i*2]<0?-out[i*2]:out[i*2],r=out[i*2+1]<0?-out[i*2+1]:out[i*2+1];
         if(l>q->out_peak[0])q->out_peak[0]=l;if(r>q->out_peak[1])q->out_peak[1]=r;
         q->out_square+=(double)out[i*2]*out[i*2]+(double)out[i*2+1]*out[i*2+1];}
     q->out_frames+=frames;
+    }
     /* The visualizer hears exactly what plays now, before EQ and volume. */
     for(i=0;i<bytes/4;++i){q->tap[q->tap_pos]=i<frames?q->dry[(q->read_frame+i)%AIRTIZEN_AUDIO_FRAMES]:0;q->tap_pos=(q->tap_pos+1)%AIRTIZEN_AUDIO_TAP;}
     q->read_frame=(q->read_frame+frames)%AIRTIZEN_AUDIO_FRAMES;q->count-=frames;q->rendered_frames+=frames;
+    pthread_mutex_unlock(&q->mutex);
+}
+void airtizen_audio_queue_meter_feed(airtizen_audio_queue *q,const int16_t *s,size_t frames) {
+    size_t i;
+    pthread_mutex_lock(&q->mutex);
+    q->meter_fed=s!=NULL;
+    for(i=0;s && i<frames;++i){int l=s[i*2]<0?-s[i*2]:s[i*2],r=s[i*2+1]<0?-s[i*2+1]:s[i*2+1];
+        if(l>q->out_peak[0])q->out_peak[0]=l;if(r>q->out_peak[1])q->out_peak[1]=r;
+        q->out_square+=(double)s[i*2]*s[i*2]+(double)s[i*2+1]*s[i*2+1];}
+    if(s)q->out_frames+=frames;
     pthread_mutex_unlock(&q->mutex);
 }
 static int tenths(double linear){double db=20.0*log10(linear/32767.0);return linear<=0||db<-99.9?-999:(int)floor(db*10.0+0.5);}

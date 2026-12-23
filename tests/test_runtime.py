@@ -148,6 +148,18 @@ class Runtime(unittest.TestCase):
         code, body = http(flat, 'POST', {'X-AirTizen-Control': '1'})
         self.assertEqual((code, body['eq']), (200, 'bypass'))
 
+    def test_audio_output_format(self):
+        control = {'X-AirTizen-Control': '1'}
+        self.assertEqual(http('/status')[1]['audio']['output'], 'pcm')
+        self.assertEqual(http('/output/ac3-4.1', 'POST')[0], 403)
+        for invalid in ('/output/ac3', '/output/dts-7.1', '/output/'):
+            self.assertEqual(http(invalid, 'POST', control)[0], 400)
+        self.assertEqual(http('/output/dts-2.1', 'POST', control)[0], 200)
+        audio = http('/status')[1]['audio']
+        self.assertEqual((audio['output'], audio['bitstream']), ('dts-2.1', False))
+        self.assertEqual(http('/output/pcm', 'POST', control)[0], 200)
+        self.assertEqual(http('/status')[1]['audio']['output'], 'pcm')
+
     def test_remote_volume_and_rename(self):
         import urllib.parse
         control={'X-AirTizen-Control':'1'}

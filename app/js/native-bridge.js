@@ -187,6 +187,15 @@
     });
   };
 
+  /* Music as PCM or as a Dolby Digital/DTS bitstream (see airtizen_bitstream.h). */
+  NativeBridge.prototype.output = function(name, cb){
+    if (!/^(pcm|(ac3|dts)-[24]\.1)$/.test(name)) { if (cb) cb({ok:false}); return; }
+    xhrJson('POST', '/output/' + name, null, function(res){
+      if (!res || !res.ok) log('audio output change failed: ' + (res && res.error ? res.error : 'unknown'));
+      if (cb) cb(res || {ok:false});
+    });
+  };
+
   NativeBridge.prototype.eq = function(settings, cb){
     if (!/^[01],-?\d{1,3}(,-?\d{1,3}){32}(,[01],[01](,\d{1,3})?)?$/.test(settings)) { if (cb) cb({ok:false,error:'invalid eq settings'}); return; }
     xhrJson('POST', '/eq/' + settings, null, function(res){

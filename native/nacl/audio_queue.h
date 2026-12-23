@@ -24,6 +24,7 @@ typedef struct {
     int out_peak[2]; /* output meter: what the TV plays, since the last read */
     double out_square;
     size_t out_frames;
+    int meter_fed; /* a bitstream plays: the meter measures what was encoded, not the bursts */
 } airtizen_audio_queue;
 void airtizen_audio_queue_init(airtizen_audio_queue *queue);
 void airtizen_audio_queue_destroy(airtizen_audio_queue *queue);
@@ -38,6 +39,9 @@ int airtizen_audio_queue_levels(airtizen_audio_queue *queue, unsigned rate, uint
 /* Output meter since the last call, in tenths of dBFS (-999 = silence): left
  * and right sample peak and the RMS of both. Returns the frames measured. */
 size_t airtizen_audio_queue_meter(airtizen_audio_queue *queue, int peak_tenths[2], int *rms_tenths);
+/* Meter input while the output carries a bitstream (stereo frames); NULL
+ * returns the meter to the rendered output. */
+void airtizen_audio_queue_meter_feed(airtizen_audio_queue *queue, const int16_t *stereo, size_t frames);
 #ifdef __cplusplus
 }
 #endif

@@ -16,7 +16,7 @@ mkdir -p "$cache/nacl-media-source" "$cache/media-nacl-build"
 if [ ! -s "$cache/nacl-media-source/FFmpeg-$revision/configure" ]; then
   tar -xzf "$archive" -C "$cache/nacl-media-source"
 fi
-if [ -s "$prefix/.airtizen-revision" ] && [ "$(cat "$prefix/.airtizen-revision")" = "$revision:nacl-arm-aac-v2" ]; then exit 0; fi
+if [ -s "$prefix/.airtizen-revision" ] && [ "$(cat "$prefix/.airtizen-revision")" = "$revision:nacl-arm-aac-enc-v3" ]; then exit 0; fi
 cd "$cache/media-nacl-build"
 bin="$NACL_SDK_ROOT/toolchain/linux_pnacl/bin"
 # This SDK's stdatomic.h omits stdint.h. Include the required standard types;
@@ -28,7 +28,7 @@ bin="$NACL_SDK_ROOT/toolchain/linux_pnacl/bin"
   --disable-everything --disable-autodetect --disable-programs --disable-doc \
   --disable-network --disable-asm --disable-avdevice --disable-avfilter \
   --disable-swscale --disable-swresample --enable-pthreads --disable-w32threads --disable-os2threads \
-  --enable-decoder=alac,h264,aac --enable-parser=h264 --enable-muxer=mp4 --enable-static --disable-shared
+  --enable-decoder=alac,h264,aac --enable-encoder=ac3,dca --enable-parser=h264 --enable-muxer=mp4 --enable-static --disable-shared
 make -j"${JOBS:-2}"
 make install
-printf '%s\n' "$revision:nacl-arm-aac-v2" > "$prefix/.airtizen-revision"
+printf '%s\n' "$revision:nacl-arm-aac-enc-v3" > "$prefix/.airtizen-revision"

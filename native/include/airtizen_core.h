@@ -13,6 +13,7 @@ typedef struct {
     float volume_db;          /* sender volume, -144 (mute) .. 0 */
     unsigned volume_version;  /* increments on every sender volume change */
     unsigned long audio_overflows; /* packets dropped: the output queue was full */
+    int bitstream; /* music goes out as AC-3/DTS (airtizen_bitstream) */
     unsigned long audio_underruns; /* output ran dry for under 0.5 s (NaCl only) */
     unsigned long audio_lost;      /* RTP packets never received, played as silence */
 } airtizen_core_state;

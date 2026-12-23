@@ -76,6 +76,7 @@
     <button class="nav" id="nav-home" data-action="home"><i class="ico ico-home"></i>Home</button>
     <button class="nav" id="nav-eq" data-action="panel" data-panel="eq-panel"><i class="ico ico-eq"></i>Equalizer</button>
     <button class="nav" id="nav-receiver" data-action="panel" data-panel="receiver-panel"><i class="ico ico-receiver"></i>Receiver</button>
+    <button class="nav" id="nav-codec" data-action="panel" data-panel="codec-panel"><i class="ico ico-codec"></i>Audio codec</button>
     <button class="nav" id="settings-action" data-action="panel" data-panel="settings-overlay"><i class="ico ico-settings"></i>Settings</button>
     <button class="nav hidden" id="diagnostics-action" data-action="panel" data-panel="log-overlay"><i class="ico ico-dev"></i>Diagnostics</button>
     <button class="nav" id="nav-about" data-action="panel" data-panel="about-panel"><i class="ico ico-about"></i>About</button>
@@ -166,6 +167,24 @@
     <div id="runtime-details"></div>
     <pre id="full-log"></pre>
     <div class="diagnostic-actions"><button data-action="clear">Clear local log</button></div>
+  </section>
+
+  <section id="codec-panel" class="panel hidden" role="dialog" aria-labelledby="codec-title">
+    <h2 id="codec-title">Audio codec</h2>
+    <p class="muted">For a Dolby Digital or DTS decoder on the TV's optical or HDMI ARC output, for example a Logitech Z906. Music only: screen mirroring, video and photos stay as they are.</p>
+    <h3>Codec</h3>
+    <div class="choices">
+      <button id="codec-pcm" data-action="codec" data-codec="pcm" aria-pressed="true">PCM</button>
+      <button id="codec-ac3" data-action="codec" data-codec="ac3" aria-pressed="false">Dolby Digital</button>
+      <button id="codec-dts" data-action="codec" data-codec="dts" aria-pressed="false">DTS</button>
+    </div>
+    <h3>Channels</h3>
+    <div class="choices">
+      <button id="channels-21" data-action="channels" data-channels="2.1" aria-pressed="true">2.1</button>
+      <button id="channels-41" data-action="channels" data-channels="4.1" aria-pressed="false">4.1</button>
+    </div>
+    <p id="codec-state" class="muted">Output: PCM stereo, as the TV plays it.</p>
+    <p class="muted">On the TV: Sound Output to Optical or HDMI ARC, Digital Output Audio Format to PCM. The decoder's Dolby or DTS light shows when it works. Through the TV speakers a bitstream is loud noise, so keep PCM there. 4.1 adds rear ambience from the stereo difference.</p>
   </section>
 
   <section id="about-panel" class="panel hidden" role="dialog" aria-labelledby="about-title">

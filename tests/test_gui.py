@@ -61,6 +61,29 @@ class GUI(unittest.TestCase):
             self.ui.locator('#menu-button').click()
         self.ui.locator(nav).click()
 
+    def test_audio_codec_needs_second_ok(self):
+        status = lambda: json.load(urllib.request.urlopen('http://127.0.0.1:45110/status'))['audio']['output']
+        self.open_panel('#nav-codec')
+        expect(self.ui.locator('#channels-41')).to_be_disabled()
+        self.ui.locator('#codec-dts').click()
+        expect(self.ui.locator('#codec-dts')).to_have_text('Decoder connected? Press OK again')
+        expect(self.ui.locator('#codec-pcm')).to_have_attribute('aria-pressed', 'true')
+        self.ui.locator('#codec-dts').click()
+        expect(self.ui.locator('#codec-dts')).to_have_attribute('aria-pressed', 'true')
+        expect(self.ui.locator('#codec-state')).to_have_text('Output: DTS 2.1 (music only).')
+        self.ui.locator('#channels-41').click()
+        expect(self.ui.locator('#codec-state')).to_have_text('Output: DTS 4.1 (music only).')
+        for _ in range(30):
+            if status() == 'dts-4.1': break
+            time.sleep(.1)
+        self.assertEqual(status(), 'dts-4.1')
+        self.ui.locator('#codec-pcm').click()
+        expect(self.ui.locator('#channels-41')).to_be_disabled()
+        for _ in range(30):
+            if status() == 'pcm': break
+            time.sleep(.1)
+        self.assertEqual(status(), 'pcm')
+
     def test_govee_code_loads_only_when_turned_on(self):
         self.assertFalse(self.ui.evaluate("!!window.AirTizenLights || !!document.querySelector('script[src*=lights]')"))
         self.open_panel('#settings-action')
@@ -173,14 +196,14 @@ class GUI(unittest.TestCase):
         self.page.keyboard.press('Enter')
         expect(self.ui.locator('#sidebar')).to_have_attribute('aria-hidden','false')
         self.assertEqual(self.focused(),'nav-home')
-        for _ in range(3): self.page.keyboard.press('ArrowDown')
+        for _ in range(4): self.page.keyboard.press('ArrowDown')
         self.assertEqual(self.focused(),'settings-action')
         self.page.keyboard.press('ArrowRight')
         self.assertTrue(self.ui.locator('#settings-overlay').is_visible())
         self.assertEqual(self.focused(),'style-elegant')
         self.page.keyboard.press('Escape')
         self.assertEqual(self.focused(),'settings-action')
-        self.page.keyboard.press('ArrowUp');self.page.keyboard.press('ArrowUp')
+        for _ in range(3): self.page.keyboard.press('ArrowUp')
         self.assertEqual(self.focused(),'nav-eq')
         self.page.keyboard.press('Enter')
         self.assertTrue(self.ui.locator('#eq-panel').is_visible())
@@ -219,7 +242,7 @@ class GUI(unittest.TestCase):
         self.ui.locator('#nav-receiver').hover()
         self.assertEqual(self.focused(),'nav-receiver')
         self.page.keyboard.press('ArrowDown')
-        self.assertEqual(self.focused(),'settings-action')
+        self.assertEqual(self.focused(),'nav-codec')
         self.ui.locator('#nav-eq').click()
         self.ui.locator('#eq-reset').hover()
         self.assertEqual(self.focused(),'eq-reset')

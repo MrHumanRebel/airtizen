@@ -1,6 +1,7 @@
 #include "airtizen_runtime.h"
 #include "airtizen_core.h"
 #include "airtizen_eq.h"
+#include "airtizen_bitstream.h"
 #include "airtizen_mdns.h"
 #include "airtizen_control_http.h"
 #include "airtizen_json.h"
@@ -149,13 +150,13 @@ static const char *status_json_locked(int mode) {
         "\"discovery\":{\"profile\":\"%s\",\"model\":\"%s\",\"features\":\"%s\",\"implementedFeatures\":\"" AIRTIZEN_NATIVE_FEATURES_TXT "\",\"sourceVersion\":\"" AIRTIZEN_SOURCE_VERSION "\",\"experimental\":%s},"
         "\"capabilities\":{\"audio\":true,\"mirroring\":true,\"videoStreaming\":true,\"photos\":true,\"photoCaching\":true,\"slideshow\":false,\"drm\":false,\"productionReady\":false,\"audioOutput\":\"%s\"},"
         "\"protocols\":{\"airplay\":{\"enabled\":true,\"state\":\"%s\",\"discoverable\":%s,\"connected\":%s,\"device\":%s,\"lastError\":%s}},"
-        "\"audio\":{\"state\":%s,\"sampleRate\":%u,\"bytesReceived\":%llu,\"volumeDb\":%.2f,\"volumeVersion\":%u,\"loudnessDb\":%.2f,\"gaps\":{\"underruns\":%lu,\"lost\":%lu,\"overflows\":%lu}},\"remote\":{\"available\":%s},"
+        "\"audio\":{\"state\":%s,\"sampleRate\":%u,\"bytesReceived\":%llu,\"volumeDb\":%.2f,\"volumeVersion\":%u,\"loudnessDb\":%.2f,\"gaps\":{\"underruns\":%lu,\"lost\":%lu,\"overflows\":%lu},\"output\":\"%s\",\"bitstream\":%s},\"remote\":{\"available\":%s},"
         "\"video\":{\"available\":%s,\"generation\":%u,\"start\":%llu,\"latest\":%llu,\"width\":%u,\"height\":%u,\"mime\":%s,\"framesReceived\":%llu},"
         "\"nowPlaying\":{\"title\":%s,\"artist\":%s,\"album\":%s,\"artwork\":%u,\"positionSamples\":%u,\"durationSamples\":%u},"
         "\"photo\":{\"active\":%s,\"generation\":%u,\"width\":%u,\"height\":%u,\"dissolve\":%s,\"ready\":%s,\"failed\":%s},"
         "\"playback\":{\"active\":%s,\"generation\":%u,\"command\":%u,\"url\":%s,\"fraction\":%.9g,\"start\":%.9g,\"rate\":%.9g,\"seek\":%.9g},"
         "\"status\":{\"mdns\":\"%s\",\"raop\":\"%s\",\"pair\":\"%s\",\"audio\":%s,\"connected\":%s,\"device\":%s,"
-        "\"codec\":%s,\"rate\":\"%u\",\"buffer\":\"adaptive\",\"detail\":\"%s\",\"lastError\":%s},\"logs\":%s}",
+        "\"codec\":%s,\"output\":\"%s\",\"rate\":\"%u\",\"buffer\":\"adaptive\",\"detail\":\"%s\",\"lastError\":%s},\"logs\":%s}",
         g_started ? "running" : g_error[0] ? "failed" : "offline", receiver,
         airtizen_discovery_profile(), airtizen_discovery_model(), airtizen_discovery_features_txt(),
         !strcmp(airtizen_discovery_profile(), "uxplay-test") ? "true" : "false",
@@ -169,13 +170,13 @@ static const char *status_json_locked(int mode) {
         airplay, mdns ? "true" : "false", state.connected ? "true" : "false", device, error,
         audio, state.sample_rate, mode == 2 ? 0ULL : (unsigned long long)state.audio_bytes, state.volume_db, state.volume_version, /* Pushed status (mode 2) leaves out values that change all the time: a
          * push follows only real changes. Polls and Diagnostics carry them. */
-        mode == 2 ? 0.0 : airtizen_eq_loudness_gain_db(), mode == 2 ? 0UL : state.audio_underruns, mode == 2 ? 0UL : state.audio_lost, mode == 2 ? 0UL : state.audio_overflows, airtizen_dacp_available() ? "true" : "false",
+        mode == 2 ? 0.0 : airtizen_eq_loudness_gain_db(), mode == 2 ? 0UL : state.audio_underruns, mode == 2 ? 0UL : state.audio_lost, mode == 2 ? 0UL : state.audio_overflows, airtizen_bitstream_name(), state.bitstream ? "true" : "false", airtizen_dacp_available() ? "true" : "false",
         video.available ? "true" : "false",video.generation,(unsigned long long)video.start,mode == 2 ? 0ULL : (unsigned long long)video.latest,video.width,video.height,mime,mode == 2 ? 0ULL : (unsigned long long)state.video_frames,
         title,artist,album,metadata.artwork,metadata.progress,metadata.total,
         photo.active?"true":"false",photo.generation,photo.width,photo.height,photo.dissolve?"true":"false",photo.ready?"true":"false",photo.failed?"true":"false",
         playback.active ? "true" : "false",playback.generation,playback.command,share_url,playback.fraction,playback.start,playback.rate,playback.seek,
         mdns ? "advertising" : "offline", state.running ? "listening" : "offline", state.paired ? "verified" : "idle", audio,
-        state.connected ? "true" : "false", device, codec, state.sample_rate,
+        state.connected ? "true" : "false", device, codec, state.bitstream ? airtizen_bitstream_name() : "pcm", state.sample_rate,
         g_error[0] ? "Receiver startup failed. Open diagnostics." : g_started ? "Receiver running. Open AirPlay on your Apple device." : "Receiver stopped.", error, logs);
     return g_json;
 }

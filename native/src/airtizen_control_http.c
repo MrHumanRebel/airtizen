@@ -1,6 +1,7 @@
 #include "airtizen_control_http.h"
 #include "airtizen_runtime.h"
 #include "airtizen_eq.h"
+#include "airtizen_bitstream.h"
 #include "airtizen_govee.h"
 #include "airtizen_hls.h"
 #include "airtizen_dacp.h"
@@ -81,7 +82,7 @@ static void handle_client(int fd) {
     char req[4096], method[16], path[256], version[16], expected_host[64];
     char *end, *line, *next;
     size_t used = 0;
-    int logging = 0, eq_settings = 0, lights = 0, control = 0, control_seen=0, query_auth=0, host = 0, origin = 0, length_seen = 0, discovery_profile;
+    int logging = 0, eq_settings = 0, output = 0, lights = 0, control = 0, control_seen=0, query_auth=0, host = 0, origin = 0, length_seen = 0, discovery_profile;
     int playback_report=0;unsigned report_generation=0;double report_position=0,report_duration=0;int report_ready=0,report_failed=0,report_ended=0;
     int photo=0,photo_report=0,photo_failed=0;unsigned photo_generation=0;
     int artwork=0;unsigned artwork_version=0;
@@ -172,13 +173,14 @@ static void handle_client(int fd) {
     if(g_token[0] && !control && !query_auth){respond(fd,"403 Forbidden","{\"ok\":false,\"error\":\"unauthorized\"}");return;}
     discovery_profile = !strcmp(path, "/discovery/native") || !strcmp(path, "/discovery/uxplay-test");
     eq_settings = !strncmp(path, "/eq/", 4);
+    output = !strncmp(path, "/output/", 8);
     lights = !strcmp(path, "/lights") || !strncmp(path, "/lights/", 8);
     logging = !strcmp(path, "/logging/0") || !strcmp(path, "/logging/1");
     status_lite = !strcmp(path, "/status?lite=1");
     if (status_lite) path[7] = 0;
     remote_command = !strncmp(path, "/remote/", 8);
     rename = !strncmp(path, "/name/", 6);
-    if (!lights && !remote_command && !rename && !share_hls && !eq_settings && !logging && !photo && !photo_report && !artwork && !playback_report && !media_init && !media_segment && !hls_manifest && !hls_init && !hls_segment && !discovery_profile && strcmp(path, "/status") && strcmp(path, "/start") && strcmp(path, "/stop")) {
+    if (!output && !lights && !remote_command && !rename && !share_hls && !eq_settings && !logging && !photo && !photo_report && !artwork && !playback_report && !media_init && !media_segment && !hls_manifest && !hls_init && !hls_segment && !discovery_profile && strcmp(path, "/status") && strcmp(path, "/start") && strcmp(path, "/stop")) {
         respond(fd, "404 Not Found", "{\"ok\":false,\"error\":\"not_found\"}"); return;
     }
     if(!strcmp(method,"GET") && photo){
@@ -266,6 +268,12 @@ static void handle_client(int fd) {
     if (!strcmp(method, "POST") && logging) {
         if (!control) { respond(fd, "403 Forbidden", "{\"ok\":false,\"error\":\"control_header_required\"}"); return; }
         airtizen_runtime_set_logging(path[9] == '1');
+        respond(fd, "200 OK", "{\"ok\":true}"); return;
+    }
+    if (!strcmp(method, "POST") && output) {
+        /* Music as PCM, or as an AC-3/DTS bitstream for a decoder on the TV's output. */
+        if (!control) { respond(fd, "403 Forbidden", "{\"ok\":false,\"error\":\"control_header_required\"}"); return; }
+        if (airtizen_bitstream_set(path + 8)) { respond(fd, "400 Bad Request", "{\"ok\":false,\"error\":\"invalid_output\"}"); return; }
         respond(fd, "200 OK", "{\"ok\":true}"); return;
     }
     if (!strcmp(method, "POST") && eq_settings) {

@@ -84,6 +84,7 @@ pkg_check_modules(AIRTIZEN_AVCODEC REQUIRED IMPORTED_TARGET libavformat>=61 liba
 add_library(airtizen_core STATIC
   src/airtizen_core.c
   src/airtizen_eq.c
+  src/airtizen_bitstream.c
   src/airtizen_hls.c
   src/airtizen_dacp.c
   src/airtizen_govee.c
@@ -178,6 +179,11 @@ if(BUILD_TESTING AND NOT AIRTIZEN_BUILD_TIZEN_SERVICE AND NOT AIRTIZEN_BUILD_NAC
   target_link_libraries(airtizen_nacl_audio_test PRIVATE Threads::Threads m)
   target_compile_options(airtizen_nacl_audio_test PRIVATE -UNDEBUG)
   add_test(NAME nacl_audio_queue COMMAND airtizen_nacl_audio_test)
+  add_executable(airtizen_bitstream_test ../tests/test_bitstream.c src/airtizen_bitstream.c)
+  target_include_directories(airtizen_bitstream_test PRIVATE include)
+  target_link_libraries(airtizen_bitstream_test PRIVATE Threads::Threads m PkgConfig::AIRTIZEN_AVCODEC)
+  target_compile_options(airtizen_bitstream_test PRIVATE -UNDEBUG)
+  add_test(NAME bitstream_ac3_dts COMMAND airtizen_bitstream_test)
   add_executable(airtizen_eq_test ../tests/test_eq.c src/airtizen_eq.c)
   target_link_libraries(airtizen_eq_test PRIVATE Threads::Threads m)
   target_compile_options(airtizen_eq_test PRIVATE -UNDEBUG)
@@ -196,7 +202,7 @@ if(BUILD_TESTING AND NOT AIRTIZEN_BUILD_TIZEN_SERVICE AND NOT AIRTIZEN_BUILD_NAC
   target_compile_options(airtizen_dacp_test PRIVATE -UNDEBUG)
   add_test(NAME dacp_remote_control COMMAND airtizen_dacp_test)
   set_tests_properties(dacp_remote_control PROPERTIES TIMEOUT 15)
-  add_executable(airtizen_core_test ../tests/test_core.c src/airtizen_core.c src/airtizen_eq.c src/airtizen_hls.c src/airtizen_dacp.c src/airtizen_json.c src/airtizen_video.c src/airtizen_metadata.c src/airtizen_photo.c src/airtizen_playback.c)
+  add_executable(airtizen_core_test ../tests/test_core.c src/airtizen_core.c src/airtizen_eq.c src/airtizen_bitstream.c src/airtizen_hls.c src/airtizen_dacp.c src/airtizen_json.c src/airtizen_video.c src/airtizen_metadata.c src/airtizen_photo.c src/airtizen_playback.c)
   target_link_libraries(airtizen_core_test PRIVATE Threads::Threads m PkgConfig::AIRTIZEN_AVCODEC)
   # Assertions remain enabled even when the application is built in Release mode.
   target_compile_options(airtizen_core_test PRIVATE -UNDEBUG)

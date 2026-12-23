@@ -69,6 +69,15 @@ int main(void){
             airtizen_audio_queue_write(&q,full,sizeof(full));airtizen_audio_queue_render(&q,sink,sizeof(full));
             assert(airtizen_audio_queue_meter(&q,peak,&rms)==512 && peak[0]>=-1 && peak[1]>=-1 && rms>=-32 && rms<=-28);
             assert(airtizen_audio_queue_meter(&q,peak,&rms)==0);
+            /* A bitstream plays: the meter reads what was fed (half scale), not the bursts. */
+            for(j=0;j<512*2;++j)full[j]=16384;
+            airtizen_audio_queue_meter_feed(&q,full,512);
+            for(j=0;j<512*2;++j)full[j]=32767;
+            airtizen_audio_queue_write(&q,full,sizeof(full));airtizen_audio_queue_render(&q,sink,sizeof(full));
+            assert(airtizen_audio_queue_meter(&q,peak,&rms)==512 && peak[0]==-60 && rms==-60);
+            airtizen_audio_queue_meter_feed(&q,NULL,0);
+            airtizen_audio_queue_write(&q,full,sizeof(full));airtizen_audio_queue_render(&q,sink,sizeof(full));
+            assert(airtizen_audio_queue_meter(&q,peak,&rms)==512 && peak[0]==0);
         }
         airtizen_audio_queue_close(&q);
         assert(!airtizen_audio_queue_levels(&q,44100,levels));
