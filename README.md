@@ -42,12 +42,17 @@ Send each coin only on the network listed next to it.
 ## Features
 
 - **AirPlay music** with lossless ALAC and AAC, a full-screen Now Playing view with artwork, an artwork-colored background, progress and codec info.
-- **Screen mirroring** from iPhone, iPad and Mac, decoded by the TV's hardware H.264 decoder.
+- **Screen mirroring** from iPhone, iPad and Mac, decoded by the TV's hardware H.264 decoder. It recovers by itself from stalls, rotation, a sleeping sender screen and new streams. Pictures squarer than the TV (an iPad in landscape) can fill, stretch or keep their shape; the **Green** button switches while mirroring.
 - **Video and photo sharing:** AirPlay video from apps, including the YouTube app (HLS up to 1080p H.264), and photos.
 - **Five Now Playing styles** with music-reactive visualizers, plus Dark and Light appearance.
-- **32-band graphic equalizer**, 20 Hz–20 kHz, ±12 dB, with presets and automatic headroom. It processes in 64-bit floating point with dither and is bit-perfect when flat or off. Settings are saved on the TV.
+- **32-band graphic equalizer**, 20 Hz–20 kHz, ±12 dB, with presets. It processes in 64-bit floating point with dither and is bit-perfect when flat or off. Settings are saved on the TV.
+- **Audio engine:** loudness normalization (BS.1770) before the EQ that only turns loud tracks down, once per track, so dynamics stay intact; level match after the EQ (0 dB line level); a lookahead limiter at −1 dBFS against clipping; an optional volume boost (+6 or +10 dB, off by default).
+- **Output meter** (optional, any style): peak and RMS level of what goes to the TV; red only at 0 dBFS.
+- **Govee light** (optional): a Govee light in the room shows the album's main colours while music plays, over Govee's LAN API. Off by default; when off, its code is not even loaded.
 - **One sender at a time.** A new device takes over cleanly. Skipping tracks keeps the connection.
 - **Remote-first UI.** Arrows, OK and Back reach every control. A pointer or mouse works too.
+- **Light on old TVs.** Nothing is logged unless Developer mode is on. If the receiver crashes or stops responding, the app restarts itself.
+- **Reset:** Settings can reset every setting or delete all logs.
 - **One `.wgt` file.** The native receiver and codecs are bundled, so the TV needs nothing else installed.
 
 ## Screenshots
@@ -80,11 +85,26 @@ Dark and Light appearance; the menu blurs the screen behind it.
 
 | | |
 |---|---|
-| Tested TVs | Samsung UE65MU6100 and QE49Q7CAM (2017, Tizen 3.0) |
 | Senders | iPhone, iPad, Mac (AirPlay audio, screen mirroring, video, photos) |
 | Not supported | AirPlay 2 multiroom, DRM-protected video (for example streaming apps that block AirPlay), photo slideshows |
 
-Other Tizen TVs with NaCl support (2017–2018 models) are likely to work but are untested. Reports are welcome in [Issues](https://github.com/MrHumanRebel/airtizen/issues).
+### Tested TVs
+
+Reported by users in [Issues](https://github.com/MrHumanRebel/airtizen/issues) and [pull requests](https://github.com/MrHumanRebel/airtizen/pulls?q=is%3Apr). The last column is the newest report.
+
+| TV | Year, Tizen | Report |
+|---|---|---|
+| Samsung UE65MU6100 | 2017, 3.0 | Works (the developer's TV) |
+| Samsung QE49Q7CAM (Q7C) | 2017, 3.0 | Mirroring works, direct hardware decoding ([#27](https://github.com/MrHumanRebel/airtizen/pull/27)) |
+| Samsung UN43MU6100 | 2017, 3.0 | Music, mirroring from iPhone, iPad and Mac work ([#31](https://github.com/MrHumanRebel/airtizen/pull/31)) |
+| Samsung MU8500 (Series 8) | 2017, 3.0 | Works after installing with Apps2Samsung 3.0.0 ([#26](https://github.com/MrHumanRebel/airtizen/issues/26)) |
+| Samsung UA43N5300 | 2018, 4.0 | Mirroring works with the start-up keyframe fix ([#29](https://github.com/MrHumanRebel/airtizen/pull/29)) |
+| Samsung UN55MU7000 | 2017, 3.0 | Mirroring froze after the first frames in 2.5.3; fixes in 2.5.4, not yet confirmed ([#30](https://github.com/MrHumanRebel/airtizen/issues/30)) |
+| Samsung UE55MU6170 | 2017, 3.0 | Same mirroring freeze in 2.5.3; fixes in 2.5.4, not yet confirmed ([#30](https://github.com/MrHumanRebel/airtizen/issues/30)) |
+| Samsung UE65MU6405 | 2017, 3.0 | Receiver starts and is found; mirroring failed in 2.2.31, newer versions not reported ([#22](https://github.com/MrHumanRebel/airtizen/issues/22)) |
+| Samsung QA75Q8CAM (Q8C) | 2017, 3.0 | Receiver starts and is found in 2.2.29, newer versions not reported ([#20](https://github.com/MrHumanRebel/airtizen/issues/20)) |
+
+Other Tizen TVs with NaCl support (2017–2018 models) are likely to work. Please report yours in [Issues](https://github.com/MrHumanRebel/airtizen/issues), working or not, with the TV model and AirTizen version.
 
 ## Installation
 
@@ -171,12 +191,17 @@ AirTizen then appears under **Apps**. You can move it to the home bar.
 | **▲ ▼** | Move between items |
 | **▶** / **OK** | Open the selected panel or activate a button |
 | **Back** | Go back or close the menu. During mirroring, stop the stream |
+| **Green** | During mirroring: iPad screen fit (Fill, Stretch, Original) |
 | **Blue** | Diagnostics (with Developer mode on) |
 | **Play/Pause, ⏮, ⏭** | Control the phone's playback (when the sender supports remote control) |
 
 **Equalizer:** select the band strip, then **◀ ▶** chooses a band, **▲ ▼** changes it by 0.5 dB and **OK** resets it to 0 dB. **Preset** cycles through Flat, Bass Boost, Warm, Vocal, Bright, Loudness, Classical, Electronic and Late Night.
 
-**Diagnostics:** **Settings → Developer mode** shows receiver logs, protocol state and mirroring latency.
+**Equalizer options:** **Level match** keeps the output as loud as the input whatever the EQ curve; **Loudness** evens out tracks; **Volume boost** adds +6 or +10 dB into the limiter.
+
+**Govee light:** turn on **LAN Control** for the light in the Govee Home app, then **Settings → Govee light**. The TV and the light must be on the same network. Brightness and, with several lights, which one to use are set there. The light gets its own colour back when AirTizen closes.
+
+**Diagnostics:** **Settings → Developer mode** shows receiver logs, protocol state, audio gaps and mirroring latency. With Developer mode off, nothing is logged. The log of the previous run is kept, so a freeze can be read after a restart.
 
 ## Building from source
 
@@ -209,7 +234,7 @@ Host audio is a silent test sink.
 
 ### Releases
 
-GitHub Actions runs only on demand and only builds, signs and verifies the package; the test suites run locally before every push. A manual run on `main` publishes an experimental prerelease. A release carries only the signed `AirTizen.wgt` (GitHub lists its SHA-256). Its source is this repository at the release tag; the bundled FFmpeg is upstream n7.1.5 (commit `3a0867c2bfda4a4d4309ca1a8cbdc6175e67f587`). Pushes and pull requests do not start a build.
+GitHub Actions builds, signs and verifies the package when a `vX.Y.Z` tag is pushed, or on demand; the test suites run locally before every push. A manual run on `main` publishes an experimental prerelease. External dependencies (Samsung SDK, FFmpeg, Tizen CLI) are cached. A release carries only the signed `AirTizen.wgt` (GitHub lists its SHA-256). Its source is this repository at the release tag; the bundled FFmpeg is upstream n7.1.5 (commit `3a0867c2bfda4a4d4309ca1a8cbdc6175e67f587`). Other pushes and pull requests do not start a build.
 
 The default package is signed with the public AirTizen community author and the Samsung SDK public distributor, like other sideloaded Tizen apps. Optional private signing identities are described in [BUILD_GITHUB_ACTIONS.md](docs/BUILD_GITHUB_ACTIONS.md).
 

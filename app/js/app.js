@@ -234,6 +234,21 @@
   var DEFAULT_COLORS = ['hsl(0,0%,94%)', 'hsl(0,0%,64%)'];
   function hueGap(a, b) { var d = Math.abs(a - b) % 360; return d > 180 ? 360 - d : d; }
   function tone(c, light) { return 'hsl(' + Math.round(c.h) + ',' + Math.round(Math.min(85, c.s * 160)) + '%,' + light + '%)'; }
+  /* The Govee code (lights.js) is loaded only once the feature is turned on:
+   * with it off, nothing of it runs or even parses. */
+  var coverImg = null, lightsLoading = false;
+  function loadLights(enable) {
+    var s;
+    if (window.AirTizenLights || lightsLoading) return;
+    lightsLoading = true; s = document.createElement('script'); s.src = 'js/lights.js';
+    s.onload = function () {
+      var L = window.AirTizenLights; L.init();
+      if (enable && !L.isOn()) L.toggle();
+      L.panel(zone === 'panel' && panel === 'settings-overlay');
+      if (coverImg) L.cover(coverImg);
+    };
+    document.body.appendChild(s);
+  }
   function pickColors(img) {
     var d, list = [], i, r, g, b, max, min, l, sat, h, best, second, k;
     /* Own canvases: the ambient ones are tainted by the cross-origin cover for good. */
@@ -265,7 +280,7 @@
       var url, img;
       if (artwork !== id || xhr.status !== 200 || !xhr.response) return;
       url = URL.createObjectURL(xhr.response); img = new Image();
-      img.onload = function () { URL.revokeObjectURL(url); if (artwork === id) { pickColors(img); if (window.AirTizenLights) window.AirTizenLights.cover(img); } };
+      img.onload = function () { URL.revokeObjectURL(url); if (artwork === id) { pickColors(img); coverImg = img; if (window.AirTizenLights) window.AirTizenLights.cover(img); } };
       img.onerror = function () { URL.revokeObjectURL(url); };
       img.src = url;
     };
@@ -580,9 +595,9 @@
     else if (name === 'rename') rename();
     else if (name === 'style') setStyle(el.getAttribute('data-style'));
     else if (name === 'meter') setMeter(!hasClass(document.body, 'meter-on'));
-    else if (name === 'lights') window.AirTizenLights.toggle();
-    else if (name === 'lights-brightness') window.AirTizenLights.nextBrightness();
-    else if (name === 'lights-pick') window.AirTizenLights.nextLight();
+    else if (name === 'lights') { if (window.AirTizenLights) window.AirTizenLights.toggle(); else loadLights(true); }
+    else if (name === 'lights-brightness' && window.AirTizenLights) window.AirTizenLights.nextBrightness();
+    else if (name === 'lights-pick' && window.AirTizenLights) window.AirTizenLights.nextLight();
     else if (name === 'fit') setFit(el.getAttribute('data-fit'));
     else if (name === 'theme') setTheme(el.getAttribute('data-theme'));
   }
@@ -593,7 +608,7 @@
     if (menuOpen) { closeMenu(); return; }
     if (window.AirTizenVideo && window.AirTizenVideo.isActive()) { control('stop'); return; }
     if (window.AirTizenLights) window.AirTizenLights.release(); /* the light gets its own colour back */
-    setTimeout(function () { try { window.tizen.application.getCurrentApplication().exit(); } catch (ignore) {} }, 400);
+    setTimeout(function () { try { window.tizen.application.getCurrentApplication().exit(); } catch (ignore) {} }, window.AirTizenLights ? 400 : 0);
   }
   var MEDIA = { 10252: 'playpause', 415: 'playpause', 19: 'playpause', 10233: 'nextitem', 417: 'nextitem', 10232: 'previtem', 412: 'previtem' };
   /* Home zone while Now Playing shows the transport: menu button, prev, play, next. */
@@ -662,7 +677,7 @@
     }
     grain();
     setDeveloper(developer); updateClock();
-    if (window.AirTizenLights) window.AirTizenLights.init();
+    try { if ((localStorage.getItem('airtizen.lights') || '').charAt(0) === '1') loadLights(false); } catch (ignore6) {}
     try { setFit(localStorage.getItem('airtizen.fit')); } catch (ignore5) { setFit('zoom'); }
     try { setStyle(localStorage.getItem('airtizen.style') || 'elegant'); setTheme(localStorage.getItem('airtizen.theme')); setMeter(localStorage.getItem('airtizen.meter') === '1'); } catch (ignore4) { setStyle('elegant'); setTheme('dark'); setMeter(false); }
     if (window.AirTizenViz) window.AirTizenViz.progress = function () { return progress.dur ? elapsedNow() / progress.dur : 0; };

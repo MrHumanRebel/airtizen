@@ -64,9 +64,11 @@
   function render() {
     var many = !!(on && info && info.lights > 1), b = $('lights-pick');
     if (!$('lights-toggle')) return;
-    text('lights-toggle', 'Album colours: ' + (on ? 'On' : 'Off'));
+    text('lights-toggle', 'Govee light: ' + (on ? 'On' : 'Off'));
     $('lights-toggle').setAttribute('aria-pressed', on ? 'true' : 'false');
     text('lights-brightness', 'Brightness: ' + brightness + '%');
+    $('lights-brightness').className = on ? '' : 'hidden';
+    $('lights-note').className = on ? 'muted' : 'muted hidden';
     if (many) text('lights-pick', 'Light: ' + info.model + ' (' + (info.light + 1) + ' of ' + info.lights + ')');
     b.className = many ? '' : 'hidden';
     text('lights-note', describe());
@@ -114,6 +116,7 @@
     toggle: function () { on = !on; info = null; changed(); },
     nextBrightness: function () { brightness = brightness === 100 ? 60 : brightness === 60 ? 30 : 100; changed(); },
     nextLight: function () { if (info && info.lights > 1) { light = (info.light + 1) % info.lights; changed(); } },
+    isOn: function () { return on; },
     mainColors: mainColors
   };
 })(window);

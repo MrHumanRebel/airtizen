@@ -61,6 +61,18 @@ class GUI(unittest.TestCase):
             self.ui.locator('#menu-button').click()
         self.ui.locator(nav).click()
 
+    def test_govee_code_loads_only_when_turned_on(self):
+        self.assertFalse(self.ui.evaluate("!!window.AirTizenLights || !!document.querySelector('script[src*=lights]')"))
+        self.open_panel('#settings-action')
+        expect(self.ui.locator('#lights-brightness')).to_be_hidden()
+        self.ui.locator('#lights-toggle').click()
+        expect(self.ui.locator('#lights-toggle')).to_have_text('Govee light: On')
+        expect(self.ui.locator('#lights-brightness')).to_be_visible()
+        self.assertTrue(self.ui.evaluate("!!window.AirTizenLights"))
+        self.ui.locator('#lights-toggle').click()
+        expect(self.ui.locator('#lights-toggle')).to_have_text('Govee light: Off')
+        expect(self.ui.locator('#lights-brightness')).to_be_hidden()
+
     def test_real_bridge_and_control(self):
         self.assertIn('Host test mode',self.ui.locator('#capability-note').inner_text())
         self.open_panel('#nav-receiver')
