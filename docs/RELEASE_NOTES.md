@@ -1,9 +1,6 @@
-AirTizen 2.5.6
+AirTizen 2.5.7
 
-- Dolby Digital and DTS now play through the TV's own media player, which
-  sends the bitstream to the optical or HDMI ARC output. Set the TV's
-  Digital Output Audio Format to Dolby Digital (DTS for DTS) or Auto.
-- YouTube: the receiver reports the legacy AirPlay video features, so the
-  app can start video.
+- The visualizer and output meter now work with Dolby Digital and DTS
+  output too, in sync with what the TV's media player plays.
 
 Installation: see the README.
