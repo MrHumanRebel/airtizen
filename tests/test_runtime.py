@@ -624,7 +624,7 @@ class Runtime(unittest.TestCase):
                 self.assertEqual(state['discovery']['experimental'],profile=='uxplay-test')
                 self.assertFalse(state['capabilities']['productionReady'])
                 current=info();server=info('/server-info')
-                self.assertEqual((current['features'],server['features']),(features,features))
+                self.assertEqual((current['features'],server['features']),(features,0x27F))  # YouTube: legacy video set
                 self.assertEqual((current['model'],server['model']),(model,model))
                 self.assertEqual(current['displays'][0]['rotation'],bool(features & (1<<8)))
                 self.assertEqual((current['deviceID'],current['pi']),(original['deviceID'],original['pi']))
