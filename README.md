@@ -51,6 +51,7 @@ Send each coin only on the network listed next to it.
 - **Output meter** (optional, any style): peak and RMS level of what goes to the TV; red only at 0 dBFS.
 - **Govee light** (optional): a Govee light in the room shows the album's main colours while music plays, over Govee's LAN API. Off by default; when off, its code is not even loaded.
 - **WLED light** (optional): the same album colours on a WLED strip, found by mDNS and driven by WLED's realtime UDP protocol; WLED returns to its own effect two seconds after AirTizen stops. Off by default.
+- **DLNA / UPnP renderer**: Android and Windows can cast to AirTizen too: BubbleUPnP and other DLNA apps, or **Cast to Device** in Windows Explorer and Media Player. Videos and music are played by the TV's media player, as AirPlay video is; photos are not shown.
 - **One sender at a time.** A new device takes over cleanly. Skipping tracks keeps the connection.
 - **Remote-first UI.** Arrows, OK and Back reach every control. A pointer or mouse works too.
 - **Light on old TVs.** Nothing is logged unless Developer mode is on. If the receiver crashes or stops responding, the app restarts itself.
@@ -206,6 +207,8 @@ AirTizen then appears under **Apps**. You can move it to the home bar.
 **Govee light:** turn on **LAN Control** for the light in the Govee Home app, then **Lighting → Govee light**. The TV and the light must be on the same network. Brightness and, with several lights, which one to use are set there. The light gets its own colour back when AirTizen closes.
 
 **WLED light:** **Lighting → WLED light**. The WLED device must be on the same network with mDNS on (the default). A light switched off in WLED stays off.
+
+**DLNA (Android, Windows):** keep AirTizen open; it appears as a media renderer under the receiver's name. On Windows: right-click a video or music file → **Cast to Device**. On Android: choose AirTizen as the renderer in BubbleUPnP or a similar app. The phone or PC must be on the same network. Pause, seek and stop work from the sender; volume is set with the TV remote.
 
 **Diagnostics:** **Settings → Developer mode** shows receiver logs, protocol state, audio gaps and mirroring latency. With Developer mode off, nothing is logged. The log of the previous run is kept, so a freeze can be read after a restart.
 

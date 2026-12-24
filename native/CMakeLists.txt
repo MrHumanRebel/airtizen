@@ -89,6 +89,7 @@ add_library(airtizen_core STATIC
   src/airtizen_dacp.c
   src/airtizen_govee.c
   src/airtizen_wled.c
+  src/airtizen_dlna.c
   src/airtizen_apple_challenge.c
   src/airtizen_json.c
   src/airtizen_alac.c
@@ -201,6 +202,10 @@ if(BUILD_TESTING AND NOT AIRTIZEN_BUILD_TIZEN_SERVICE AND NOT AIRTIZEN_BUILD_NAC
   target_link_libraries(airtizen_wled_test PRIVATE Threads::Threads m)
   target_compile_options(airtizen_wled_test PRIVATE -UNDEBUG)
   add_test(NAME wled_album_lights COMMAND airtizen_wled_test)
+  add_executable(airtizen_dlna_test ../tests/test_dlna.c)
+  target_link_libraries(airtizen_dlna_test PRIVATE Threads::Threads m)
+  target_compile_options(airtizen_dlna_test PRIVATE -UNDEBUG)
+  add_test(NAME dlna_renderer COMMAND airtizen_dlna_test)
   set_tests_properties(govee_album_lights PROPERTIES TIMEOUT 60)
   add_executable(airtizen_dacp_test ../tests/test_dacp.c src/airtizen_dacp.c)
   target_link_libraries(airtizen_dacp_test PRIVATE Threads::Threads)

@@ -11,6 +11,7 @@
 #include "airtizen_metadata.h"
 #include "airtizen_capabilities.h"
 #include "airtizen_dacp.h"
+#include "airtizen_dlna.h"
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -38,7 +39,9 @@ static int start_locked(const char *name) {
             airtizen_core_stop();
             snprintf(g_error, sizeof(g_error), "%s", airtizen_mdns_last_error()[0] ? airtizen_mdns_last_error() : "mdns_start_failed");
         } else {
-            char note[160]; g_started = 1;
+            char note[160]; struct in_addr address; g_started = 1;
+            /* DLNA is extra: AirPlay keeps running when it cannot start. */
+            if (airtizen_mdns_address(&address) || airtizen_dlna_start(address)) airtizen_core_note("DLNA renderer not started");
             snprintf(note, sizeof(note), "Discovery profile=%s model=%s features=%s",
                 airtizen_discovery_profile(), airtizen_discovery_model(), airtizen_discovery_features_txt());
             airtizen_core_note(note);
@@ -47,7 +50,7 @@ static int start_locked(const char *name) {
     return rc;
 }
 static void stop_locked(void) {
-    if (g_started) { airtizen_mdns_stop(); airtizen_core_stop(); airtizen_playback_stop(); airtizen_photo_reset(); g_started = 0; }
+    if (g_started) { airtizen_dlna_stop(); airtizen_mdns_stop(); airtizen_core_stop(); airtizen_playback_stop(); airtizen_photo_reset(); g_started = 0; }
     g_error[0] = 0;
 }
 static int valid_name(const char *name) {

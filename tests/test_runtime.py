@@ -121,6 +121,27 @@ class Runtime(unittest.TestCase):
         if cls.process.returncode != 0:
             raise AssertionError(f'Runtime exited with {cls.process.returncode}')
 
+    def test_dlna_renderer_descriptions_are_xml(self):
+        """The DLNA renderer runs beside AirPlay; its descriptions parse as XML."""
+        import xml.etree.ElementTree as ET
+        ns={'d':'urn:schemas-upnp-org:device-1-0','s':'urn:schemas-upnp-org:service-1-0'}
+        port=None
+        for candidate in range(49152,49168):
+            try:
+                with urllib.request.urlopen(f'http://127.0.0.1:{candidate}/dlna/device.xml',timeout=2) as response:
+                    device=ET.fromstring(response.read()); port=candidate; break
+            except OSError:
+                continue
+        self.assertIsNotNone(port,'DLNA renderer not listening')
+        self.assertEqual(device.find('d:device/d:friendlyName',ns).text,NAME)
+        self.assertEqual(device.find('d:device/d:deviceType',ns).text,'urn:schemas-upnp-org:device:MediaRenderer:1')
+        for service in device.findall('d:device/d:serviceList/d:service',ns):
+            with urllib.request.urlopen(f'http://127.0.0.1:{port}'+service.find('d:SCPDURL',ns).text,timeout=2) as response:
+                scpd=ET.fromstring(response.read())
+            variables={v.find('s:name',ns).text for v in scpd.findall('s:serviceStateTable/s:stateVariable',ns)}
+            for argument in scpd.findall('s:actionList/s:action/s:argumentList/s:argument',ns):
+                self.assertIn(argument.find('s:relatedStateVariable',ns).text,variables)
+
     def test_status_and_escaped_name(self):
         code, data = http()
         self.assertEqual(code, 200)
