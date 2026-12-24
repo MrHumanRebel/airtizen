@@ -3,12 +3,14 @@
 import concurrent.futures
 import base64
 import hashlib
+import http.client as httpclient
 from http.client import HTTPConnection
 import json
 import os
 from pathlib import Path
 import plistlib
 import socket
+import ssl
 import secrets
 import struct
 import subprocess
@@ -122,30 +124,63 @@ class Runtime(unittest.TestCase):
             raise AssertionError(f'Runtime exited with {cls.process.returncode}')
 
     def test_phone_remote_lan_interface(self):
-        """Phones reach the TV page's controls through the LAN port with the pairing token only."""
+        """Phones reach the TV page's controls over HTTPS on the LAN port, with the pairing token only."""
+        control={'X-AirTizen-Control':'1'}; token='0123456789abcdef0123456789abcdef'; remote={'X-AirTizen-Remote':token}
+        tls={}
         def call(port,path,method='GET',headers=None,body=None):
+            if port==45111:
+                connection=httpclient.HTTPSConnection(tls['address'],45111,timeout=5,context=tls['context'])
+                try:
+                    connection.request(method,path,body=body,headers=headers or {}); response=connection.getresponse()
+                    return response.status,response.read(),dict(response.headers)
+                finally: connection.close()
             request=urllib.request.Request(f'http://127.0.0.1:{port}{path}',data=body,method=method,headers=headers or {})
             try:
                 with urllib.request.urlopen(request,timeout=3) as response:
                     return response.status,response.read(),dict(response.headers)
             except urllib.error.HTTPError as error:
                 return error.code,error.read(),dict(error.headers)
-        control={'X-AirTizen-Control':'1'}; token='0123456789abcdef0123456789abcdef'; remote={'X-AirTizen-Remote':token}
         try:
-            self.assertEqual(call(45111,'/status')[0],401)
+            # The local CA: made once, kept by the page, the same when sent back; unusable input makes a new one.
+            code,body,_=call(45110,'/phone/tls','POST',control,b'')
+            bundle=json.loads(body)['bundle']; self.assertEqual(code,200)
+            self.assertIn('-----BEGIN EC PRIVATE KEY-----',bundle); self.assertIn('-----BEGIN CERTIFICATE-----',bundle)
+            self.assertEqual(json.loads(call(45110,'/phone/tls','POST',control,bundle.encode())[1])['bundle'],bundle)
+            self.assertNotEqual(json.loads(call(45110,'/phone/tls','POST',control,b'garbage')[1])['bundle'],bundle)
+            bundle=json.loads(call(45110,'/phone/tls','POST',control,bundle.encode())[1])['bundle']
+            self.assertEqual(call(45110,'/phone/tls','POST',None,bundle.encode())[0],403)
+            ca=bundle[bundle.index('-----BEGIN CERTIFICATE-----'):]
             self.assertEqual(call(45110,'/phone/page','POST',control,b'<!doctype html><title>Remote</title>')[0],200)
+            self.assertEqual(call(45110,'/phone/token/xyz','POST',control)[0],400)
+            code,body,_=call(45110,'/phone/token/'+token,'POST',control)
+            info=json.loads(body)
+            self.assertEqual((code,info['port'],info['lan'],info['scheme']),(200,45111,True,'https'))
+            # The TV's certificate is for its LAN address and chains to the CA: full verification.
+            tls['address']=info['address'] or '127.0.0.1'
+            tls['context']=ssl.create_default_context(cadata=ca)
+            if not info['address']: tls['context'].check_hostname=False
+            self.assertEqual(call(45111,'/status')[0],401)
             code,body,headers=call(45111,'/phone')
             self.assertEqual((code,body),(200,b'<!doctype html><title>Remote</title>'))
             self.assertNotIn('Access-Control-Allow-Origin',headers)
-            self.assertEqual(call(45110,'/phone/token/xyz','POST',control)[0],400)
-            code,body,_=call(45110,'/phone/token/'+token,'POST',control)
-            self.assertEqual((code,json.loads(body)['port'],json.loads(body)['lan']),(200,45111,True))
+            # One TLS connection carries several requests.
+            connection=httpclient.HTTPSConnection(tls['address'],45111,timeout=5,context=tls['context'])
+            for _ in range(3):
+                connection.request('GET','/status',headers=remote); response=connection.getresponse()
+                self.assertEqual((response.status,json.loads(response.read())['service']),(200,'running'))
+            connection.close()
+            # Plain HTTP: on to https, except the CA to install.
+            plain=httpclient.HTTPConnection(tls['address'],45111,timeout=5); plain.request('GET','/phone'); response=plain.getresponse()
+            self.assertEqual((response.status,response.getheader('Location')),(301,f"https://{tls['address']}:45111/phone")); plain.close()
+            plain=httpclient.HTTPConnection(tls['address'],45111,timeout=5); plain.request('GET','/ca.crt'); response=plain.getresponse()
+            self.assertEqual(response.getheader('Content-Type'),'application/x-x509-ca-cert')
+            self.assertEqual(response.read(),ssl.PEM_cert_to_DER_cert(ca)); plain.close()
             self.assertEqual(call(45110,'/phone/token/'+token,'POST')[0],403)  # loopback still needs the app's header
             self.assertEqual(call(45111,'/status',headers={'X-AirTizen-Remote':'f'*32})[0],401)
             code,body,headers=call(45111,'/status',headers=remote)
             self.assertEqual((code,json.loads(body)['service']),(200,'running'))
             self.assertNotIn('Access-Control-Allow-Origin',headers)
-            for path,method in (('/eq/1','POST'),('/stop','POST'),('/phone/pending','GET'),('/phone/page','POST'),('/snapcast/1','POST'),('/logging/1','POST')):
+            for path,method in (('/eq/1','POST'),('/stop','POST'),('/phone/pending','GET'),('/phone/page','POST'),('/phone/tls','POST'),('/snapcast/1','POST'),('/logging/1','POST'),('/mqtt','GET')):
                 self.assertEqual(call(45111,path,method,remote)[0],404,path)
             self.assertEqual(call(45111,'/phone/ui',headers=remote)[0],503)
             self.assertEqual(call(45110,'/phone/ui','POST',control,b'{"panels":[]}')[0],200)
@@ -162,9 +197,11 @@ class Runtime(unittest.TestCase):
             except ConnectionResetError: too_big=413  # the receiver may answer and close before the body is sent
             self.assertEqual(too_big,413)
             self.assertEqual(call(45110,'/status','POST',control,b'x')[0],413)
+            # The plain interface itself is on loopback only.
+            self.assertEqual(urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:45112/status',headers=remote),timeout=3).status,200)
         finally:
             call(45110,'/phone/token/0','POST',control)
-        self.assertEqual(call(45111,'/status',headers=remote)[0],401)
+        with self.assertRaises(OSError): call(45111,'/status',headers=remote)  # off: nothing listens on the LAN
 
     def test_snapcast_route(self):
         """Snapcast starts off; changing it needs the control header and a valid setting."""

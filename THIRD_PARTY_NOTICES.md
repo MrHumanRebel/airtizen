@@ -11,6 +11,7 @@ The top-level MIT license applies to original AirTizen work; it does not relicen
 | FDK AAC | Fraunhofer FDK AAC license at `third_party/AirPlayServerLib/lib/fdk-aac/NOTICE` |
 | axTLS crypto | BSD-style terms in `third_party/AirPlayServerLib/lib/crypto/crypto.h` and related files |
 | curve25519-donna | BSD-style terms in `third_party/AirPlayServerLib/lib/curve25519/curve25519-donna.c` |
+| Mbed TLS 3.6.8 | Apache-2.0 (chosen of Apache-2.0 OR GPL-2.0-or-later) at `third_party/mbedtls/LICENSE`; library and headers only, for the phone remote's HTTPS |
 
 This is an initial inventory, not a completed licensing/provenance audit. The combined native binary must not be described as MIT-only. Resolve redistribution compatibility and include the required complete notices, corresponding source and build material for native binary distribution. No UxPlay or Moonlight implementation was imported as part of the research.
 

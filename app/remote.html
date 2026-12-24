@@ -118,6 +118,11 @@
   #geq .band.sel i { background:#0a84ff; }
   #geq.off .band i { background:rgba(255,255,255,.22); }
   #geq-freq { display:flex; justify-content:space-between; font-size:11px; font-weight:500; color:var(--faint); margin:10px 2px 0; }
+  #trust { display:none; align-items:center; gap:12px; border-radius:22px; padding:12px 14px 12px 18px; margin:0 0 18px; font-size:14px; line-height:1.35; color:var(--soft); animation:rise .7s var(--ease) both; }
+  #trust.on { display:flex; }
+  #trust a { color:#fff; font-weight:600; text-decoration:none; }
+  #trust span { flex:1; }
+  #trust button { flex:none; width:30px; height:30px; border:0; border-radius:50%; background:rgba(255,255,255,.12); color:#fff; font-size:16px; line-height:1; }
   #message { margin:28vh 24px 0; padding:26px; border-radius:28px; text-align:center; color:var(--soft); line-height:1.5; display:none; }
   @media (prefers-reduced-motion: reduce) { *, *:before, *:after { animation:none !important; transition:none !important; } }
 </style>
@@ -127,6 +132,7 @@
 <main>
   <header><b>Remote</b><div id="tv" class="glass"><i></i><span id="tv-name">Connecting…</span></div></header>
   <p id="message" class="glass"></p>
+  <div id="trust" class="glass"><span>Encrypted with this TV's own certificate. <a id="trust-link" href="#">Install it once</a> and the phone stops warning.</span><button id="trust-close" aria-label="Hide">✕</button></div>
   <div id="main">
     <section id="now" class="glass">
       <div id="art"></div>
@@ -407,6 +413,15 @@
     try { localStorage.setItem(KEY, token); } catch (ignore) {}
     if (history.replaceState) history.replaceState(null, '', location.pathname); /* keep the token out of shared links */
   } else { try { token = localStorage.getItem(KEY) || ''; } catch (ignore2) {} }
+  /* HTTPS with the TV's own CA: offer it once, until installed or hidden. */
+  (function () {
+    var hidden = false;
+    try { hidden = localStorage.getItem('airtizen.remote.trust') === '1'; } catch (ignore) {}
+    if (location.protocol !== 'https:' || hidden) return;
+    $('trust-link').href = 'http://' + location.host + '/ca.crt';
+    $('trust').className = 'glass on';
+    $('trust-close').onclick = function () { $('trust').className = 'glass'; try { localStorage.setItem('airtizen.remote.trust', '1'); } catch (ignore2) {} };
+  })();
   if (!token) fail('Scan the QR code on the TV (Menu → Phone remote) to pair this phone.');
   else { refresh(); setInterval(refresh, 1200); }
 })();

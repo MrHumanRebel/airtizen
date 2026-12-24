@@ -181,10 +181,15 @@ class GUI(unittest.TestCase):
         for selector in ('#phone-qr','#phone-toggle','#phone-new'):
             box=self.ui.locator(selector).bounding_box(); self.assertLessEqual(box['y']+box['height'],1080,selector)
         self.page.screenshot(path='/tmp/claude-1000/-home-g14-airtizen/d68fa318-bcff-4820-95a3-ae07006c6ac2/scratchpad/phone-panel.png')
-        phone=self.context.new_page(); phone.set_viewport_size({'width':390,'height':844})
-        phone.goto('http://127.0.0.1:45111/phone#'+token)
+        # HTTPS with the TV's own CA, which this browser does not trust (the phone installs it).
+        phone=self.browser.new_context(ignore_https_errors=True,viewport={'width':390,'height':844}).new_page()
+        phone.goto('https://127.0.0.1:45111/phone#'+token)
         expect(phone.locator('#tv')).to_have_class(re.compile(r'\blive\b'))
         self.assertNotIn(token,phone.url)  # the fragment is dropped from the address bar
+        expect(self.ui.locator('#phone-ca')).to_contain_text(':45111/ca.crt')
+        expect(phone.locator('#trust')).to_be_visible()
+        self.assertEqual(phone.locator('#trust-link').get_attribute('href'),'http://127.0.0.1:45111/ca.crt')
+        phone.locator('#trust-close').click(); expect(phone.locator('#trust')).to_be_hidden()
         phone.screenshot(path='/tmp/claude-1000/-home-g14-airtizen/d68fa318-bcff-4820-95a3-ae07006c6ac2/scratchpad/phone.png')
         phone.locator('#tile-eq-panel').click()
         switch=phone.locator('#controls .row[aria-label^="EQ:"]')
@@ -234,6 +239,7 @@ class GUI(unittest.TestCase):
         expect(phone.locator('#message')).to_contain_text('Pairing expired',timeout=8000)
         self.ui.locator('#phone-toggle').click()
         expect(self.ui.locator('#phone-toggle')).to_have_text('Phone remote: Off')
+        phone.context.close()
 
     def test_burn_in_gapless_and_update_check(self):
         """Burn-in protection shifts and dims only when on; Gapless reaches the receiver; a newer GitHub release shows on Home."""

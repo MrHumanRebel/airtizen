@@ -109,12 +109,22 @@
     if (!token) token = newToken();
     if (!token) { on = false; report({ on: false, error: 'This TV cannot create a pairing code.' }); return; }
     on = true; save();
+    /* HTTPS: the local CA the phone trusts stays the same across restarts, so it is kept here. */
+    var kept = '';
+    try { kept = localStorage.getItem('airtizen.tls') || ''; } catch (ignore) {}
+    request('POST', '/phone/tls', kept, function (tls) {
+      if (tls && tls.bundle && tls.bundle !== kept) { try { localStorage.setItem('airtizen.tls', tls.bundle); } catch (ignore2) {} }
+      pair();
+    });
+  }
+  function pair() {
     request('POST', '/phone/token/' + token, null, function (res) {
       /* The receiver may still be starting: try again. */
       if (!res || !res.address) { if (on) retryTimer = setTimeout(enable, 3000); report({ on: true, waiting: true }); return; }
       var finish = function () {
         sentUi = ''; tick();
-        report({ on: true, lan: res.lan, base: 'http://' + res.address + ':' + res.port + '/phone', url: 'http://' + res.address + ':' + res.port + '/phone#' + token });
+        var origin = (res.scheme || 'http') + '://' + res.address + ':' + res.port;
+        report({ on: true, lan: res.lan, base: origin + '/phone', url: origin + '/phone#' + token, ca: 'http://' + res.address + ':' + res.port + '/ca.crt' });
       };
       if (pageSent) finish(); else sendPage(function () { finish(); });
     });

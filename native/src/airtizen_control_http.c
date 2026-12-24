@@ -7,6 +7,8 @@
 #include "airtizen_snapcast.h"
 #include "airtizen_core.h"
 #include "airtizen_mqtt.h"
+#include "airtizen_tls.h"
+#include "airtizen_json.h"
 #include "airtizen_phone.h"
 #include "airtizen_mdns.h"
 #include "airtizen_hls.h"
@@ -139,7 +141,7 @@ static void handle_client(int fd, int lan) {
             respond(fd,"404 Not Found","{\"ok\":false,\"error\":\"not_found\"}");return;
         }
     }
-    else if(!strcmp(method,"POST"))body_limit=!strcmp(path,"/phone/page")?65536:!strcmp(path,"/phone/ui")?32768:!strcmp(path,"/mqtt")?512:0;
+    else if(!strcmp(method,"POST"))body_limit=!strcmp(path,"/phone/page")?65536:!strcmp(path,"/phone/tls")?8192:!strcmp(path,"/phone/ui")?32768:!strcmp(path,"/mqtt")?512:0;
     if(g_token[0] && !lan){
         char *auth=strstr(path,"?token=");if(!auth)auth=strstr(path,"&token=");
         if(auth){query_auth=token_equal(auth+7);*auth=0;}
@@ -262,8 +264,18 @@ static void handle_client(int fd, int lan) {
             struct in_addr address; char ip[16] = "";
             if (airtizen_phone_set_token(path + 13)) { respond(fd, "400 Bad Request", "{\"ok\":false}"); free(body); return; }
             if (!airtizen_mdns_address(&address)) inet_ntop(AF_INET, &address, ip, sizeof(ip));
-            snprintf(out, sizeof(out), "{\"ok\":true,\"address\":\"%s\",\"port\":%d,\"lan\":%s}", ip, g_port + 1, g_lan_fd >= 0 ? "true" : "false");
+            /* The HTTPS front: on with the first token, with a certificate for the address now. */
+            if (!strcmp(path + 13, "0")) airtizen_tls_stop(); /* phone remote off: nothing listens on the LAN */
+            else if (g_lan_fd >= 0) airtizen_tls_start((unsigned short)(g_port + 1), (unsigned short)(g_port + 2));
+            snprintf(out, sizeof(out), "{\"ok\":true,\"address\":\"%s\",\"port\":%d,\"lan\":%s,\"scheme\":\"https\"}", ip, g_port + 1, airtizen_tls_running() ? "true" : "false");
             respond(fd, "200 OK", out);
+        } else if (!strcmp(method, "POST") && !strcmp(path, "/phone/tls")) {
+            /* The CA the TV page keeps (or none yet): back comes the one to keep. */
+            char *bundle = airtizen_tls_identity(body, body ? (size_t)content_length : 0), *json; size_t n;
+            if (!bundle) respond(fd, "503 Service Unavailable", "{\"ok\":false,\"error\":\"tls_unavailable\"}");
+            else if (!(json = malloc((n = strlen(bundle) * 2 + 64)))) respond(fd, "503 Service Unavailable", "{\"ok\":false}");
+            else { memcpy(json, "{\"ok\":true,\"bundle\":", 20); airtizen_json_quote(json + 20, n - 22, bundle); strcat(json, "}"); respond(fd, "200 OK", json); memset(json, 0, n); free(json); }
+            if (bundle) { memset(bundle, 0, strlen(bundle)); free(bundle); }
         } else if (!strcmp(method, "POST") && (!strcmp(path, "/phone/page") || !strcmp(path, "/phone/ui")))
             respond(fd, body && !(path[7] == 'p' ? airtizen_phone_set_page(body, (size_t)content_length) : airtizen_phone_set_ui(body, (size_t)content_length)) ? "200 OK" : "400 Bad Request", "{\"ok\":true}");
         else if (!strcmp(method, "GET") && !strcmp(path, "/phone/pending")) { airtizen_phone_pending(out, sizeof(out)); respond(fd, "200 OK", out); }
@@ -471,10 +483,12 @@ int airtizen_control_http_start(unsigned short port) {
     addr.sin_family = AF_INET; addr.sin_port = htons(port); addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
     if (bind(g_server_fd, (struct sockaddr *)&addr, sizeof(addr)) != 0 || listen(g_server_fd, 8) != 0 || pipe(g_stop) != 0) goto failed;
     g_port = port;
-    /* The phone remote's LAN interface, one port up; the receiver works without it. */
+    /* The phone remote's interface, two ports up on loopback only: the LAN
+     * reaches it through the HTTPS front one port up (airtizen_tls). The
+     * receiver works without it. */
     if ((g_lan_fd = socket(AF_INET, SOCK_STREAM, 0)) >= 0) {
         setsockopt(g_lan_fd, SOL_SOCKET, SO_REUSEADDR, &on, sizeof(on));
-        addr.sin_port = htons((unsigned short)(port + 1)); addr.sin_addr.s_addr = htonl(INADDR_ANY);
+        addr.sin_port = htons((unsigned short)(port + 2)); addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
         if (bind(g_lan_fd, (struct sockaddr *)&addr, sizeof(addr)) != 0 || listen(g_lan_fd, 8) != 0) { close(g_lan_fd); g_lan_fd = -1; }
     }
     if (pthread_create(&g_thread, NULL, server_thread, NULL) != 0) goto failed;
@@ -493,5 +507,6 @@ void airtizen_control_http_stop(void) {
     (void)write(g_stop[1], &stop, 1); pthread_join(g_thread, NULL);
     close(g_server_fd); close(g_stop[0]); close(g_stop[1]);
     if (g_lan_fd >= 0) close(g_lan_fd);
+    airtizen_tls_stop();
     g_server_fd = g_lan_fd = g_stop[0] = g_stop[1] = -1; g_started = 0;
 }

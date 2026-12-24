@@ -81,6 +81,13 @@ set(AIRTIZEN_MEDIA_PREFIX "${CMAKE_CURRENT_SOURCE_DIR}/../../.airtizen-deps/medi
 set(ENV{PKG_CONFIG_PATH} "${AIRTIZEN_MEDIA_PREFIX}/lib/pkgconfig:$ENV{PKG_CONFIG_PATH}")
 pkg_check_modules(AIRTIZEN_AVCODEC REQUIRED IMPORTED_TARGET libavformat>=61 libavcodec>=61 libavutil>=59)
 
+# Mbed TLS for the phone remote's HTTPS, with AirTizen's own minimal configuration.
+file(GLOB AIRTIZEN_MBEDTLS_SRC "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/mbedtls/library/*.c")
+add_library(airtizen_mbedtls STATIC ${AIRTIZEN_MBEDTLS_SRC})
+target_include_directories(airtizen_mbedtls SYSTEM PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/mbedtls/include" mbedtls)
+target_compile_definitions(airtizen_mbedtls PUBLIC "MBEDTLS_CONFIG_FILE=\"airtizen_mbedtls_config.h\"")
+target_link_libraries(airtizen_mbedtls PUBLIC Threads::Threads)
+
 add_library(airtizen_core STATIC
   src/airtizen_core.c
   src/airtizen_eq.c
@@ -92,6 +99,7 @@ add_library(airtizen_core STATIC
   src/airtizen_dlna.c
   src/airtizen_snapcast.c
   src/airtizen_mqtt.c
+  src/airtizen_tls.c
   src/airtizen_phone.c
   src/airtizen_apple_challenge.c
   src/airtizen_json.c
@@ -107,7 +115,7 @@ add_library(airtizen_core STATIC
   ports/tizen_socket_backend.c
   ${AIRPLAY_LIB_SRC}
 )
-target_link_libraries(airtizen_core PRIVATE Threads::Threads playfair plist m PkgConfig::AIRTIZEN_AVCODEC)
+target_link_libraries(airtizen_core PRIVATE Threads::Threads playfair plist m PkgConfig::AIRTIZEN_AVCODEC PUBLIC airtizen_mbedtls)
 
 add_library(airtizen_runtime_lib STATIC
   src/airtizen_runtime.c

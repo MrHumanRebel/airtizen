@@ -67,6 +67,7 @@ class EmbeddedPackage(unittest.TestCase):
             self.assertTrue((destination / 'licenses/NaCl-NOTICE.txt').stat().st_size)
             self.assertTrue((destination / 'licenses/FFmpeg-COPYING.LGPLv2.1').stat().st_size)
             self.assertTrue((destination / 'licenses/Chromium-video-decode.txt').stat().st_size)
+            self.assertTrue((destination / 'licenses/MbedTLS.txt').stat().st_size)
 
 
 if __name__ == '__main__':
