@@ -331,13 +331,14 @@ class GUI(unittest.TestCase):
         # Gapless: the receiver keeps queued audio and the Dolby stream across a FLUSH.
         self.open_panel('#nav-receiver')
         expect(self.ui.locator('#transition-toggle')).to_have_text('Track change: Off')
-        self.ui.locator('#transition-toggle').click()
-        expect(self.ui.locator('#transition-toggle')).to_have_text('Track change: Gapless')
-        for _ in range(40):
-            with urllib.request.urlopen('http://127.0.0.1:45110/status') as response: audio=json.load(response)['audio']
-            if audio.get('gapless'): break
-            time.sleep(.1)
-        self.assertTrue(audio['gapless'])
+        for name in ('Gapless','Fade'):
+            self.ui.locator('#transition-toggle').click()
+            expect(self.ui.locator('#transition-toggle')).to_have_text('Track change: '+name)
+            for _ in range(40):
+                with urllib.request.urlopen('http://127.0.0.1:45110/status') as response: audio=json.load(response)['audio']
+                if audio.get('transition')==name.lower(): break
+                time.sleep(.1)
+            self.assertEqual(audio['transition'],name.lower())
         self.ui.locator('#transition-toggle').click()
         expect(self.ui.locator('#transition-toggle')).to_have_text('Track change: Off')
         # Update check: a newer release is announced; the same one is not.

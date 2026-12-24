@@ -69,6 +69,35 @@ int main(void) {
     received_bytes=0; callbacks.audio_process(NULL,&audio,"Phone",NULL);
     assert(received[0]==0);
     {
+        /* Fade: the last 2 s before the track's end fade out, the first 1 s after a FLUSH fades in;
+         * Gapless and Off leave the samples alone. */
+        static int16_t loud[1000 * 2]; int i, mode;
+        callbacks.audio_set_volume(NULL,NULL,0,NULL,NULL);
+        for (i = 0; i < 2000; ++i) loud[i] = 10000;
+        audio.data=(unsigned short *)loud; audio.data_len=sizeof(loud);
+        callbacks.audio_set_progress(NULL,NULL,1000,1000,1000 + 44100 * 60,"Phone",NULL); /* a 60 s track */
+        for (mode = 0; mode < 3; ++mode) {
+            airtizen_core_set_transition(mode);
+            audio.pts = 1000 + 44100 * 59; received_bytes=0; /* 1 s before the end: half-way down */
+            callbacks.audio_process(NULL,&audio,"Phone",NULL);
+            assert(received_bytes==sizeof(loud));
+            if (mode == AIRTIZEN_TRANSITION_FADE) assert(abs(received[0] - 5000) < 10 && received[1998] < received[0]);
+            else assert(received[0] == 10000 && received[1998] == 10000);
+            audio.pts = 1000 + 44100 * 30; received_bytes=0; /* mid-track: untouched */
+            callbacks.audio_process(NULL,&audio,"Phone",NULL); assert(received[0] == 10000);
+        }
+        callbacks.audio_flush(NULL,NULL,"Phone",NULL); /* a skip: the next track fades in */
+        callbacks.audio_set_progress(NULL,NULL,900000,900000,900000 + 44100 * 200,"Phone",NULL);
+        audio.pts = 900000; received_bytes=0;
+        callbacks.audio_process(NULL,&audio,"Phone",NULL);
+        assert(received[0] == 0 && received[1998] > 0 && received[1998] < 100);
+        for (i = 0; i < 44; ++i) { audio.pts += 1000; received_bytes=0; callbacks.audio_process(NULL,&audio,"Phone",NULL); }
+        received_bytes=0; audio.pts += 1000; callbacks.audio_process(NULL,&audio,"Phone",NULL); /* past 1 s */
+        assert(received[0] == 10000);
+        airtizen_core_set_transition(AIRTIZEN_TRANSITION_OFF); audio.pts = 0;
+        audio.data=(unsigned short *)pcm; audio.data_len=sizeof(pcm);
+    }
+    {
         /* Music as AC-3: the PCM output closes, the stream fills with fragments. */
         static int16_t music[2048 * 2]; int i;
         callbacks.audio_set_volume(NULL,NULL,0,NULL,NULL);
@@ -84,10 +113,10 @@ int main(void) {
          * Gapless, both keep going. */
         { unsigned g, g2; unsigned long long first, last; char codec[8];
           assert(airtizen_bitstream_stream(&g,&first,&last,codec,sizeof(codec)));
-          airtizen_core_set_gapless(1); assert(airtizen_core_gapless()); closes=0;
+          airtizen_core_set_transition(AIRTIZEN_TRANSITION_GAPLESS); assert(airtizen_core_transition() == AIRTIZEN_TRANSITION_GAPLESS); closes=0;
           callbacks.audio_flush(NULL,NULL,"Phone",NULL);
           assert(closes==0 && airtizen_bitstream_stream(&g2,&first,&last,codec,sizeof(codec)) && g2==g);
-          airtizen_core_set_gapless(0);
+          airtizen_core_set_transition(AIRTIZEN_TRANSITION_OFF);
           callbacks.audio_flush(NULL,NULL,"Phone",NULL);
           assert(closes==1 && !airtizen_bitstream_stream(&g2,&first,&last,codec,sizeof(codec)));
           for (i = 0; i < 10; ++i) callbacks.audio_process(NULL,&audio,"Phone",NULL); }

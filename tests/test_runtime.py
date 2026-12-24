@@ -354,6 +354,10 @@ class Runtime(unittest.TestCase):
         self.assertEqual(http('/test/sine/1000/5', 'POST', control), (200, {'signal': 'sine', 'hz': 1000, 'channels': 5}))
         self.assertEqual(http('/status')[1]['audio']['test'], {'signal': 'sine', 'hz': 1000, 'channels': 5})
         self.assertEqual(http('/test/off/1000/5', 'POST', control)[1]['signal'], 'off')
+        self.assertEqual(http('/transition/fade', 'POST')[0], 403)
+        self.assertEqual(http('/transition/crossfade', 'POST', control)[0], 404)
+        for mode in ('fade', 'gapless', 'off'):
+            self.assertEqual(http('/transition/' + mode, 'POST', control)[1]['audio']['transition'], mode)
         for invalid in ('/output/ac3-4.1/40001/80', '/output/ac3-4.1/0/30', '/output/ac3-4.1/0', '/output/ac3-4.1/0/80/1',
                         '/output/ac3-4.1/0/80/20001/0/0', '/output/ac3-4.1/0/80/0/20001/0', '/output/ac3-4.1/0/80/0/0/4', '/output/ac3-4.1/0/80/0/0', '/output/ac3-4.1/0/80/0/0/0/0'):
             self.assertEqual(http(invalid, 'POST', control)[0], 400)

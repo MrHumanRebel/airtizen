@@ -214,6 +214,8 @@ AirTizen then appears under **Apps**. You can move it to the home bar.
 
 **Audio output:** choose **Dolby Digital** or **DTS** (press OK twice) and **2.1** or **4.1**. On the TV, set Sound Output to Optical or HDMI ARC and Digital Output Audio Format to Dolby Digital (DTS for DTS) or Auto; the decoder's Dolby or DTS light shows when it works. The stream goes to the TV's media player (fragmented MP4 through Media Source Extensions), so music plays about half a second later than with PCM. If the TV's player does not play a format, the menu says so; DTS in particular depends on the model.
 
+**Track change** (in **Receiver**): **Off**; **Gapless**, no silence between tracks; or **Fade**, Gapless with the old track fading out over its last 2 seconds and the next fading in over 1 second. AirPlay sends the next track only after the old one ends, so the two never overlap: a fade, not a crossfade.
+
 **Test signal** (in **Audio output**): turn the volume down first. **Pink noise** for levels; **Sine** with **−/+** in third-octave steps. Choose the speakers, or **All speakers**. To check the subwoofer's phase, play the front left and the subwoofer together at the crossover frequency and flip **Sub polarity** or change **Sub delay**: in phase, the bass is fullest. It stops when you leave the menu, after 10 minutes, or when AirPlay plays. It skips EQ and volume; in PCM, only left and right.
 
 **Govee light:** turn on **LAN Control** for the light in the Govee Home app, then **Lighting → Govee light**. The TV and the light must be on the same network. Brightness and, with several lights, which one to use are set there. The light gets its own colour back when AirTizen closes.

@@ -36,9 +36,12 @@ int airtizen_core_feed_test(const int16_t *pcm, size_t frames, int channels);
 void airtizen_core_feed_end(void);
 /* Append an already redacted operational diagnostic to the bounded log. */
 void airtizen_core_note(const char *message);
-/* Gapless: a FLUSH lets queued audio play out and keeps the bitstream encoder running. */
-void airtizen_core_set_gapless(int on);
-int airtizen_core_gapless(void);
+/* Track change. Gapless: a FLUSH lets queued audio play out and keeps the
+ * bitstream encoder running. Fade: as Gapless, the old track's last 2 s fade
+ * out and the next fades in over 1 s. */
+enum { AIRTIZEN_TRANSITION_OFF, AIRTIZEN_TRANSITION_GAPLESS, AIRTIZEN_TRANSITION_FADE };
+void airtizen_core_set_transition(int mode);
+int airtizen_core_transition(void);
 #ifdef __cplusplus
 }
 #endif

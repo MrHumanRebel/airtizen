@@ -1,4 +1,5 @@
 #include "airtizen_core.h"
+#include <math.h>
 #include "airtizen_json.h"
 #include "airtizen_video.h"
 #include "airtizen_metadata.h"
@@ -83,8 +84,12 @@ static void cb_metadata(void *cls,void *session,const void *data,int size,const 
 static void cb_artwork(void *cls,void *session,const void *data,int size,const char *name,const char *id){
     (void)cls;(void)session;(void)name;(void)id;if(size>0 && airtizen_metadata_artwork(data,(size_t)size)<0)log_cb(NULL,RAOP_LOG_WARNING,"Rejected invalid/oversized artwork");
 }
+/* Track change state (audio lock): see airtizen_core_set_transition. */
+static int g_transition, g_fade_in = -1; /* frames of fade-in done; -1 none */
+static uint32_t g_track_start, g_track_end; /* RTP time, as audio pts; equal: unknown */
 static void cb_progress(void *cls,void *session,unsigned start,unsigned current,unsigned end,const char *name,const char *id){
     (void)cls;(void)session;(void)name;(void)id;airtizen_metadata_progress(start,current,end);
+    pthread_mutex_lock(&g_audio_lock); g_track_start = start; g_track_end = end; pthread_mutex_unlock(&g_audio_lock);
 }
 static void cb_audio_format(void *cls, unsigned ct) {
     (void)cls;
@@ -107,15 +112,35 @@ static void cb_connected(void *cls, const char *name, const char *id) {
     pthread_mutex_unlock(&g_lock);
     log_cb(NULL, RAOP_LOG_INFO, "Client connected");
 }
-/* Gapless: a FLUSH (senders send one on a track change too) keeps what is
- * already queued, so the old track plays to its last sample, and the Dolby/DTS
- * encoder keeps its stream: the TV's player never restarts. */
-static int g_gapless;
-void airtizen_core_set_gapless(int on) { pthread_mutex_lock(&g_audio_lock); g_gapless = on ? 1 : 0; pthread_mutex_unlock(&g_audio_lock); }
-int airtizen_core_gapless(void) { int on; pthread_mutex_lock(&g_audio_lock); on = g_gapless; pthread_mutex_unlock(&g_audio_lock); return on; }
+/* Track change. Gapless: a FLUSH (senders send one on a track change too)
+ * keeps what is already queued, so the old track plays to its last sample,
+ * and the Dolby/DTS encoder keeps its stream: the TV's player never restarts.
+ * Fade: as Gapless, and the old track's last 2 s fade out (measured from its
+ * end, as the sender reports it) and the next one fades in over 1 s after a
+ * FLUSH. No overlap: AirPlay sends the next track only after the old one. */
+void airtizen_core_set_transition(int mode) { pthread_mutex_lock(&g_audio_lock); g_transition = mode >= AIRTIZEN_TRANSITION_OFF && mode <= AIRTIZEN_TRANSITION_FADE ? mode : 0; pthread_mutex_unlock(&g_audio_lock); }
+int airtizen_core_transition(void) { int mode; pthread_mutex_lock(&g_audio_lock); mode = g_transition; pthread_mutex_unlock(&g_audio_lock); return mode; }
+#ifndef M_PI
+#define M_PI 3.14159265358979323846
+#endif
+#define FADE_OUT_S 2 /* RTP time counts 44.1 kHz samples */
+#define FADE_IN_S 1
+/* Raised cosine 0..1: no click at either end. */
+static float fade_curve(double x) { return x <= 0 ? 0.0f : x >= 1 ? 1.0f : (float)(0.5 - 0.5 * cos(M_PI * x)); }
+/* Fade gain of frame i of a packet starting at RTP time pts; 1: none. Audio lock held. */
+static float fade_gain(uint32_t pts, size_t i, unsigned rate) {
+    float g = 1.0f;
+    uint32_t total = g_track_end - g_track_start, at = pts + (uint32_t)i - g_track_start;
+    if (g_transition != AIRTIZEN_TRANSITION_FADE) return 1.0f;
+    if (total > 2u * FADE_OUT_S * 44100u && at < total && total - at < FADE_OUT_S * 44100u) g = fade_curve((double)(total - at) / (FADE_OUT_S * 44100.0));
+    if (g_fade_in >= 0) g *= fade_curve((double)(g_fade_in + (long)i) / ((double)FADE_IN_S * rate));
+    return g;
+}
 static void stop_audio(int always) {
     pthread_mutex_lock(&g_audio_lock);
-    if (always || !g_gapless) { airtizen_audio_close(); airtizen_bitstream_reset(); }
+    if (always || !g_transition) { airtizen_audio_close(); airtizen_bitstream_reset(); }
+    if (!always && g_transition == AIRTIZEN_TRANSITION_FADE) g_fade_in = 0;
+    if (always) { g_fade_in = -1; g_track_start = g_track_end = 0; }
     pthread_mutex_unlock(&g_audio_lock);
 }
 static void cb_audio_flush(void *cls, void *session, const char *name, const char *id) {
@@ -161,7 +186,7 @@ static void audio_in_route(pcm_data_struct *data, const char *name, float extern
 static void audio_in(pcm_data_struct *data, const char *name, float external_gain) { audio_in_route(data, name, external_gain, -1); }
 /* route >= 0: a test signal for these channels, past EQ and loudness. */
 static void audio_in_route(pcm_data_struct *data, const char *name, float external_gain, int route) {
-    int rc, bits;
+    int rc, bits, fading;
     int16_t scaled[4096];
     size_t offset = 0, length;
     float gain;
@@ -182,13 +207,15 @@ static void audio_in_route(pcm_data_struct *data, const char *name, float extern
     length = (size_t)data->data_len;
     /* Common case (EQ off, full sender volume): hand the decoder's PCM to the
      * output queue directly, without the intermediate copy. */
+    fading = route < 0 && external_gain < 0 && (fade_gain(data->pts, 0, data->sample_rate) < 1.0f || fade_gain(data->pts, length / (2 * data->channels), data->sample_rate) < 1.0f);
+    if (!fading && g_fade_in >= 0) g_fade_in = -1; /* done */
     if (!bits && route >= 0) {
         /* PCM test: left and right as chosen; the rears and subwoofer exist only in the bitstream. */
         int16_t *pcm = (int16_t *)data->data; size_t i, frames = length / 4;
         for (i = 0; data->channels == 2 && i < frames; ++i) { if (!(route & 1)) pcm[i * 2] = 0; if (!(route & 2)) pcm[i * 2 + 1] = 0; }
         if (write_all(data->data, data->data, length)) { pthread_mutex_unlock(&g_audio_lock); fail("audio_write_failed"); return; }
         offset = length;
-    } else if (!bits && gain == 1.0f && !airtizen_eq_active()) {
+    } else if (!bits && gain == 1.0f && !airtizen_eq_active() && !fading) {
         if (write_all(data->data, data->data, length)) { pthread_mutex_unlock(&g_audio_lock); fail("audio_write_failed"); return; }
         offset = length;
     }
@@ -198,6 +225,10 @@ static void audio_in_route(pcm_data_struct *data, const char *name, float extern
         bytes -= bytes % (2 * data->channels);
         memcpy(scaled, (const unsigned char *)data->data + offset, bytes);
         /* Graphic EQ; flat/disabled settings keep the exact legacy gain path. */
+        if (fading) {
+            size_t f, c, frames = bytes / (2 * data->channels), first = offset / (2 * data->channels);
+            for (f = 0; f < frames; ++f) { float g = fade_gain(data->pts, first + f, data->sample_rate); for (c = 0; c < data->channels; ++c) scaled[f * data->channels + c] = (int16_t)lrintf(scaled[f * data->channels + c] * g); }
+        }
         if (route < 0) airtizen_eq_process(scaled, bytes / (2 * data->channels), data->channels, data->sample_rate, gain);
         airtizen_bitstream_route(route > 0 ? route : 0);
         rc = bits ? airtizen_bitstream_process(scaled, (const int16_t *)((const unsigned char *)data->data + offset), bytes / (2 * data->channels), data->channels, data->sample_rate, bitstream_sink, NULL)
@@ -205,6 +236,7 @@ static void audio_in_route(pcm_data_struct *data, const char *name, float extern
         if (rc) { pthread_mutex_unlock(&g_audio_lock); fail(bits ? "bitstream_failed" : "audio_write_failed"); return; }
         offset += bytes;
     }
+    if (fading && g_fade_in >= 0) g_fade_in += (int)(length / (2 * data->channels));
     pthread_mutex_unlock(&g_audio_lock);
     {
         int sound = has_sound(data->data, length);

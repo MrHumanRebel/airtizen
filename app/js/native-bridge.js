@@ -226,8 +226,9 @@
     if (!/^(off|pink|sine)$/.test(signal) || !(hz >= 20 && hz <= 20000) || !(channels >= 1 && channels <= 31)) { if (cb) cb({ok:false}); return; }
     xhrJson('POST', '/test/' + signal + '/' + Math.round(hz) + '/' + Math.round(channels), null, function(res){ if (cb) cb(res || {ok:false}); });
   };
-  NativeBridge.prototype.gapless = function(on, cb){
-    xhrJson('POST', '/gapless/' + (on ? '1' : '0'), null, function(res){ if (cb) cb(res || {ok:false}); });
+  NativeBridge.prototype.transition = function(mode, cb){
+    if (!/^(off|gapless|fade)$/.test(mode)) { if (cb) cb({ok:false}); return; }
+    xhrJson('POST', '/transition/' + mode, null, function(res){ if (cb) cb(res || {ok:false}); });
   };
   NativeBridge.prototype.dlna = function(on, cb){
     xhrJson('POST', '/dlna/' + (on ? '1' : '0'), null, function(res){ if (cb) cb(res || {ok:false}); });

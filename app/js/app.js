@@ -323,19 +323,21 @@
     $('update-toggle').setAttribute('aria-pressed', on ? 'true' : 'false');
     if (on) checkUpdate(); else { visible($('update-note'), false); text('about-latest', '—'); }
   }
-  /* Track change: Off, or Gapless (a FLUSH lets queued audio play out; the
-   * Dolby/DTS stream is not restarted). The receiver may restart: sent again with each status. */
-  var gapless = false, gaplessSent = null;
-  function setGapless(on) {
-    gapless = on;
-    try { localStorage.setItem('airtizen.transition', on ? 'gapless' : 'off'); } catch (ignore) {}
-    text('transition-toggle', 'Track change: ' + (on ? 'Gapless' : 'Off'));
-    sendGapless(null);
+  /* Track change: Off; Gapless (a FLUSH lets queued audio play out; the
+   * Dolby/DTS stream is not restarted); Fade (Gapless, with the old track
+   * fading out and the next fading in). The receiver may restart: sent again with each status. */
+  var TRANSITIONS = ['off', 'gapless', 'fade'], TRANSITION_NAMES = { off: 'Off', gapless: 'Gapless', fade: 'Fade' };
+  var transition = 'off', transitionSent = null;
+  function setTransition(mode) {
+    transition = TRANSITION_NAMES[mode] ? mode : 'off';
+    try { localStorage.setItem('airtizen.transition', transition); } catch (ignore) {}
+    text('transition-toggle', 'Track change: ' + TRANSITION_NAMES[transition]);
+    sendTransition(null);
   }
-  function sendGapless(reported) {
-    if (reported === gapless || !window.AirTizenBridge || !window.AirTizenBridge.gapless) return;
-    if (reported === null && gaplessSent === gapless) return;
-    gaplessSent = gapless; window.AirTizenBridge.gapless(gapless, null);
+  function sendTransition(reported) {
+    if (reported === transition || !window.AirTizenBridge || !window.AirTizenBridge.transition) return;
+    if (reported === null && transitionSent === transition) return;
+    transitionSent = transition; window.AirTizenBridge.transition(transition, null);
   }
   function setMeter(on) {
     setClass(document.body, 'meter-on', on);
@@ -710,7 +712,7 @@
     var video = window.AirTizenVideo && window.AirTizenVideo.isActive && window.AirTizenVideo.isActive();
     var playing = s.audio === 'playing' || s.audio === 'host_stub', name = res.receiverName || 'AirTizen TV';
     if (playing) burnWake();
-    if (res.audio && typeof res.audio.gapless === 'boolean' && res.audio.gapless !== gapless) { gaplessSent = null; sendGapless(null); }
+    if (res.audio && typeof res.audio.transition === 'string' && res.audio.transition !== transition) { transitionSent = null; sendTransition(null); }
     /* Stopped by the receiver (AirPlay took the output, or 10 minutes passed). */
     if (res.audio && res.audio.test && res.audio.test.signal === 'off' && testSignal !== 'off' && Date.now() - testSentAt > 2000) { testSignal = 'off'; renderTest(); }
     running = res.ok && res.service === 'running';
@@ -849,7 +851,7 @@
     else if (name === 'style') setStyle(el.getAttribute('data-style'));
     else if (name === 'meter') setMeter(!hasClass(document.body, 'meter-on'));
     else if (name === 'burnin') setBurn(!burn.on);
-    else if (name === 'transition') setGapless(!gapless);
+    else if (name === 'transition') setTransition(TRANSITIONS[(TRANSITIONS.indexOf(transition) + 1) % TRANSITIONS.length]);
     else if (name === 'update-check') setUpdateCheck(!updateOn);
     else if (name === 'lights') { if (window.AirTizenLights) window.AirTizenLights.toggle(); else loadLights('govee'); }
     else if (name === 'lights-brightness' && window.AirTizenLights) window.AirTizenLights.nextBrightness();
@@ -995,7 +997,7 @@
     document.addEventListener('keydown', key, false);
     try { setBurn(localStorage.getItem('airtizen.burnin') === '1'); } catch (ignore7) { setBurn(false); }
     setInterval(burnTick, 60000);
-    try { setGapless(localStorage.getItem('airtizen.transition') === 'gapless'); } catch (ignore9) { setGapless(false); }
+    try { setTransition(localStorage.getItem('airtizen.transition')); } catch (ignore9) { setTransition('off'); }
     try { setUpdateCheck(localStorage.getItem('airtizen.updates') !== '0'); } catch (ignore8) { setUpdateCheck(true); }
     setInterval(checkUpdate, 12 * 3600 * 1000);
     /* Mouse/pointer remotes: hovering moves the same focus the arrow keys move,

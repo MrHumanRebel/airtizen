@@ -94,7 +94,7 @@ static void handle_client(int fd, int lan) {
     char req[4096], method[16], path[256], version[16], expected_host[64];
     char *end, *line, *next;
     size_t used = 0;
-    int dlna = 0, gapless = 0, mqtt = 0, peq = 0, test_signal = 0, logging = 0, eq_settings = 0, output = 0, lights = 0, wled = 0, snapcast = 0, control = 0, control_seen=0, query_auth=0, host = 0, origin = 0, length_seen = 0, discovery_profile;
+    int dlna = 0, transition = 0, mqtt = 0, peq = 0, test_signal = 0, logging = 0, eq_settings = 0, output = 0, lights = 0, wled = 0, snapcast = 0, control = 0, control_seen=0, query_auth=0, host = 0, origin = 0, length_seen = 0, discovery_profile;
     int playback_report=0;unsigned report_generation=0;double report_position=0,report_duration=0;int report_ready=0,report_failed=0,report_ended=0;
     int photo=0,photo_report=0,photo_failed=0;unsigned photo_generation=0;
     int artwork=0;unsigned artwork_version=0;
@@ -223,7 +223,7 @@ static void handle_client(int fd, int lan) {
     snapcast = !strcmp(path, "/snapcast") || !strncmp(path, "/snapcast/", 10);
     logging = !strcmp(path, "/logging/0") || !strcmp(path, "/logging/1");
     dlna = !strcmp(path, "/dlna/0") || !strcmp(path, "/dlna/1");
-    gapless = !strcmp(path, "/gapless/0") || !strcmp(path, "/gapless/1");
+    transition = !strcmp(path, "/transition/off") || !strcmp(path, "/transition/gapless") || !strcmp(path, "/transition/fade");
     status_lite = !strcmp(path, "/status?lite=1");
     if (status_lite) path[7] = 0;
     remote_command = !strncmp(path, "/remote/", 8);
@@ -232,7 +232,7 @@ static void handle_client(int fd, int lan) {
     peq = !strcmp(path, "/peq");
     test_signal = !strncmp(path, "/test/", 6);
     rename = !strncmp(path, "/name/", 6);
-    if (!output && !lights && !wled && !snapcast && !phone && !mqtt && !peq && !test_signal && !remote_command && !rename && !share_hls && !eq_settings && !logging && !dlna && !gapless && !photo && !photo_report && !artwork && !playback_report && !media_init && !media_segment && !audio_state && !audio_variant && !audio_init && !audio_segment && !hls_manifest && !hls_init && !hls_segment && !discovery_profile && strcmp(path, "/status") && strcmp(path, "/start") && strcmp(path, "/stop")) {
+    if (!output && !lights && !wled && !snapcast && !phone && !mqtt && !peq && !test_signal && !remote_command && !rename && !share_hls && !eq_settings && !logging && !dlna && !transition && !photo && !photo_report && !artwork && !playback_report && !media_init && !media_segment && !audio_state && !audio_variant && !audio_init && !audio_segment && !hls_manifest && !hls_init && !hls_segment && !discovery_profile && strcmp(path, "/status") && strcmp(path, "/start") && strcmp(path, "/stop")) {
         respond(fd, "404 Not Found", "{\"ok\":false,\"error\":\"not_found\"}"); return;
     }
     if (phone || mqtt || peq) {
@@ -421,9 +421,9 @@ static void handle_client(int fd, int lan) {
         if (signal < 0 || airtizen_test_signal(signal, hz, channels)) { respond(fd, "400 Bad Request", "{\"ok\":false,\"error\":\"invalid_test_signal\"}"); return; }
         airtizen_test_signal_json(out, sizeof(out)); respond(fd, "200 OK", out); return;
     }
-    if (!strcmp(method, "POST") && gapless) {
+    if (!strcmp(method, "POST") && transition) {
         if (!control) { respond(fd, "403 Forbidden", "{\"ok\":false,\"error\":\"control_header_required\"}"); return; }
-        airtizen_core_set_gapless(path[9] == '1'); respond(fd, "200 OK", airtizen_runtime_status_json()); return;
+        airtizen_core_set_transition(path[12] == 'f' ? AIRTIZEN_TRANSITION_FADE : path[12] == 'g' ? AIRTIZEN_TRANSITION_GAPLESS : AIRTIZEN_TRANSITION_OFF); respond(fd, "200 OK", airtizen_runtime_status_json()); return;
     }
     if (!strcmp(method, "POST") && dlna) {
         if (!control) { respond(fd, "403 Forbidden", "{\"ok\":false,\"error\":\"control_header_required\"}"); return; }
