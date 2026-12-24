@@ -37,12 +37,26 @@
    * panel and index among that panel's controls (hidden ones keep their index). */
   function buttons(root) {
     var all = root.getElementsByTagName('button'), out = [], i, name;
-    for (i = 0; i < all.length; i++) { name = all[i].getAttribute('data-action'); if (name && !SKIP.test(name)) out.push(all[i]); }
+    for (i = 0; i < all.length; i++) { name = all[i].getAttribute('data-action'); if (name ? !SKIP.test(name) : all[i].getAttribute('data-tune')) out.push(all[i]); }
     return out;
   }
   function shown(el, root) {
     for (; el && el !== root.parentNode; el = el.parentNode) if (/(^|\s)hidden(\s|$)/.test(el.className || '') && el !== root) return false;
     return true;
+  }
+  /* The heading above a control, so the phone can group them as the TV does. */
+  function section(el, root) {
+    var heads = root.getElementsByTagName('h3'), out = '', i;
+    for (i = 0; i < heads.length; i++) if (heads[i].compareDocumentPosition(el) & 4) out = heads[i].textContent;
+    return out;
+  }
+  /* choice: one of several (style, codec); toggle: on or off; down/value/up: a stepper. */
+  function kind(el) {
+    var tune = el.getAttribute('data-tune'), action = el.getAttribute('data-action') || '', n = 0, i, sib = el.parentNode.children;
+    if (tune) return /-down$/.test(action) ? 'down' : /-up$/.test(action) ? 'up' : el.id === tune + '-value' ? 'value' : 'step';
+    if (!el.hasAttribute('aria-pressed')) return '';
+    for (i = 0; i < sib.length; i++) if (sib[i].getAttribute('data-action') === action) n++;
+    return n > 1 ? 'choice' : 'toggle';
   }
   function snapshot() {
     var panels = [], k, root, list, items, i, head, text;
@@ -52,7 +66,8 @@
       for (i = 0; i < list.length; i++) {
         if (!shown(list[i], root)) continue;
         text = (list[i].getAttribute('aria-label') || list[i].textContent || '').replace(/\s+/g, ' ').replace(/^ | $/g, '');
-        items.push({ id: PANELS[k] + '.' + i, label: text, pressed: list[i].getAttribute('aria-pressed') === 'true' });
+        items.push({ id: PANELS[k] + '.' + i, label: text, pressed: list[i].getAttribute('aria-pressed') === 'true',
+          section: section(list[i], root), kind: kind(list[i]), disabled: !!list[i].disabled });
       }
       head = root.getElementsByTagName('h2')[0];
       panels.push({ id: PANELS[k], title: head ? head.textContent : 'Now playing', controls: items });

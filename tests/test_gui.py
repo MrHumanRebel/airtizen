@@ -192,19 +192,39 @@ class GUI(unittest.TestCase):
         switch.click()
         expect(self.ui.locator('#eq-toggle')).to_have_text('EQ: On')
         expect(phone.locator('#controls .row[aria-label="EQ: On"]')).to_have_attribute('aria-pressed','true')
-        # Graphic EQ: a drag across the bars draws the curve on the TV.
+        # Graphic EQ: a tap only picks a band; a vertical slide sets it; −/+ step 0.5 dB.
         graph=phone.locator('#geq').bounding_box()
-        phone.mouse.click(graph['x']+graph['width']*0.5/32,graph['y']+1)  # 20 Hz to the top: +12 dB
-        phone.mouse.move(graph['x']+graph['width']*2.5/32,graph['y']+graph['height']*0.5); phone.mouse.down()
-        phone.mouse.move(graph['x']+graph['width']*5.5/32,graph['y']+graph['height']*0.75,steps=6); phone.mouse.up()
+        x0=graph['x']+graph['width']*0.5/32; mid=graph['y']+graph['height']*0.5
+        phone.mouse.click(x0,graph['y']+2)
+        expect(phone.locator('#geq-band')).to_have_text('20 Hz'); expect(phone.locator('#geq-gain')).to_have_text('0.0 dB')
+        phone.mouse.move(x0,mid); phone.mouse.down(); phone.mouse.move(x0,mid-graph['height'],steps=8); phone.mouse.up()
+        expect(phone.locator('#geq-gain')).to_have_text('+12.0 dB')
+        phone.mouse.click(graph['x']+graph['width']*5.5/32,mid)
+        expect(phone.locator('#geq-band')).not_to_have_text('20 Hz')
+        for _ in range(12): phone.locator('#geq-minus').click()
+        expect(phone.locator('#geq-gain')).to_have_text('-6.0 dB')
+        phone.locator('#geq-prev').click(); phone.locator('#geq-plus').click()
         for _ in range(40):
             gains=self.ui.evaluate('AirTizenEq.state().gains.slice(0,6)')
-            if gains[0]==120 and gains[5]==-60: break
+            if gains==[120,0,0,0,5,-60]: break
             time.sleep(.1)
-        self.assertEqual(gains[0],120); self.assertEqual(gains[5],-60)  # the end of the drag: -6 dB
-        self.assertTrue(all(g<=0 for g in gains[2:6]),gains)
+        self.assertEqual(gains,[120,0,0,0,5,-60])
+        self.assertEqual(phone.evaluate('document.documentElement.scrollWidth'),390)  # nothing wider than the phone
         expect(phone.locator('#geq-band')).to_contain_text('Hz')
         phone.screenshot(path='/tmp/claude-1000/-home-g14-airtizen/d68fa318-bcff-4820-95a3-ae07006c6ac2/scratchpad/phone-eq.png')
+        phone.locator('#close').click()
+        # Choices show a check mark; the TV's selection follows a tap.
+        phone.locator('#tile-settings-overlay').click()
+        expect(phone.locator('#controls [role=radio][aria-label="Dark"]')).to_have_attribute('aria-checked','true')
+        phone.locator('#controls [role=radio][aria-label="Light"]').click()
+        expect(self.ui.locator('#theme-light')).to_have_attribute('aria-pressed','true')
+        expect(phone.locator('#controls [role=radio][aria-label="Dark"]')).to_have_attribute('aria-checked','false')
+        phone.locator('#controls [role=radio][aria-label="Dark"]').click()
+        expect(self.ui.locator('#theme-dark')).to_have_attribute('aria-pressed','true')
+        phone.locator('#close').click()
+        phone.locator('#tile-codec-panel').click()
+        expect(phone.locator('#controls .row.stepper')).to_have_count(2)  # rear delay and crossover: − and +
+        phone.screenshot(path='/tmp/claude-1000/-home-g14-airtizen/d68fa318-bcff-4820-95a3-ae07006c6ac2/scratchpad/phone-codec.png')
         phone.locator('#close').click()
         phone.locator('#tile-diagnostics').click()
         expect(phone.locator('#controls')).to_contain_text('running')

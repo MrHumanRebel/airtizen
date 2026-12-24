@@ -10,11 +10,12 @@
 <style>
   /* Liquid glass: translucent layers over the cover's colours, with a light edge and spring motion. */
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
-  html { background:#05050a; }
+  html { background:#05050a; overflow-x:hidden; }
   html, body { margin:0; min-height:100%; color:#fff; font:17px -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif; -webkit-font-smoothing:antialiased; -webkit-user-select:none; user-select:none; }
   body { padding:calc(env(safe-area-inset-top) + 12px) 16px calc(env(safe-area-inset-bottom) + 32px); overflow-x:hidden; }
   :root { --spring:cubic-bezier(.32,1.42,.5,1); --ease:cubic-bezier(.2,.9,.25,1); --soft:rgba(255,255,255,.62); --faint:rgba(255,255,255,.42); }
-  #backdrop, #mesh { position:fixed; inset:-20%; z-index:-2; }
+  #bg { position:fixed; inset:0; z-index:-2; overflow:hidden; pointer-events:none; }
+  #backdrop, #mesh { position:absolute; inset:-20%; }
   #mesh { background:radial-gradient(70% 45% at 50% 0%, #2c2c30 0, #0b0b0d 70%); }
   #backdrop { background:center/cover; filter:blur(90px) saturate(1.2) brightness(.7); opacity:0; transition:opacity 1.2s; animation:drift 40s ease-in-out infinite alternate; }
   #backdrop.on { opacity:.6; }
@@ -71,7 +72,7 @@
   .row[aria-pressed="true"]:active .switch:after { transform:translateX(10px); }
   #sheet { position:fixed; inset:0; background:rgba(0,0,0,0); visibility:hidden; transition:background .35s, visibility 0s .45s; z-index:5; }
   #sheet.open { background:rgba(0,0,0,.35); visibility:visible; transition:background .35s; }
-  #panel { position:absolute; left:8px; right:8px; bottom:8px; max-width:544px; margin:0 auto; max-height:88vh; overflow:auto; -webkit-overflow-scrolling:touch; border-radius:38px;
+  #panel { position:absolute; left:8px; right:8px; bottom:8px; max-width:544px; margin:0 auto; max-height:calc(100% - env(safe-area-inset-top) - 28px); overflow-y:auto; overflow-x:hidden; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; border-radius:38px;
     padding:8px 16px calc(env(safe-area-inset-bottom) + 22px); transform:translateY(110%); transition:transform .55s var(--spring);
     background:rgba(30,30,32,.72); }
   #sheet.open #panel { transform:none; }
@@ -85,13 +86,33 @@
   #controls h3:first-child { margin-top:4px; }
   #controls.enter > * { animation:rise .55s var(--ease) both; }
   #controls.enter > *:nth-child(2) { animation-delay:.05s; } #controls.enter > *:nth-child(3) { animation-delay:.1s; } #controls.enter > *:nth-child(4) { animation-delay:.15s; }
+  .row.off { opacity:.38; pointer-events:none; }
+  .row .check { flex:none; width:20px; height:20px; stroke:#0a84ff; fill:none; stroke-width:2.6; stroke-linecap:round; stroke-linejoin:round; opacity:0; transform:scale(.4); transition:opacity .2s, transform .45s var(--spring); }
+  .row[aria-checked="true"] .check { opacity:1; transform:none; }
+  .row.stepper { cursor:default; }
+  .row.stepper:active { background:none; transform:none; }
+  .row .name small { display:block; font-size:13px; color:var(--faint); margin-top:1px; }
+  .pill { flex:none; display:flex; gap:2px; padding:2px; border-radius:19px; background:rgba(255,255,255,.1); box-shadow:inset 0 0 0 .5px rgba(255,255,255,.14); }
+  .pill button, .round { width:44px; height:36px; padding:0; border:0; border-radius:17px; background:none; color:#fff; font:500 22px/1 -apple-system, BlinkMacSystemFont, sans-serif; display:flex; align-items:center; justify-content:center; transition:background .2s, transform .4s var(--spring); }
+  .pill button:active, .round:active { background:rgba(255,255,255,.2); transform:scale(.9); }
+  .pill button:disabled { opacity:.3; }
+  .gap { height:18px; }
+  .note { margin:8px 18px 0; font-size:13px; color:var(--faint); }
+  .empty { margin:18px 6px 26px; color:var(--soft); line-height:1.45; }
   #geq-box { border-radius:26px; padding:16px 14px 12px; margin-bottom:4px; background:rgba(0,0,0,.28); box-shadow:inset 0 0 0 .5px rgba(255,255,255,.12); }
+  #geq-hint { font-size:13px; color:var(--faint); text-align:center; margin:12px 0 2px; }
+  #geq-nav { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:12px 0 0; font-variant-numeric:tabular-nums; }
+  #geq-nav .pill button { width:40px; }
+  #geq-nav div:not(.pill) { flex:1; min-width:0; text-align:center; line-height:1.2; }
+  #geq-nav span { display:block; font-size:13px; color:var(--soft); }
+  #geq-nav b { display:block; font-size:19px; font-weight:700; letter-spacing:-.2px; }
   #geq-read { display:flex; justify-content:space-between; align-items:baseline; font-size:15px; color:var(--soft); margin:0 4px 12px; font-variant-numeric:tabular-nums; }
   #geq-read b { color:#fff; font-size:22px; font-weight:700; letter-spacing:-.3px; }
-  #geq { position:relative; height:240px; touch-action:none; display:flex; gap:3px; }
+  #geq { position:relative; height:210px; cursor:pointer; touch-action:none; display:flex; gap:3px; }
   #geq .grid { position:absolute; left:0; right:0; height:1px; background:rgba(255,255,255,.08); pointer-events:none; }
   #geq .grid.zero { background:rgba(255,255,255,.28); }
-  #geq .band { flex:1; position:relative; }
+  #geq .band { flex:1; position:relative; border-radius:4px; transition:background .2s; }
+  #geq .band.sel { background:rgba(10,132,255,.16); }
   #geq .band i { position:absolute; left:0; right:0; border-radius:2px; background:rgba(255,255,255,.78); transition:top .12s, height .12s; }
   #geq .band.down i { background:rgba(255,255,255,.45); }
   #geq .band.sel i { background:#0a84ff; }
@@ -102,7 +123,7 @@
 </style>
 </head>
 <body>
-<div id="mesh"></div><div id="backdrop"></div>
+<div id="bg"><div id="mesh"></div><div id="backdrop"></div></div>
 <main>
   <header><b>Remote</b><div id="tv" class="glass"><i></i><span id="tv-name">Connecting…</span></div></header>
   <p id="message" class="glass"></p>
@@ -121,7 +142,7 @@
 (function () {
   'use strict';
   var KEY = 'airtizen.remote.token', BANDS = 32, LIMIT = 120;
-  var token = '', ui = null, status = null, openId = null, artVersion = -1, gains = [], eqOn = false, selected = 15, eqHold = 0, dirty = {}, flushTimer = null;
+  var token = '', ui = null, status = null, openId = null, artVersion = -1, gains = [], eqOn = false, selected = 15, eqHold = 0, shown = '', geqBox = null, dirty = {}, flushTimer = null;
   var ICONS = {
     'eq-panel': ['#ff375f', '<path d="M5 20V10M5 6V4M12 20v-4M12 12V4M19 20v-8M19 8V4M3 10h4M10 12h4M17 8h4"/>'],
     'codec-panel': ['#ff9f0a', '<path d="M4 9v6M8 6v12M12 3v18M16 7v10M20 10v4"/>'],
@@ -131,7 +152,7 @@
     'settings-overlay': ['#8e8e93', '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>'],
     'diagnostics': ['#30d158', '<path d="M3 12h4l3-7 4 14 3-7h4"/>']
   };
-  var GROUPS = { 'group-sound': [['eq-panel', 'Equalizer'], ['codec-panel', 'Output']], 'group-tv': [['lights-panel', 'Lighting'], ['receiver-panel', 'Receiver'], ['protocols-panel', 'Protocols'], ['settings-overlay', 'Settings'], ['diagnostics', 'Diagnostics']] };
+  var GROUPS = { 'group-sound': [['eq-panel', 'Equalizer'], ['codec-panel', 'Output']], 'group-tv': [['lights-panel', 'Lighting'], ['protocols-panel', 'Protocols'], ['settings-overlay', 'Settings'], ['diagnostics', 'Diagnostics']] };
   var GLYPHS = {
     'Previous': '<svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14l-10-7z"/></svg>',
     'Next': '<svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l10-7z"/></svg>',
@@ -162,26 +183,49 @@
   function press(id) { call('POST', '/phone/click/' + id, function () { setTimeout(refresh, 450); }); }
   /* "Loudness: Auto" -> name and value; On/Off values become switches. */
   function split(label) { var m = /^(.+?):\s*(.+)$/.exec(label); return m ? { name: m[1], value: m[2] } : { name: label, value: '' }; }
-  function controlRow(c) {
-    var part = split(c.label), b = el('button', 'row'), sw = /^(On|Off)$/.test(part.value);
+  var CHECK = '<svg class="check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"/></svg>';
+  function controlRow(c, list) {
+    var part = split(c.label), b = el('button', 'row'), sw = c.kind === 'toggle' || /^(On|Off)$/.test(part.value), on;
     b.appendChild(el('span', 'name', part.name));
-    if (sw) { b.setAttribute('aria-pressed', part.value === 'On' ? 'true' : 'false'); b.appendChild(el('span', 'switch')); }
-    else if (part.value) { b.setAttribute('aria-pressed', c.pressed ? 'true' : 'false'); b.appendChild(el('span', 'value', part.value)); }
+    if (c.kind === 'choice') { b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', c.pressed ? 'true' : 'false'); b.insertAdjacentHTML('beforeend', CHECK); }
+    else if (sw) { on = part.value ? part.value === 'On' : c.pressed; b.setAttribute('aria-pressed', on ? 'true' : 'false'); b.appendChild(el('span', 'switch')); }
+    else if (part.value) { b.appendChild(el('span', 'value', part.value)); b.appendChild(el('span', 'chev')); }
     else b.className += /^(reset|clear|forget|restart)/i.test(c.label) ? ' danger' : ' action';
+    if (c.disabled) b.className += ' off';
     b.setAttribute('aria-label', c.label);
     b.onclick = function () {
+      var k, rows;
       if (/^(reset|clear)/i.test(c.label) && !confirm(c.label + '?')) return;
-      if (sw) b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') === 'true' ? 'false' : 'true'); /* answer the tap at once */
+      /* answer the tap at once; the TV's state follows on the next refresh */
+      if (sw) b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') === 'true' ? 'false' : 'true');
+      if (c.kind === 'choice') { rows = b.parentNode.querySelectorAll('[role=radio]'); for (k = 0; k < rows.length; k++) if (rows[k].getAttribute('data-group') === b.getAttribute('data-group')) rows[k].setAttribute('aria-checked', rows[k] === b ? 'true' : 'false'); }
       press(c.id);
     };
     return b;
   }
+  /* The TV's − value + (and step) buttons as one row. */
+  function stepperRow(parts, title) {
+    var row = el('div', 'row stepper'), pill = el('div', 'pill'), value = parts.value ? split(parts.value.label) : { name: title, value: '' }, name = el('span', 'name', value.name);
+    if (value.value) name.appendChild(el('small', '', value.value));
+    row.appendChild(name);
+    [['down', '−'], ['up', '+']].forEach(function (d) {
+      var c = parts[d[0]], b = el('button', '', d[1]);
+      if (!c) return;
+      b.setAttribute('aria-label', c.label); b.disabled = c.disabled;
+      b.onclick = function () { press(c.id); };
+      pill.appendChild(b);
+    });
+    row.appendChild(pill);
+    if (parts.down && parts.down.disabled) row.className += ' off';
+    return row;
+  }
   function summary(id) {
-    var p = panel(id), k, part;
+    var p = panel(id), k;
     if (id === 'diagnostics') return status ? (status.status.connected ? (status.status.codec || 'Connected') : 'Idle') : '';
     if (id === 'eq-panel' && ui && ui.eq) return ui.eq.enabled ? ui.eq.preset : 'Off';
     if (!p || !p.controls[0]) return '';
-    part = split(p.controls[0].label); return part.value || '';
+    for (k = 0; k < p.controls.length; k++) if (p.controls[k].kind === 'choice' && p.controls[k].pressed) return split(p.controls[k].label).name;
+    return split(p.controls[0].label).value || '';
   }
   function renderGroups() {
     var g, k, box, item, b, ico;
@@ -191,41 +235,59 @@
         item = GROUPS[g][k]; b = el('button', 'row'); b.id = 'tile-' + item[0];
         ico = el('span', 'ico'); ico.innerHTML = '<svg viewBox="0 0 24 24">' + ICONS[item[0]][1] + '</svg>';
         b.appendChild(ico); b.appendChild(el('span', 'name', item[1])); b.appendChild(el('span', 'value')); b.appendChild(el('span', 'chev'));
-        b.onclick = (function (id, title) { return function () { openId = id; $('panel-title').textContent = title; $('controls').innerHTML = ''; $('controls').className = 'enter'; $('sheet').className = 'open'; renderSheet();
+        b.onclick = (function (id, title) { return function () { openId = id; shown = ''; $('panel-title').textContent = title; $('controls').innerHTML = ''; $('panel').scrollTop = 0; $('controls').className = 'enter'; $('sheet').className = 'open'; renderSheet();
           setTimeout(function () { $('controls').className = ''; }, 700); }; })(item[0], item[1]);
         box.appendChild(b);
       }
       for (k = 0; k < GROUPS[g].length; k++) $('tile-' + GROUPS[g][k][0]).getElementsByClassName('value')[0].textContent = summary(GROUPS[g][k][0]);
     }
   }
-  /* Graphic EQ: drag across the bars to draw the curve; the TV follows. */
-  function buildGeq(box) {
-    var wrap = el('div'), read = el('div'), graph = el('div'), labels = el('div'), k, bar;
-    wrap.id = 'geq-box'; read.id = 'geq-read'; graph.id = 'geq'; labels.id = 'geq-freq';
-    read.innerHTML = '<span id="geq-band"></span><b id="geq-gain"></b>';
+  /* Graphic EQ: tap or slide sideways to pick a band, slide up or down to set it;
+   * double-tap a band for 0 dB. The arrows and −/+ step through bands and 0.5 dB. */
+  function buildGeq() {
+    var wrap = el('div'), graph = el('div'), labels = el('div'), hint = el('div', '', 'Tap a band, slide up or down. Double-tap: 0 dB.'), nav = el('div'), k, bar, g = null, lastTap = 0, lastBand = -1;
+    wrap.id = 'geq-box'; graph.id = 'geq'; labels.id = 'geq-freq'; hint.id = 'geq-hint'; nav.id = 'geq-nav';
     [120, 60, 0, -60, -120].forEach(function (v) { var line = el('div', 'grid' + (v ? '' : ' zero')); line.style.top = ((LIMIT - v) / (2 * LIMIT) * 100) + '%'; graph.appendChild(line); });
     for (k = 0; k < BANDS; k++) { bar = el('div', 'band'); bar.appendChild(el('i')); graph.appendChild(bar); }
     ['20', '100', '1k', '10k', '20k'].forEach(function (t) { labels.appendChild(el('span', '', t)); });
-    function at(e) {
-      var t = e.touches ? e.touches[0] : e, r = graph.getBoundingClientRect();
-      var band = Math.max(0, Math.min(BANDS - 1, Math.floor((t.clientX - r.left) / r.width * BANDS)));
-      var v = Math.round((LIMIT - (t.clientY - r.top) / r.height * 2 * LIMIT) / 5) * 5;
-      return { band: band, v: Math.max(-LIMIT, Math.min(LIMIT, v)) };
+    nav.innerHTML = '<div class="pill"><button id="geq-prev" aria-label="Previous band">‹</button><button id="geq-next" aria-label="Next band">›</button></div>' +
+      '<div><span id="geq-band"></span><b id="geq-gain"></b></div>' +
+      '<div class="pill"><button id="geq-minus" aria-label="Lower 0.5 dB">−</button><button id="geq-plus" aria-label="Raise 0.5 dB">+</button></div>';
+    function pos(e) { var t = e.touches ? e.touches[0] : e, r = graph.getBoundingClientRect(); return { x: t.clientX - r.left, y: t.clientY - r.top, w: r.width, h: r.height }; }
+    function bandAt(p) { return Math.max(0, Math.min(BANDS - 1, Math.floor(p.x / p.w * BANDS))); }
+    function start(e) { var p = pos(e); e.preventDefault(); selected = bandAt(p); g = { x: p.x, y: p.y, v: gains[selected], mode: '' }; paintGeq(); }
+    function move(e) {
+      var p, dx, dy;
+      if (!g) return;
+      e.preventDefault(); p = pos(e); dx = p.x - g.x; dy = p.y - g.y;
+      if (!g.mode) { if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return; g.mode = Math.abs(dy) > Math.abs(dx) ? 'v' : 'h'; }
+      if (g.mode === 'h') { selected = bandAt(p); paintGeq(); }
+      else setGain(selected, g.v - dy / p.h * 2 * LIMIT);
     }
-    function draw(e) {
-      var p = at(e);
-      e.preventDefault();
-      selected = p.band; eqHold = Date.now() + 2500; eqOn = true;
-      if (gains[p.band] !== p.v) { gains[p.band] = p.v; dirty[p.band] = p.v; if (!flushTimer) flushTimer = setTimeout(flush, 120); }
-      paintGeq();
+    function end() {
+      if (!g) return;
+      if (!g.mode) { if (Date.now() - lastTap < 350 && lastBand === selected) setGain(selected, 0); lastTap = Date.now(); lastBand = selected; }
+      g = null;
     }
-    var down = false;
-    graph.addEventListener('touchstart', draw, { passive: false });
-    graph.addEventListener('touchmove', draw, { passive: false });
-    graph.addEventListener('mousedown', function (e) { down = true; draw(e); });
-    window.addEventListener('mousemove', function (e) { if (down) draw(e); });
-    window.addEventListener('mouseup', function () { down = false; });
-    wrap.appendChild(read); wrap.appendChild(graph); wrap.appendChild(labels); box.appendChild(wrap);
+    graph.addEventListener('touchstart', start, { passive: false });
+    graph.addEventListener('touchmove', move, { passive: false });
+    graph.addEventListener('touchend', end); graph.addEventListener('touchcancel', end);
+    graph.addEventListener('mousedown', start);
+    window.addEventListener('mousemove', move); window.addEventListener('mouseup', end);
+    wrap.appendChild(graph); wrap.appendChild(labels); wrap.appendChild(nav); wrap.appendChild(hint); geqBox = wrap;
+    wrap.querySelector('#geq-prev').onclick = function () { selected = Math.max(0, selected - 1); paintGeq(); };
+    wrap.querySelector('#geq-next').onclick = function () { selected = Math.min(BANDS - 1, selected + 1); paintGeq(); };
+    wrap.querySelector('#geq-minus').onclick = function () { setGain(selected, gains[selected] - 5); };
+    wrap.querySelector('#geq-plus').onclick = function () { setGain(selected, gains[selected] + 5); };
+  }
+  function setGain(band, v) {
+    v = Math.max(-LIMIT, Math.min(LIMIT, Math.round(v / 5) * 5));
+    eqHold = Date.now() + 2500;
+    if (gains[band] === v) return;
+    if (v === 0 && navigator.vibrate) navigator.vibrate(8); /* a detent at 0 dB */
+    gains[band] = v; dirty[band] = v; eqOn = true;
+    if (!flushTimer) flushTimer = setTimeout(flush, 120);
+    paintGeq();
   }
   function flush() {
     var b; flushTimer = null;
@@ -241,12 +303,29 @@
       v = gains[k]; bar = bars[k].firstChild;
       bars[k].className = 'band' + (v < 0 ? ' down' : '') + (k === selected ? ' sel' : '');
       bar.style.top = (v >= 0 ? (LIMIT - v) / (2 * LIMIT) * 100 : 50) + '%';
-      bar.style.height = (Math.abs(v) / (2 * LIMIT) * 100) + '%'; /* 0 dB: only the zero line shows */
+      bar.style.height = Math.max(Math.abs(v) / (2 * LIMIT) * 100, k === selected ? 1.2 : 0) + '%'; /* 0 dB: only the zero line shows */
     }
     $('geq-band').textContent = hz(selected); $('geq-gain').textContent = db(gains[selected]);
+    $('geq-prev').disabled = selected === 0; $('geq-next').disabled = selected === BANDS - 1;
+    $('geq-minus').disabled = gains[selected] <= -LIMIT; $('geq-plus').disabled = gains[selected] >= LIMIT;
+  }
+  /* Controls grouped under the TV's headings; choices, switches and steppers as on iOS. */
+  function groups(controls, title) {
+    var out = [], k, c, cur = null, steps = null, row;
+    for (k = 0; k < controls.length; k++) {
+      c = controls[k];
+      if (!cur || cur.section !== (c.section || '')) { cur = { section: c.section || '', box: el('div', 'group') }; out.push(cur); steps = null; }
+      if (/^(down|value|up)$/.test(c.kind)) {
+        if (!steps) { steps = {}; cur.box.appendChild(el('div')); }
+        steps[c.kind] = c; cur.box.replaceChild(stepperRow(steps, cur.section || title), cur.box.lastChild);
+        continue;
+      }
+      steps = null; row = controlRow(c); row.setAttribute('data-group', cur.section); cur.box.appendChild(row);
+    }
+    return out;
   }
   function renderSheet() {
-    var box = $('controls'), p, k, group, s, n;
+    var box = $('controls'), p, k, group, s, n, list, key, parts;
     if (!openId) return;
     if (openId === 'diagnostics') {
       box.innerHTML = '';
@@ -260,17 +339,30 @@
       box.appendChild(group); return;
     }
     p = panel(openId);
-    if (!p) { box.innerHTML = ''; box.appendChild(el('p', '', 'Open this page on the TV once to load its controls.')); return; }
-    if (openId === 'eq-panel') {
-      if (!$('geq')) buildGeq(box);
+    if (openId === 'eq-panel' && p) {
       if (ui.eq && Date.now() > eqHold) { gains = ui.eq.gains.slice(0, BANDS); eqOn = ui.eq.enabled; }
       paintGeq();
-      while (box.childNodes.length > 1) box.removeChild(box.lastChild);
-    } else box.innerHTML = '';
-    group = el('div', 'group');
-    for (k = 0; k < p.controls.length; k++) group.appendChild(controlRow(p.controls[k]));
-    if (openId === 'eq-panel') box.appendChild(el('h3', '', 'Equalizer'));
-    box.appendChild(group);
+    }
+    /* Rebuilt only when the TV's controls change: a rebuild under a finger loses the tap. */
+    key = openId + JSON.stringify(p ? p.controls : null);
+    if (key === shown) return;
+    shown = key; box.innerHTML = '';
+    if (!p || !p.controls.length) { box.appendChild(el('p', 'empty', p ? 'Nothing to set here from the phone.' : 'Open AirTizen on the TV once to load its controls.')); return; }
+    if (openId === 'eq-panel') {
+      /* The switch and preset above the curve, the rest below it. */
+      group = el('div', 'group'); list = groups(p.controls.slice(0, 2), '')[0].box; while (list.firstChild) group.appendChild(list.firstChild);
+      box.appendChild(group); box.appendChild(el('h3', '', 'Graphic EQ'));
+      /* Built once and kept: a TV update must not replace it under a sliding finger. */
+      if (!geqBox) buildGeq(); box.appendChild(geqBox); paintGeq();
+      box.appendChild(el('h3', '', 'Sound'));
+      parts = groups(p.controls.slice(2), '');
+    } else parts = groups(p.controls, $('panel-title').textContent);
+    for (k = 0; k < parts.length; k++) {
+      if (parts[k].section) box.appendChild(el('h3', '', parts[k].section));
+      else if (k) box.appendChild(el('div', 'gap'));
+      box.appendChild(parts[k].box);
+      if (!parts[k].box.querySelector('.row:not(.off)')) box.appendChild(el('p', 'note', 'Not available with the current setting.'));
+    }
   }
   function renderNow() {
     var s = status && status.status || {}, n = status && status.nowPlaying || {}, t = panel('np-controls'), box = $('transport'), k, c, b, art;
@@ -301,7 +393,7 @@
       renderNow(); renderGroups(); if (openId === 'diagnostics') renderSheet();
     });
   }
-  $('close').onclick = function () { openId = null; $('sheet').className = ''; $('panel').style.transform = ''; };
+  $('close').onclick = function () { openId = null; shown = ''; $('sheet').className = ''; $('panel').style.transform = ''; };
   /* Pull the sheet down to close it, like an iOS sheet. */
   (function () {
     var startY = -1, dy = 0, p = $('panel');
