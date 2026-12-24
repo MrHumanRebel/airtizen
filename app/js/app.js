@@ -6,7 +6,7 @@
   var artwork = -1, ambientFront = 'ambient-a', hideTimer, nowVisible = false;
   var progress = { pos: 0, dur: 0, at: 0, playing: false, visible: false, key: '' };
   var LOGO = 'assets/airtizen-logo.svg';
-  var style = 'elegant', theme = 'dark', STYLES = ['elegant', 'dual', 'expand', 'bars', 'vinyl', 'vu'];
+  var style = 'elegant', theme = 'dark', STYLES = ['elegant', 'dual', 'expand', 'bars', 'vinyl', 'vu', 'lyrics'];
 
   function $(id) { return document.getElementById(id); }
   /* Weak TV CPUs: never touch the DOM when nothing changed. */
@@ -134,8 +134,9 @@
     try { localStorage.setItem('airtizen.style', value); } catch (ignore) {}
     pressed('data-style', value);
     /* Vinyl Expand has no visualizer: the wave progress stays. */
-    if (window.AirTizenViz) window.AirTizenViz.setStyle(value === 'expand' ? 'elegant' : value);
+    if (window.AirTizenViz) window.AirTizenViz.setStyle(value === 'expand' || value === 'lyrics' ? 'elegant' : value);
     vizShow();
+    lyricsUpdate();
     planBar(); /* a bar hidden mid-glide jumped to its end */
   }
   /* Screen fit for mirroring from an iPad in landscape. */
@@ -523,7 +524,17 @@
       progress.pos = elapsedNow(); progress.at = Date.now(); progress.playing = playing; replan = true;
     }
     if (nowVisible !== progress.visible) { progress.visible = nowVisible; replan = true; }
-    if (replan) { planBar(); tick(); }
+    if (replan) { planBar(); tick(); lyricsUpdate(); }
+  }
+  /* Lyrics style: the song's synced lyrics beside the cover. Nothing is
+   * looked up in any other style, or while nothing plays. */
+  var lyricsTrack = null;
+  function lyricsUpdate() {
+    var L = window.AirTizenLyrics;
+    if (!L) return;
+    if (style !== 'lyrics' || !nowVisible || !lyricsTrack) { L.stop(); setClass(document.body, 'lyrics-on', false); return; }
+    L.track(lyricsTrack.artist || '', lyricsTrack.title || '', lyricsTrack.album || '', progress.dur);
+    L.sync(progress.playing);
   }
   function quality(s) {
     var codec = s.codec || '', rate = Number(s.rate) || 0, parts = [];
@@ -711,7 +722,9 @@
     text('eq-badge', window.AirTizenEq ? window.AirTizenEq.summary() : '');
     visible($('eq-badge'), !!(window.AirTizenEq && window.AirTizenEq.state().enabled));
     setArtwork(nowVisible ? (track.artwork || 0) : 0);
+    lyricsTrack = track;
     updateProgress(track, s, playing && nowVisible);
+    lyricsUpdate();
 
     var platform = window.AirTizenPlatform || {}, embedded = window.AirTizenEmbedded || {};
     if (!res.ok && embedded.error) text('hero-detail', embedded.error);
@@ -911,6 +924,14 @@
     renderCodec();
     try { setStyle(localStorage.getItem('airtizen.style') || 'elegant'); setTheme(localStorage.getItem('airtizen.theme')); setMeter(localStorage.getItem('airtizen.meter') === '1'); } catch (ignore4) { setStyle('elegant'); setTheme('dark'); setMeter(false); }
     if (window.AirTizenViz) window.AirTizenViz.progress = function () { return progress.dur ? elapsedNow() / progress.dur : 0; };
+    if (window.AirTizenLyrics) {
+      var lyricClock = function () { return elapsedNow(); };
+      lyricClock.ratio = function () { return progress.dur ? elapsedNow() / progress.dur : 0; };
+      window.AirTizenLyrics.start(lyricClock, function (state) {
+        setClass(document.body, 'lyrics-on', state === 'synced' || state === 'plain');
+        text('lyrics-note', state === 'loading' ? 'Looking for lyrics…' : state === 'none' ? 'No lyrics found for this song' : '');
+      });
+    }
     document.addEventListener('keydown', burnWake, true);
     document.addEventListener('keydown', key, false);
     try { setBurn(localStorage.getItem('airtizen.burnin') === '1'); } catch (ignore7) { setBurn(false); }

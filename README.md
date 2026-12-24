@@ -64,7 +64,9 @@ Send each coin only on the network listed next to it.
 
 ### Now Playing styles
 
-Six styles, chosen in **Settings → Style**. The visualizers react to the music itself, measured before EQ and volume; Analog VU shows an amplifier with two needle meters, the cover rising out of the slot on top: output per channel (after EQ and volume), real VU ballistics (300 ms, slight overshoot), 0 = −14 dBFS RMS (AES-17), and each channel's held peak, red at −1 dBFS.
+Seven styles, chosen in **Settings → Style**. The visualizers react to the music itself, measured before EQ and volume; Analog VU shows an amplifier with two needle meters, the cover rising out of the slot on top: output per channel (after EQ and volume), real VU ballistics (300 ms, slight overshoot), 0 = −14 dBFS RMS (AES-17), and each channel's held peak, red at −1 dBFS.
+
+**Lyrics** shows the song's time-synced lyrics beside a smaller cover: the sung line lights word by word, the next lines wait below, and a short gap shows as three dots. The lyrics come from [LRCLIB](https://lrclib.net), a free community database with no account or key; only in this style does the TV send it the song's artist, title, album and length. Only the current song's lyrics are held in memory, nothing is stored. Songs LRCLIB does not know keep the Elegant layout. Word timing is estimated across each line, since LRCLIB times lines, not words.
 
 | Elegant Android Auto (default) | Dual Colour |
 |---|---|

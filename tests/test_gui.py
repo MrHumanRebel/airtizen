@@ -681,6 +681,56 @@ class GUI(unittest.TestCase):
             self.assertLessEqual(box['y']+box['height'],1080)
         self.assertIsNone(self.ui.evaluate('window.injected'))
 
+    def test_lyrics_style_follows_the_song(self):
+        """Lyrics: synced lines from LRCLIB beside the cover, the current one lit word by word; no lookup in other styles."""
+        with urllib.request.urlopen('http://127.0.0.1:45110/status') as response:
+            data=json.load(response)
+        data['status'].update(connected=True,device='iPhone',audio='paused',codec='ALAC',rate='44100')  # paused: the position holds still
+        data['nowPlaying']={'title':'Rock Your Body','artist':'Justin Timberlake','album':'Justified','artwork':0,'positionSamples':44100*60,'durationSamples':44100*267}
+        self.page.route('http://127.0.0.1:45110/status*',lambda route:route.fulfill(status=200,content_type='application/json',headers={'Access-Control-Allow-Origin':'null'},body=json.dumps(data)))
+        asked=[]
+        synced='[00:50.00]First line here\n[00:59.00]Just lemme rock you till the break of day\n[01:02.00]\n[01:03.50]Dance with me\n[01:08.00]I don\'t mean no harm'
+        def lrclib(route):
+            asked.append(route.request.url)
+            if '/api/get?' in route.request.url:
+                route.fulfill(status=404,headers={'Access-Control-Allow-Origin':'*'},body='{}')
+            else:  # search: the synced one with the closest length wins
+                route.fulfill(status=200,content_type='application/json',headers={'Access-Control-Allow-Origin':'*'},body=json.dumps([
+                    {'duration':200,'syncedLyrics':'[00:01.00]wrong','plainLyrics':'wrong'},
+                    {'duration':266,'instrumental':False,'syncedLyrics':synced,'plainLyrics':'x'},
+                    {'duration':267,'plainLyrics':'only plain'}]))
+        self.page.route('https://lrclib.net/**',lrclib)
+        expect(self.ui.locator('#now')).to_be_visible()
+        self.page.wait_for_timeout(600)
+        self.assertEqual(asked,[])  # Elegant: nothing leaves the TV
+        self.assertEqual(self.ui.evaluate("AirTizenLyrics.parse('[00:03.5][00:01]a\\n[00:02.00]b').map(function(l){return l.t+l.text})"),['1a','2b','3.5a'])
+        self.open_panel('#settings-action')
+        self.ui.locator('#style-lyrics').click()
+        expect(self.ui.locator('#style-lyrics')).to_have_attribute('aria-pressed','true')
+        self.page.mouse.click(1910,1070)
+        expect(self.ui.locator('#sidebar')).to_have_attribute('aria-hidden','true')
+        now=self.ui.locator('#lyrics-lines .lyric.now')
+        expect(now).to_have_text('Just lemme rock you till the break of day')
+        self.assertIn('track_name=Rock%20Your%20Body',asked[0]); self.assertIn('duration=267',asked[0])
+        self.assertGreater(self.ui.locator('#lyrics-lines .lyric.now span.lit').count(),1)  # a second in: the first words
+        self.assertLess(self.ui.locator('#lyrics-lines .lyric.now span.lit').count(),9)
+        data['status']['audio']='playing'
+        expect(self.ui.locator('#lyrics-lines .lyric.gap.now')).to_have_count(1,timeout=5000)  # the instrumental gap at 1:02
+        expect(self.ui.locator('#lyrics-lines .lyric').nth(0)).to_have_class(re.compile(r'\bpast\b'))
+        for selector in ('#cover-art','#track-title','#lyrics'):
+            box=self.ui.locator(selector).bounding_box()
+            self.assertGreaterEqual(box['x'],0); self.assertLessEqual(box['x']+box['width'],1920); self.assertLessEqual(box['y']+box['height'],1080)
+        cover=self.ui.locator('#cover-art').bounding_box(); title=self.ui.locator('#track-title').bounding_box()
+        self.assertGreater(title['y'],cover['y']+cover['height'])  # title and artist under the cover
+        self.page.screenshot(path='/tmp/claude-1000/-home-g14-airtizen/d68fa318-bcff-4820-95a3-ae07006c6ac2/scratchpad/lyrics.png')
+        # No lyrics: the Elegant layout with a quiet note.
+        data['nowPlaying']=dict(data['nowPlaying'],title='Unknown Song')
+        self.page.unroute('https://lrclib.net/**')
+        self.page.route('https://lrclib.net/**',lambda route:route.fulfill(status=200 if 'search' in route.request.url else 404,content_type='application/json',headers={'Access-Control-Allow-Origin':'*'},body='[]' if 'search' in route.request.url else '{}'))
+        expect(self.ui.locator('#lyrics-note')).to_have_text('No lyrics found for this song',timeout=8000)
+        expect(self.ui.locator('#lyrics')).to_be_hidden()
+        expect(self.ui.locator('.progress')).to_be_visible()
+
     def test_analog_vu_fits_now_playing(self):
         """Analog VU: the cover above an amplifier front with two meters."""
         with urllib.request.urlopen('http://127.0.0.1:45110/status') as response:
