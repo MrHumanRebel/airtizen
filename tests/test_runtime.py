@@ -150,6 +150,12 @@ class Runtime(unittest.TestCase):
             bundle=json.loads(call(45110,'/phone/tls','POST',control,bundle.encode())[1])['bundle']
             self.assertEqual(call(45110,'/phone/tls','POST',None,bundle.encode())[0],403)
             ca=bundle[bundle.index('-----BEGIN CERTIFICATE-----'):]
+            # Valid for 20 years; a kept CA that has expired (3.0.0 on the TV: in 1910) or is about to is replaced.
+            dates=lambda pem: subprocess.run(['openssl','x509','-noout','-enddate'],input=pem.encode(),capture_output=True,check=True).stdout
+            end=str(time.gmtime().tm_year+20).encode(); self.assertIn(end,dates(ca))
+            short=subprocess.run(['openssl','req','-x509','-newkey','ec','-pkeyopt','ec_paramgen_curve:prime256v1','-nodes','-days','1','-subj','/CN=AirTizen local CA/O=AirTizen','-keyout','-','-out','-'],capture_output=True,check=True).stdout
+            self.assertIn(end,dates(json.loads(call(45110,'/phone/tls','POST',control,short)[1])['bundle'].split('-----END EC PRIVATE KEY-----')[1]))
+            self.assertEqual(json.loads(call(45110,'/phone/tls','POST',control,bundle.encode())[1])['bundle'],bundle)
             self.assertEqual(call(45110,'/phone/page','POST',control,b'<!doctype html><title>Remote</title>')[0],200)
             self.assertEqual(call(45110,'/phone/token/xyz','POST',control)[0],400)
             code,body,_=call(45110,'/phone/token/'+token,'POST',control)

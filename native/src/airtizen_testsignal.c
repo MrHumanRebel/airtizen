@@ -19,7 +19,8 @@ static pthread_cond_t g_wake = PTHREAD_COND_INITIALIZER;
 static int g_signal, g_hz = 100, g_channels = 3, g_running, g_joinable;
 static pthread_t g_thread;
 
-/* Generator state (one thread at a time renders). */
+/* Generator state; its own lock, as g_lock is taken inside. */
+static pthread_mutex_t s_lock = PTHREAD_MUTEX_INITIALIZER;
 static double s_phase, s_pink[7], s_pink_scale;
 static uint32_t s_seed = 0x9e3779b9u;
 static int s_signal = -1, s_hz;
@@ -37,6 +38,7 @@ static double pink(void) {
 }
 void airtizen_test_signal_render(float *out, size_t frames) {
     int signal, hz; size_t i;
+    pthread_mutex_lock(&s_lock);
     pthread_mutex_lock(&g_lock); signal = g_signal; hz = g_hz; pthread_mutex_unlock(&g_lock);
     if (signal != s_signal || hz != s_hz) {
         if (signal == AIRTIZEN_TEST_PINK && s_signal != AIRTIZEN_TEST_PINK) {
@@ -54,6 +56,7 @@ void airtizen_test_signal_render(float *out, size_t frames) {
         else if (signal == AIRTIZEN_TEST_SINE) { v = LEVEL * M_SQRT2 * sin(s_phase); s_phase += 2.0 * M_PI * hz / RATE; if (s_phase > 2.0 * M_PI) s_phase -= 2.0 * M_PI; }
         out[i] = (float)v;
     }
+    pthread_mutex_unlock(&s_lock);
 }
 
 #define SWEEP_LEAD (RATE * 3)

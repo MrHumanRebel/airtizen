@@ -31,6 +31,9 @@
 #define MSG_NOSIGNAL 0 /* NaCl: no SIGPIPE */
 #endif
 #define CA_NAME "CN=AirTizen local CA,O=AirTizen"
+#define CA_YEARS 20
+#define CERT_YEARS 2 /* iOS takes at most 825 days */
+#define RENEW_S (700 * 86400L)
 #define CONNECTIONS 24 /* a few phones, each with its browser's parallel connections */
 #define HEAD_MAX 16384
 #define BODY_MAX 65536
@@ -48,8 +51,10 @@ static mbedtls_x509_crt g_ca;
 static int g_have_ca;
 
 /* What one connection uses; replaced when the address changes, freed by the last user. */
-typedef struct { mbedtls_ssl_config conf; mbedtls_x509_crt chain; mbedtls_pk_context key; struct in_addr address; int users; } server;
+typedef struct { mbedtls_ssl_config conf; mbedtls_x509_crt chain; mbedtls_pk_context key; struct in_addr address; time_t made; int users; } server;
 static server *g_server;
+/* Near its end, or made before the TV's clock was set. */
+static int stale(const server *s) { long age = (long)(time(NULL) - s->made); return age > RENEW_S || age < -86400; }
 
 /* Session cache ageing only: seconds are enough. */
 mbedtls_ms_time_t mbedtls_ms_time(void) { return (mbedtls_ms_time_t)time(NULL) * 1000; }
@@ -79,15 +84,22 @@ static int new_key(mbedtls_pk_context *key) {
            mbedtls_ecp_gen_key(MBEDTLS_ECP_DP_SECP256R1, mbedtls_pk_ec(*key), mbedtls_ctr_drbg_random, &g_drbg) ? -1 : 0;
 }
 static void stamp(char out[15], time_t at) { struct tm t; gmtime_r(&at, &t); strftime(out, 15, "%Y%m%d%H%M%S", &t); }
+/* Years added to the date, not seconds to a time_t: the TV's has 32 bits and wraps in 2038, which made the CA expired from birth. */
+static void stamp_after(char out[15], time_t at, int years) {
+    struct tm t; gmtime_r(&at, &t); t.tm_year += years; if (t.tm_mday > 28) t.tm_mday = 28; /* no 29 February there */
+    strftime(out, 15, "%Y%m%d%H%M%S", &t);
+}
+/* In or past its last year, or wrapped by 3.0.0 and before (1910). */
+static int ends_soon(const mbedtls_x509_crt *crt) { time_t now = time(NULL); struct tm t; gmtime_r(&now, &t); return crt->valid_to.year <= t.tm_year + 1900; }
 /* A certificate as PEM: the CA (signed by itself) or the TV's, for one IPv4 address. */
-static int write_cert(mbedtls_pk_context *subject, const char *name, const struct in_addr *address, time_t from, time_t to, unsigned char *out, size_t size) {
+static int write_cert(mbedtls_pk_context *subject, const char *name, const struct in_addr *address, time_t now, int years, unsigned char *out, size_t size) {
     mbedtls_x509write_cert crt; unsigned char serial[16]; char a[15], b[15]; int rc;
     mbedtls_x509write_crt_init(&crt);
     mbedtls_x509write_crt_set_version(&crt, MBEDTLS_X509_CRT_VERSION_3);
     mbedtls_x509write_crt_set_md_alg(&crt, MBEDTLS_MD_SHA256);
     mbedtls_x509write_crt_set_subject_key(&crt, subject);
     mbedtls_x509write_crt_set_issuer_key(&crt, &g_ca_key);
-    stamp(a, from); stamp(b, to);
+    stamp(a, now - 86400); stamp_after(b, now, years);
     rc = mbedtls_ctr_drbg_random(&g_drbg, serial, sizeof(serial));
     serial[0] &= 0x7f; serial[0] |= 0x01; /* positive, 16 bytes */
     if (!rc) rc = mbedtls_x509write_crt_set_serial_raw(&crt, serial, sizeof(serial));
@@ -126,13 +138,14 @@ char *airtizen_tls_identity(const char *bundle, size_t size) {
         ok = !mbedtls_pk_parse_key(&g_ca_key, (unsigned char *)copy, size + 1, NULL, 0, mbedtls_ctr_drbg_random, &g_drbg) &&
              mbedtls_pk_get_type(&g_ca_key) == MBEDTLS_PK_ECKEY &&
              !mbedtls_x509_crt_parse(&g_ca, (unsigned char *)copy, size + 1) && g_ca.MBEDTLS_PRIVATE(ca_istrue) &&
+             !ends_soon(&g_ca) &&
              !mbedtls_pk_check_pair(&g_ca.pk, &g_ca_key, mbedtls_ctr_drbg_random, &g_drbg);
         memset(copy, 0, size); free(copy);
     }
     if (!ok) {
         time_t now = time(NULL);
         mbedtls_pk_free(&g_ca_key); mbedtls_x509_crt_free(&g_ca); mbedtls_x509_crt_init(&g_ca);
-        if (new_key(&g_ca_key) || write_cert(&g_ca_key, CA_NAME, NULL, now - 86400, now + 20 * 365 * 86400L, cert_pem, sizeof(cert_pem)) ||
+        if (new_key(&g_ca_key) || write_cert(&g_ca_key, CA_NAME, NULL, now, CA_YEARS, cert_pem, sizeof(cert_pem)) ||
             mbedtls_x509_crt_parse(&g_ca, cert_pem, strlen((char *)cert_pem) + 1)) { mbedtls_pk_free(&g_ca_key); mbedtls_x509_crt_free(&g_ca); goto done; }
     }
     if (mbedtls_pk_write_key_pem(&g_ca_key, key_pem, sizeof(key_pem)) ||
@@ -154,12 +167,12 @@ static void release(server *s) {
 static int refresh_locked(void) {
     static unsigned char pem[2048]; struct in_addr address; server *s, *old = g_server; time_t now = time(NULL);
     if (airtizen_mdns_address(&address)) address.s_addr = htonl(INADDR_LOOPBACK);
-    if (old && old->address.s_addr == address.s_addr) return 0;
+    if (old && old->address.s_addr == address.s_addr && !stale(old)) return 0;
     if (!(s = calloc(1, sizeof(*s)))) return -1;
     mbedtls_ssl_config_init(&s->conf); mbedtls_x509_crt_init(&s->chain);
     {
         char name[64], ip[16]; inet_ntop(AF_INET, &address, ip, sizeof(ip)); snprintf(name, sizeof(name), "CN=%s,O=AirTizen", ip);
-        if (new_key(&s->key) || write_cert(&s->key, name, &address, now - 86400, now + 800 * 86400L, pem, sizeof(pem)) ||
+        if (new_key(&s->key) || write_cert(&s->key, name, &address, now, CERT_YEARS, pem, sizeof(pem)) ||
             mbedtls_x509_crt_parse(&s->chain, pem, strlen((char *)pem) + 1) || mbedtls_x509_crt_parse_der(&s->chain, g_ca.raw.p, g_ca.raw.len) ||
             mbedtls_ssl_config_defaults(&s->conf, MBEDTLS_SSL_IS_SERVER, MBEDTLS_SSL_TRANSPORT_STREAM, MBEDTLS_SSL_PRESET_DEFAULT) ||
             mbedtls_ssl_conf_own_cert(&s->conf, &s->chain, &s->key)) {
@@ -168,7 +181,7 @@ static int refresh_locked(void) {
     }
     mbedtls_ssl_conf_rng(&s->conf, mbedtls_ctr_drbg_random, &g_drbg);
     mbedtls_ssl_conf_session_cache(&s->conf, &g_cache, mbedtls_ssl_cache_get, mbedtls_ssl_cache_set);
-    s->address = address; s->users = 1; g_server = s;
+    s->address = address; s->made = now; s->users = 1; g_server = s;
     if (old && --old->users == 0) { mbedtls_ssl_config_free(&old->conf); mbedtls_x509_crt_free(&old->chain); mbedtls_pk_free(&old->key); free(old); }
     return 0;
 }
@@ -241,7 +254,7 @@ static int ssl_write_all(mbedtls_ssl_context *ssl, const unsigned char *data, si
  * "Connection: close" becomes keep-alive, so the phone reuses the session. */
 static void secure(int fd, int first) {
     mbedtls_ssl_context ssl; peer l = { fd, first }; server *s; char *buffer = malloc(HEAD_MAX + BODY_MAX + 1); int rc;
-    pthread_mutex_lock(&g_lock); s = g_server; if (s) ++s->users; pthread_mutex_unlock(&g_lock);
+    pthread_mutex_lock(&g_lock); if (g_server && stale(g_server)) refresh_locked(); s = g_server; if (s) ++s->users; pthread_mutex_unlock(&g_lock);
     if (!s || !buffer) { free(buffer); if (s) release(s); return; }
     mbedtls_ssl_init(&ssl);
     if (mbedtls_ssl_setup(&ssl, &s->conf)) goto done;

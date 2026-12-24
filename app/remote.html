@@ -622,7 +622,7 @@
           call('POST', '/phone/plot', null, JSON.stringify(curves));
           finish('Set on the TV. Front and subwoofer in phase around the crossover: ' + Math.round(Math.max(0, t.before) * 100) + '% before, ' + Math.round(t.after * 100) + '% now.' + (four ? ' The rears play 12 ms after the fronts, as ambience should.' : ''));
         }, 60);
-      }, function (error) { call('POST', '/phone/click/sweep.0'); finish(error && error.name === 'NotAllowedError' ? 'The microphone is not allowed for this page. Allow it in the browser and try again.' : 'The microphone did not start. Nothing was changed.'); });
+      }, function (error) { call('POST', '/phone/click/sweep.0'); finish(error && error.name === 'NotAllowedError' ? 'The browser blocked the microphone. An iPhone needs this TV\'s certificate first: install it (the address is on the TV under Phone remote), then turn it on in Settings, General, About, Certificate Trust Settings. After that allow the microphone and try again.' : 'The microphone did not start. Nothing was changed.'); });
     };
   }
   function renderSheet() {
