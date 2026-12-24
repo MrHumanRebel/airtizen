@@ -1,8 +1,8 @@
-AirTizen 2.5.8
+AirTizen 2.5.9
 
-- Android and Windows can cast to AirTizen as a DLNA / UPnP renderer.
-- Snapcast multiroom with Home Assistant, WLED album lights, and an analog VU style.
-- AirTizen Remote: scan a QR code and control the TV from a phone.
-- Protocols menu: turn DLNA, Snapcast and the phone remote on or off.
+- Dolby Digital / DTS: the TV's player now opens the stream, so the decoder gets sound.
+- Your own EQ curve is kept as Custom when you try a preset.
+- AirTizen Remote: new glass design and a 32-band graphic EQ drawn with a finger.
+- Now Playing badges no longer touch when they wrap.
 
 Installation: see the README.
