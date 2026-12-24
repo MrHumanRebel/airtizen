@@ -504,6 +504,7 @@ class GUI(unittest.TestCase):
         self.open_panel('#settings-action')
         self.ui.locator('#style-vu').click()
         expect(self.ui.locator('#style-vu')).to_have_attribute('aria-pressed','true')
+        self.ui.locator('[data-action="meter"]').click()
         self.page.mouse.click(1910,1070)
         expect(self.ui.locator('#sidebar')).to_have_attribute('aria-hidden','true')
         expect(self.ui.locator('#now')).to_be_visible()
@@ -514,9 +515,12 @@ class GUI(unittest.TestCase):
         self.ui.wait_for_timeout(1200)
         self.ui.evaluate('clearInterval(window.vuFeed)')
         amp=self.ui.locator('#viz-amp').bounding_box(); art=self.ui.locator('.art-wrap').bounding_box()
-        self.assertEqual((round(amp['width']),round(amp['height'])),(760,330))
-        self.assertLessEqual(art['y']+art['height'],amp['y'])  # the cover sits above the meters
+        self.assertEqual((round(amp['width']),round(amp['height'])),(760,400))
+        self.assertAlmostEqual(art['y']+art['height'],amp['y']+17,delta=1)  # the cover stands in the slot
+        # The output meter stays switchable in this style too.
+        expect(self.ui.locator('#out-meter')).to_be_visible()
         self.assertLessEqual(amp['y']+amp['height'],1080); self.assertLessEqual(amp['x']+amp['width'],self.ui.locator('.music-copy').bounding_box()['x'])
+        self.ui.wait_for_timeout(1300)
 
     def test_now_playing_progress_moves_smoothly(self):
         with urllib.request.urlopen('http://127.0.0.1:45110/status') as response:

@@ -375,12 +375,18 @@ body.menu-open #shell *, body.menu-open #shell *:before, body.menu-open #shell *
 /* ---------- Styles: Elegant Android Auto (default), Dual Colour, Modern Bars, Vinyl ---------- */
 #viz { display:none; margin-top:40px; width:820px; height:72px; }
 .style-dual #viz, .style-bars #viz { display:block; }
-/* Analog VU: the cover on top of an amplifier front with two meters. */
-#amp { display:none; position:absolute; left:130px; top:610px; width:760px; height:330px; box-shadow:0 30px 70px rgba(0,0,0,.6); border-radius:18px; }
-#viz-amp { width:760px; height:330px; display:block; }
+/* Analog VU: an amplifier with two meters; the cover rises out of the slot on top. */
+#amp { display:none; position:absolute; left:130px; top:610px; width:760px; height:400px; }
+#viz-amp { width:760px; height:400px; display:block; }
 .style-vu #amp { display:block; }
-.style-vu .art-wrap { left:290px; top:110px; width:440px; height:440px; }
-.style-vu #cover-art, .style-vu #cover-prev, .style-vu .art-shine { width:440px; height:440px; }
+/* The cover's lower edge sits in the slot (canvas y 17); the picture slides up out of it. */
+.style-vu .art-wrap { left:290px; top:187px; width:440px; height:440px; z-index:1; background:transparent; box-shadow:none; border-radius:16px 16px 0 0; }
+.style-vu #now .art-wrap { -webkit-animation:none; animation:none; }
+.style-vu #cover-art, .style-vu #cover-prev { width:440px; height:440px; border-radius:16px 16px 0 0; -webkit-animation:rise 1.2s cubic-bezier(.2,.8,.2,1) both; animation:rise 1.2s cubic-bezier(.2,.8,.2,1) both; }
+.style-vu .art-shine { display:none; }
+.style-vu .art-wrap:after { content:''; position:absolute; left:0; right:0; bottom:0; height:16px; background:linear-gradient(rgba(0,0,0,0),rgba(0,0,0,.6)); }
+@-webkit-keyframes rise { from { -webkit-transform:translateY(100%); } to { -webkit-transform:translateY(0); } }
+@keyframes rise { from { transform:translateY(100%); } to { transform:translateY(0); } }
 .style-dual .progress, .style-bars .progress { display:none; }
 .style-dual .times, .style-bars .times { margin-top:12px; }
 .style-expand .music-copy, .style-vinyl .music-copy { left:1000px; }

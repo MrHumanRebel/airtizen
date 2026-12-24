@@ -31,7 +31,8 @@
     return Math.min(1.06, 1 + (db - 4) / 60);
   }
   /* Faceplate 760x330: two meter windows 330x210. */
-  var VU_W = 330, VU_H = 210, VU_X = [36, 394], VU_Y = 30;
+  /* Amplifier 760x400: top face 0-34 with the cover slot, front 34-372, feet. */
+  var VU_W = 330, VU_H = 200, VU_X = [40, 390], VU_Y = 64, VU_TOP = 34, VU_FRONT = 372;
   function vuMeter(k) { var x0 = VU_X[k]; return { x0: x0, y0: VU_Y, cx: x0 + VU_W / 2, cy: VU_Y + VU_H + 28, r: 162 }; }
   function vuAngle(pos) { return -Math.PI / 2 - VU_ARC + 2 * VU_ARC * pos; }
   function rounded(ctx, x, y, w, h, r) {
@@ -44,18 +45,35 @@
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, 6.5, 0, 2 * Math.PI); ctx.fill();
     ctx.strokeStyle = '#1a1a1c'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(x - 4, y + 2); ctx.lineTo(x + 4, y - 2); ctx.stroke();
   }
+  function spaced(ctx, text, x, y, gap) {
+    var i; ctx.textAlign = 'left';
+    for (i = 0; i < text.length; i++) { ctx.fillText(text.charAt(i), x, y); x += ctx.measureText(text.charAt(i)).width + gap; }
+  }
   function vuFaceCanvas(w, h) {
     var c = document.createElement('canvas'), ctx, k, i, m, g, a, x, y, seed = 7, rnd, mark;
     c.width = w; c.height = h; ctx = c.getContext('2d');
     rnd = function () { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-    /* Brushed black aluminium with a bevel. */
-    rounded(ctx, 0, 0, w, h, 18); ctx.fillStyle = '#1d1d20'; ctx.fill();
-    ctx.save(); rounded(ctx, 0, 0, w, h, 18); ctx.clip();
-    for (i = 0; i < 900; i++) { y = rnd() * h; ctx.fillStyle = rnd() < 0.5 ? 'rgba(255,255,255,' + (rnd() * 0.035).toFixed(3) + ')' : 'rgba(0,0,0,' + (rnd() * 0.12).toFixed(3) + ')'; ctx.fillRect(0, y, w, 1); }
-    g = ctx.createLinearGradient(0, 0, 0, h); g.addColorStop(0, 'rgba(255,255,255,0.10)'); g.addColorStop(0.08, 'rgba(255,255,255,0.02)'); g.addColorStop(0.9, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,0.35)');
-    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h); ctx.restore();
-    ctx.strokeStyle = 'rgba(255,255,255,0.14)'; ctx.lineWidth = 1; rounded(ctx, 0.5, 0.5, w - 1, h - 1, 18); ctx.stroke();
-    screw(ctx, 16, 16); screw(ctx, w - 16, 16); screw(ctx, 16, h - 16); screw(ctx, w - 16, h - 16);
+    /* Top face, seen slightly from above, with the slot the cover stands in. */
+    g = ctx.createLinearGradient(0, 0, 0, VU_TOP); g.addColorStop(0, '#202023'); g.addColorStop(1, '#2e2e32');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(24, 0); ctx.lineTo(w - 24, 0); ctx.lineTo(w, VU_TOP); ctx.lineTo(0, VU_TOP); ctx.closePath(); ctx.fill();
+    rounded(ctx, 145, 12, 470, 10, 4); ctx.fillStyle = '#030303'; ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.10)'; ctx.fillRect(147, 22, 466, 1);
+    /* Front: brushed black aluminium. */
+    ctx.save(); ctx.beginPath(); ctx.moveTo(0, VU_TOP); ctx.lineTo(w, VU_TOP); ctx.lineTo(w, VU_FRONT - 14); ctx.quadraticCurveTo(w, VU_FRONT, w - 14, VU_FRONT);
+    ctx.lineTo(14, VU_FRONT); ctx.quadraticCurveTo(0, VU_FRONT, 0, VU_FRONT - 14); ctx.closePath(); ctx.clip();
+    ctx.fillStyle = '#19191c'; ctx.fillRect(0, VU_TOP, w, VU_FRONT - VU_TOP);
+    for (i = 0; i < 900; i++) { y = VU_TOP + rnd() * (VU_FRONT - VU_TOP); ctx.fillStyle = rnd() < 0.5 ? 'rgba(255,255,255,' + (rnd() * 0.035).toFixed(3) + ')' : 'rgba(0,0,0,' + (rnd() * 0.12).toFixed(3) + ')'; ctx.fillRect(0, y, w, 1); }
+    g = ctx.createLinearGradient(0, VU_TOP, 0, VU_FRONT); g.addColorStop(0, 'rgba(255,255,255,0.08)'); g.addColorStop(0.1, 'rgba(255,255,255,0.015)'); g.addColorStop(0.85, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,0.4)');
+    ctx.fillStyle = g; ctx.fillRect(0, VU_TOP, w, VU_FRONT - VU_TOP);
+    g = ctx.createLinearGradient(0, 0, w, 0); g.addColorStop(0, 'rgba(0,0,0,0.35)'); g.addColorStop(0.04, 'rgba(0,0,0,0)'); g.addColorStop(0.96, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,0.35)');
+    ctx.fillStyle = g; ctx.fillRect(0, VU_TOP, w, VU_FRONT - VU_TOP);
+    ctx.restore();
+    ctx.fillStyle = 'rgba(255,255,255,0.16)'; ctx.fillRect(0, VU_TOP, w, 1); /* the front edge catches the light */
+    /* Feet. */
+    for (k = 0; k < 2; k++) {
+      x = k ? w - 170 : 60; g = ctx.createLinearGradient(0, VU_FRONT, 0, h); g.addColorStop(0, '#2a2a2d'); g.addColorStop(1, '#0c0c0d');
+      ctx.fillStyle = g; rounded(ctx, x, VU_FRONT, 110, h - VU_FRONT - 4, 6); ctx.fill();
+    }
     for (k = 0; k < 2; k++) {
       m = vuMeter(k);
       /* Window: black bezel, warm dark face, vignette. */
@@ -83,14 +101,14 @@
       ctx.fillStyle = '#e9e1cf'; ctx.font = 'bold 19px sans-serif'; ctx.fillText('RMS', m.cx, m.y0 + VU_H - 64);
       ctx.font = '11px sans-serif'; ctx.fillStyle = 'rgba(233,225,207,0.75)'; ctx.fillText('+3dB (AES-17)', m.cx, m.y0 + VU_H - 46);
       ctx.restore();
-      /* Engraved channel name and peak lamp ring under the window. */
-      ctx.fillStyle = 'rgba(255,255,255,0.42)'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
-      ctx.fillText(k ? 'RIGHT' : 'LEFT', m.cx, m.y0 + VU_H + 26);
-      ctx.fillText('PEAK', m.x0 + VU_W - 34, m.y0 + VU_H + 26);
-      ctx.fillStyle = '#0b0b0b'; ctx.beginPath(); ctx.arc(m.x0 + VU_W - 34, m.y0 + VU_H + 48, 8, 0, 2 * Math.PI); ctx.fill();
     }
-    ctx.textAlign = 'left'; ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.font = 'bold 18px sans-serif'; ctx.fillText('AirTizen', 40, h - 34);
-    ctx.fillStyle = 'rgba(255,255,255,0.3)'; ctx.font = '10px sans-serif'; ctx.fillText('STEREO  VU  METER', 40, h - 16);
+    /* Engraved legend: name, model, then each channel's peak (drawn live). */
+    ctx.textBaseline = 'middle'; ctx.strokeStyle = 'rgba(255,255,255,0.18)'; ctx.lineWidth = 1;
+    [232, 470, 615].forEach(function (lx) { ctx.beginPath(); ctx.moveTo(lx + 0.5, 296); ctx.lineTo(lx + 0.5, 346); ctx.stroke(); });
+    ctx.fillStyle = 'rgba(255,255,255,0.78)'; ctx.font = '24px sans-serif'; spaced(ctx, 'AirTizen', 60, 321, 3);
+    ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.font = '12px sans-serif'; spaced(ctx, 'STEREO VU METER', 262, 321, 2.4);
+    ctx.font = '12px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(255,255,255,0.55)';
+    ctx.fillText('LEFT', 542, 307); ctx.fillText('RIGHT', 688, 307);
     return c;
   }
   /* Glass over each window, drawn after the needles. */
@@ -132,21 +150,16 @@
     for (k = 0; k < 2; k++) {
       m = vuMeter(k); a = vuAngle(vuPos[k]); len = m.r + 8;
       ctx.save(); rounded(ctx, m.x0, m.y0, VU_W, VU_H, 8); ctx.clip();
-      /* Readouts: RMS (AES-17) left, peak held for a second right, in dBFS. */
-      ctx.fillStyle = '#e9e1cf'; ctx.font = 'bold 22px sans-serif'; ctx.textBaseline = 'middle';
-      ctx.textAlign = 'left'; ctx.fillText(vuText(vuRms[k]), m.x0 + 14, m.y0 + VU_H - 20);
-      ctx.textAlign = 'right'; ctx.fillText(vuText(vuHold[k]), m.x0 + VU_W - 14, m.y0 + VU_H - 20);
       ctx.lineCap = 'round';
       ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.lineWidth = 4.5; ctx.beginPath(); /* needle shadow */
       ctx.moveTo(m.cx + 5, m.cy + 4); ctx.lineTo(m.cx + 5 + Math.cos(a) * len, m.cy + 7 + Math.sin(a) * len); ctx.stroke();
       ctx.strokeStyle = '#f3ecdb'; ctx.lineWidth = 2.4; ctx.beginPath();
       ctx.moveTo(m.cx, m.cy); ctx.lineTo(m.cx + Math.cos(a) * len, m.cy + Math.sin(a) * len); ctx.stroke();
       ctx.restore();
-      /* Peak lamp: half a second at -1 dBFS and above. */
-      if (now - vuPeak[k] < 500) {
-        ctx.fillStyle = '#ff3b22'; ctx.beginPath(); ctx.arc(m.x0 + VU_W - 34, m.y0 + VU_H + 48, 6, 0, 2 * Math.PI); ctx.fill();
-        ctx.fillStyle = 'rgba(255,60,34,0.25)'; ctx.beginPath(); ctx.arc(m.x0 + VU_W - 34, m.y0 + VU_H + 48, 12, 0, 2 * Math.PI); ctx.fill();
-      }
+      /* Peak held for a second, in dBFS; red for half a second at -1 dBFS and above. */
+      ctx.font = '12px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = now - vuPeak[k] < 500 ? '#ff5a3c' : 'rgba(255,255,255,0.78)';
+      ctx.fillText('PEAK  ' + vuText(vuHold[k]) + ' dB', k ? 688 : 542, 333);
     }
     ctx.drawImage(vuGlass, 0, 0);
   }
@@ -238,7 +251,7 @@
      * and the ring uploads a quarter of the pixels (0.9 instead of 3.7 MB a frame). */
     w = style === 'dual' ? 410 : style === 'vinyl' ? 480 : 820;
     if (style === 'vu') w = 760;
-    h = style === 'dual' ? 36 : style === 'vinyl' ? 480 : style === 'vu' ? 330 : 72;
+    h = style === 'dual' ? 36 : style === 'vinyl' ? 480 : style === 'vu' ? 400 : 72;
     if (el.width !== w || el.height !== h) { el.width = w; el.height = h; }
     ctx = el.getContext('2d'); h = el.height;
     ctx.clearRect(0, 0, w, h);
