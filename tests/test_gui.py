@@ -235,6 +235,42 @@ class GUI(unittest.TestCase):
         self.ui.locator('#phone-toggle').click()
         expect(self.ui.locator('#phone-toggle')).to_have_text('Phone remote: Off')
 
+    def test_burn_in_gapless_and_update_check(self):
+        """Burn-in protection shifts and dims only when on; Gapless holds loudness across tracks; a newer GitHub release shows on Home."""
+        self.open_panel('#settings-action')
+        expect(self.ui.locator('#burnin-toggle')).to_have_text('Burn-in protection: Off')
+        self.ui.evaluate('AirTizenBurnTick()')
+        self.assertEqual(self.ui.evaluate("document.getElementById('shell').style.transform"),'')  # off: nothing moves
+        self.ui.locator('#burnin-toggle').click()
+        expect(self.ui.locator('#burnin-toggle')).to_have_attribute('aria-pressed','true')
+        box=self.ui.locator('#burnin-toggle').bounding_box(); self.assertLessEqual(box['y']+box['height'],1080)
+        self.ui.evaluate('AirTizenBurnTick()')
+        self.assertRegex(self.ui.evaluate("document.getElementById('shell').style.transform"),r'translate\(4px, ?2px\)')
+        self.ui.evaluate('AirTizenBurnTick(); AirTizenBurnTick()')
+        expect(self.ui.locator('body')).to_have_class(re.compile(r'\bburn-dim\b'))  # three idle minutes
+        self.ui.locator('body').press('ArrowDown')
+        expect(self.ui.locator('body')).not_to_have_class(re.compile(r'\bburn-dim\b'))
+        self.ui.locator('#burnin-toggle').click()
+        self.assertEqual(self.ui.evaluate("document.getElementById('shell').style.transform"),'')
+        # Gapless: loudness mode 2 in the settings sent to the receiver.
+        self.open_panel('#nav-eq')
+        expect(self.ui.locator('#eq-gapless')).to_have_text('Gapless: Off')
+        self.ui.locator('#eq-gapless').click()
+        expect(self.ui.locator('#eq-gapless')).to_have_attribute('aria-pressed','true')
+        self.assertEqual(self.ui.evaluate('AirTizenEq.state().gapless'),True)
+        # Update check: a newer release is announced; the same one is not.
+        latest={'tag':'v99.0.0'}
+        self.page.route('https://api.github.com/**',lambda route: route.fulfill(status=200,content_type='application/json',headers={'Access-Control-Allow-Origin':'*'},body=json.dumps({'tag_name':latest['tag']})))
+        self.open_panel('#nav-about')
+        self.ui.locator('#update-toggle').click(); expect(self.ui.locator('#update-toggle')).to_have_text('Update check: Off')
+        self.ui.locator('#update-toggle').click()
+        expect(self.ui.locator('#about-latest')).to_have_text('99.0.0 · update available')
+        expect(self.ui.locator('#update-note')).to_contain_text('AirTizen 99.0.0 is available')
+        latest['tag']='v'+self.ui.locator('#about-version').inner_text()
+        self.ui.locator('#update-toggle').click(); self.ui.locator('#update-toggle').click()
+        expect(self.ui.locator('#about-latest')).to_contain_text('up to date')
+        expect(self.ui.locator('#update-note')).to_be_hidden()
+
     def test_protocols_panel_turns_dlna_off_and_on(self):
         """Protocols: each protocol has its own switch; DLNA off reaches the receiver, AirPlay stays on."""
         self.open_panel('#nav-protocols')
@@ -413,7 +449,7 @@ class GUI(unittest.TestCase):
         self.page.keyboard.press('Enter')
         self.assertTrue(self.ui.locator('#eq-panel').is_visible())
         self.assertFalse(self.ui.locator('#settings-overlay').is_visible())
-        for _ in range(6): self.page.keyboard.press('ArrowRight')
+        for _ in range(7): self.page.keyboard.press('ArrowRight')
         self.assertEqual(self.focused(),'eq-bands')
         for selector in ('#eq-panel','#eq-stage','#eq-readout'):
             box=self.ui.locator(selector).bounding_box()

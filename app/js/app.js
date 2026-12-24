@@ -220,6 +220,61 @@
     } catch (ignore) {}
     location.reload();
   }
+  /* OLED burn-in protection (off by default; LCD/IPS panels do not need it):
+   * the menus and Now Playing shift a few pixels each minute, and after three
+   * minutes without music or a key press they dim. Video, mirroring and photos
+   * are separate layers and stay untouched. */
+  var ORBIT = [[0, 0], [4, 2], [6, -3], [2, -6], [-3, -4], [-6, 1], [-4, 5], [1, 6], [5, 4], [-1, -2]];
+  var burn = { on: false, step: 0, idle: 0 };
+  function setBurn(on) {
+    burn.on = on; burn.idle = 0;
+    try { localStorage.setItem('airtizen.burnin', on ? '1' : '0'); } catch (ignore) {}
+    text('burnin-toggle', 'Burn-in protection: ' + (on ? 'On' : 'Off'));
+    $('burnin-toggle').setAttribute('aria-pressed', on ? 'true' : 'false');
+    if (!on) $('shell').style.webkitTransform = $('shell').style.transform = '';
+    setClass(document.body, 'burn-dim', false);
+  }
+  function burnTick() {
+    var p;
+    if (!burn.on) return;
+    p = ORBIT[++burn.step % ORBIT.length];
+    $('shell').style.webkitTransform = $('shell').style.transform = 'translate(' + p[0] + 'px,' + p[1] + 'px)';
+    burn.idle += 60;
+    setClass(document.body, 'burn-dim', burn.idle >= 180);
+  }
+  function burnWake() { burn.idle = 0; if (hasClass(document.body, 'burn-dim')) setClass(document.body, 'burn-dim', false); }
+  window.AirTizenBurnTick = burnTick; /* for the tests: one minute */
+  /* Update check: the latest GitHub release, at start and twice a day. A TV
+   * app cannot install packages itself, so this only tells you to update. */
+  var UPDATES = 'https://api.github.com/repos/MrHumanRebel/airtizen/releases/latest', updateOn = true;
+  function newer(a, b) {
+    var x = String(a).replace(/^v/, '').split('.'), y = String(b).replace(/^v/, '').split('.'), k;
+    for (k = 0; k < 3; k++) if ((parseInt(x[k], 10) || 0) !== (parseInt(y[k], 10) || 0)) return (parseInt(x[k], 10) || 0) > (parseInt(y[k], 10) || 0);
+    return false;
+  }
+  function checkUpdate() {
+    var xhr;
+    if (!updateOn) return;
+    xhr = new XMLHttpRequest();
+    xhr.open('GET', UPDATES, true); xhr.timeout = 10000;
+    xhr.onreadystatechange = function () {
+      var tag, current = $('about-version').textContent, data;
+      if (xhr.readyState !== 4 || xhr.status !== 200) return;
+      try { data = JSON.parse(xhr.responseText); tag = String(data.tag_name || ''); } catch (ignore) { return; }
+      if (!/^v?\d+\.\d+\.\d+$/.test(tag)) return;
+      text('about-latest', tag.replace(/^v/, '') + (newer(tag, current) ? ' · update available' : ' · up to date'));
+      text('update-note', 'AirTizen ' + tag.replace(/^v/, '') + ' is available. Install it from a computer, as the first time (see the README).');
+      visible($('update-note'), updateOn && newer(tag, current));
+    };
+    xhr.send(null);
+  }
+  function setUpdateCheck(on) {
+    updateOn = on;
+    try { localStorage.setItem('airtizen.updates', on ? '1' : '0'); } catch (ignore) {}
+    text('update-toggle', 'Update check: ' + (on ? 'On' : 'Off'));
+    $('update-toggle').setAttribute('aria-pressed', on ? 'true' : 'false');
+    if (on) checkUpdate(); else { visible($('update-note'), false); text('about-latest', '—'); }
+  }
   function setMeter(on) {
     setClass(document.body, 'meter-on', on);
     try { localStorage.setItem('airtizen.meter', on ? '1' : '0'); } catch (ignore) {}
@@ -553,6 +608,7 @@
     var s = res.status || {}, caps = res.capabilities || {}, track = res.nowPlaying || {};
     var video = window.AirTizenVideo && window.AirTizenVideo.isActive && window.AirTizenVideo.isActive();
     var playing = s.audio === 'playing' || s.audio === 'host_stub', name = res.receiverName || 'AirTizen TV';
+    if (playing) burnWake();
     running = res.ok && res.service === 'running';
     lastResult = res;
     if (running && !wasRunning && window.AirTizenEq) window.AirTizenEq.resend();
@@ -678,12 +734,15 @@
     else if (name === 'eq-preset' && eq) eq.nextPreset();
     else if (name === 'eq-headroom' && eq) eq.toggleHeadroom();
     else if (name === 'eq-loudness' && eq) eq.toggleLoudness();
+    else if (name === 'eq-gapless' && eq) eq.toggleGapless();
     else if (name === 'eq-boost' && eq) eq.nextBoost();
     else if (name === 'eq-reset' && eq) eq.reset();
     else if (name === 'remote') remote(el.getAttribute('data-command'));
     else if (name === 'rename') rename();
     else if (name === 'style') setStyle(el.getAttribute('data-style'));
     else if (name === 'meter') setMeter(!hasClass(document.body, 'meter-on'));
+    else if (name === 'burnin') setBurn(!burn.on);
+    else if (name === 'update-check') setUpdateCheck(!updateOn);
     else if (name === 'lights') { if (window.AirTizenLights) window.AirTizenLights.toggle(); else loadLights('govee'); }
     else if (name === 'lights-brightness' && window.AirTizenLights) window.AirTizenLights.nextBrightness();
     else if (name === 'lights-pick' && window.AirTizenLights) window.AirTizenLights.nextLight();
@@ -778,6 +837,8 @@
       };
     }
     grain();
+    /* Focus on a control near the edge scrolls the clipped shell and shifts the whole screen: it never scrolls. */
+    $('shell').addEventListener('scroll', function () { this.scrollLeft = 0; this.scrollTop = 0; });
     setDeveloper(developer); updateClock();
     try { if ((localStorage.getItem('airtizen.lights') || '').charAt(0) === '1' || (localStorage.getItem('airtizen.wled') || '').charAt(0) === '1') loadLights(false); } catch (ignore6) {}
     if (window.AirTizenPhone) window.AirTizenPhone.start(function (state) {
@@ -798,7 +859,12 @@
     renderCodec();
     try { setStyle(localStorage.getItem('airtizen.style') || 'elegant'); setTheme(localStorage.getItem('airtizen.theme')); setMeter(localStorage.getItem('airtizen.meter') === '1'); } catch (ignore4) { setStyle('elegant'); setTheme('dark'); setMeter(false); }
     if (window.AirTizenViz) window.AirTizenViz.progress = function () { return progress.dur ? elapsedNow() / progress.dur : 0; };
+    document.addEventListener('keydown', burnWake, true);
     document.addEventListener('keydown', key, false);
+    try { setBurn(localStorage.getItem('airtizen.burnin') === '1'); } catch (ignore7) { setBurn(false); }
+    setInterval(burnTick, 60000);
+    try { setUpdateCheck(localStorage.getItem('airtizen.updates') !== '0'); } catch (ignore8) { setUpdateCheck(true); }
+    setInterval(checkUpdate, 12 * 3600 * 1000);
     /* Mouse/pointer remotes: hovering moves the same focus the arrow keys move,
      * so there is one highlight and keys continue from where the pointer was. */
     /* Only a real pointer movement may move focus: animations sliding

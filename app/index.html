@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=1920, height=1080, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' http://127.0.0.1:45110; img-src 'self' data: blob: http://127.0.0.1:45110; media-src blob: http: https:; style-src 'self'; script-src 'self'; object-src 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' http://127.0.0.1:45110 https://api.github.com; img-src 'self' data: blob: http://127.0.0.1:45110; media-src blob: http: https:; style-src 'self'; script-src 'self'; object-src 'self'">
   <title>AirTizen</title>
   <link rel="stylesheet" href="css/app.css">
 </head>
@@ -37,6 +37,7 @@
         <li><b>2</b>Open AirPlay on iPhone, iPad or Mac</li>
         <li><b>3</b>Choose <em id="receiver-name-step">AirTizen TV</em></li>
       </ol>
+      <p id="update-note" class="hidden"></p>
       <p id="capability-note">Experimental receiver · TV compatibility has not been verified.</p>
     </main>
 
@@ -141,6 +142,7 @@
       <button id="eq-toggle" data-action="eq-toggle" aria-pressed="false">EQ: Off</button>
       <button id="eq-preset" data-action="eq-preset">Preset: Flat</button>
       <button id="eq-loudness" data-action="eq-loudness">Loudness: Auto</button>
+      <button id="eq-gapless" data-action="eq-gapless" aria-pressed="false">Gapless: Off</button>
       <button id="eq-boost" data-action="eq-boost">Volume boost: Off</button>
       <button id="eq-headroom" data-action="eq-headroom">Level match: On</button>
       <button id="eq-reset" data-action="eq-reset">Reset</button>
@@ -170,6 +172,7 @@
       <button id="theme-dark" data-action="theme" data-theme="dark" aria-pressed="true">Dark</button>
       <button id="theme-light" data-action="theme" data-theme="light" aria-pressed="false">Light</button>
       <button id="meter-toggle" data-action="meter" aria-pressed="false">Output meter</button>
+      <button id="burnin-toggle" data-action="burnin" aria-pressed="false">Burn-in protection: Off</button>
     </div>
     <h3>iPad screen fit</h3>
     <div class="choices">
@@ -259,8 +262,10 @@
     <div class="rows">
       <div class="row"><span>Version</span><b id="about-version">2.5.10</b></div>
       <div class="row"><span>Platform</span><b id="about-platform">—</b></div>
+      <div class="row"><span>Latest release</span><b id="about-latest">—</b></div>
       <div class="row"><span>Support AirTizen</span><b>buymeacoffee.com/mrhumanrebel</b></div>
     </div>
+    <button id="update-toggle" data-action="update-check" aria-pressed="true">Update check: On</button>
     <button data-action="home">Back to Home</button>
   </section>
 

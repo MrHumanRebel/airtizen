@@ -93,7 +93,7 @@ int airtizen_eq_set_csv(const char *csv) {
     if (count == AIRTIZEN_EQ_BANDS + 2) values[count++] = 0, values[count++] = 0;
     if (count == AIRTIZEN_EQ_BANDS + 4) values[count++] = 0;
     if (count != AIRTIZEN_EQ_BANDS + 5 || values[36] < 0 || values[36] > 120) return -1;
-    if ((values[0] != 0 && values[0] != 1) || values[34] < 0 || values[34] > 1 || values[35] < 0 || values[35] > 1) return -1;
+    if ((values[0] != 0 && values[0] != 1) || values[34] < 0 || values[34] > 1 || values[35] < 0 || values[35] > 2) return -1;
     pthread_mutex_lock(&g_lock); g_match = values[34]; g_loudness = values[35]; g_boost = values[36]; pthread_mutex_unlock(&g_lock);
     return airtizen_eq_set(values[0], values[1], values + 2);
 }
@@ -105,7 +105,8 @@ void airtizen_eq_set_level(int match, int loudness) {
 }
 
 void airtizen_eq_new_track(void) {
-    pthread_mutex_lock(&g_lock); ++g_track; pthread_mutex_unlock(&g_lock);
+    /* Loudness 2 (gapless): one gain across track changes, so a live album or mix keeps its level. */
+    pthread_mutex_lock(&g_lock); if (g_loudness != 2) ++g_track; pthread_mutex_unlock(&g_lock);
 }
 
 double airtizen_eq_loudness_gain_db(void) {
