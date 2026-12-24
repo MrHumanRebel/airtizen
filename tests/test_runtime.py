@@ -194,11 +194,12 @@ class Runtime(unittest.TestCase):
             self.assertEqual(call(45111,'/phone/ui',headers=remote)[1],b'{"panels":[]}')
             self.assertEqual(call(45111,'/phone/click/eq-panel.3','POST',remote)[0],200)
             self.assertEqual(call(45111,'/phone/click/eq-panel.x','POST',remote)[0],400)
-            for bad in ('eq.3.','eq.3.1.2','eq..3','eq.3.1234','eq.1234'):
+            for bad in ('eq.3.','tune.1.2.3.4.5','eq..3','eq.3.1234','eq.1234'):
                 self.assertEqual(call(45111,'/phone/click/'+bad,'POST',remote)[0],400,bad)
             self.assertEqual(call(45111,'/phone/click/eq.31.240','POST',remote)[0],200)
+            self.assertEqual(call(45111,'/phone/click/tune.30.140.0.1','POST',remote)[0],200)
             self.assertEqual(call(45111,'/phone/click/eq-panel.4','POST')[0],401)
-            self.assertEqual(json.loads(call(45110,'/phone/pending',headers=control)[1]),{'clicks':['eq-panel.3','eq.31.240'],'active':True,'code':info['code']})  # a phone just looked
+            self.assertEqual(json.loads(call(45110,'/phone/pending',headers=control)[1]),{'clicks':['eq-panel.3','eq.31.240','tune.30.140.0.1'],'active':True,'code':info['code']})  # a phone just looked
             self.assertEqual(json.loads(call(45110,'/phone/pending',headers=control)[1]),{'clicks':[],'active':True,'code':info['code']})
             # A computer signs in with the 6-digit code for the same token; wrong codes lock sign-in.
             self.assertRegex(info['code'],r'^\d{6}$')

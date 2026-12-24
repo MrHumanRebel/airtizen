@@ -384,6 +384,196 @@
     }
     return out;
   }
+  /* Speaker alignment: the TV plays the same sweep on one speaker after the
+   * other, all of them twice (airtizen_testsignal.c), and the phone records it
+   * in one go. The microphone and every delay on the way are the same for all
+   * speakers, so they cancel out: only the differences count. The second round
+   * gives the drift between the two clocks and shows whether to trust it all. */
+  var SWEEP = { from: 30, to: 8000, length: 1.5, slot: 2.2 }, REAR_LAG = 12000;
+  function fft(re, im, inverse) {
+    var n = re.length, i, j = 0, k, len, half, step, t, a, b, wr, wi, cos = new Float64Array(n / 2), sin = new Float64Array(n / 2);
+    for (i = 0; i < n / 2; i++) { cos[i] = Math.cos(2 * Math.PI * i / n); sin[i] = (inverse ? 1 : -1) * Math.sin(2 * Math.PI * i / n); }
+    for (i = 1; i < n; i++) {
+      for (k = n >> 1; j & k; k >>= 1) j ^= k;
+      j ^= k;
+      if (i < j) { t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; }
+    }
+    for (len = 2; len <= n; len <<= 1) for (half = len >> 1, step = n / len, i = 0; i < n; i += len) for (k = 0; k < half; k++) {
+      wr = cos[k * step]; wi = sin[k * step]; j = i + k + half;
+      a = re[j] * wr - im[j] * wi; b = re[j] * wi + im[j] * wr;
+      re[j] = re[i + k] - a; im[j] = im[i + k] - b; re[i + k] += a; im[i + k] += b;
+    }
+  }
+  /* A quarter of the rate: nothing above 5 kHz is used, and a phone has the whole recording to transform. */
+  function quarter(x) {
+    var taps = [], k, i, sum, out = new Float64Array(Math.floor((x.length - 96) / 4));
+    for (k = 0; k < 97; k++) taps.push((k === 48 ? 0.25 : Math.sin(Math.PI * (k - 48) / 4) / (Math.PI * (k - 48))) * (0.42 - 0.5 * Math.cos(Math.PI * k / 48) + 0.08 * Math.cos(Math.PI * k / 24)));
+    for (i = 0; i < out.length; i++) { for (sum = 0, k = 0; k < 97; k++) sum += taps[k] * x[i * 4 + k]; out[i] = sum; }
+    return out;
+  }
+  /* The recording as impulse responses (complex, so its size is the envelope), from lo to hi Hz. */
+  function responses(spectrum, sweep, rate, lo, hi) {
+    var n = spectrum.re.length, re = new Float64Array(n), im = new Float64Array(n), k, f, w, p;
+    for (k = 1; k < n / 2; k++) {
+      f = k * rate / n; if (f < lo / 1.25 || f > hi * 1.25) continue;
+      w = f < lo ? Math.log(f * 1.25 / lo) / Math.log(1.25) : f > hi ? Math.log(hi * 1.25 / f) / Math.log(1.25) : 1;
+      p = sweep.re[k] * sweep.re[k] + sweep.im[k] * sweep.im[k]; w = w * w * (3 - 2 * w) / p;
+      re[k] = (spectrum.re[k] * sweep.re[k] + spectrum.im[k] * sweep.im[k]) * w;
+      im[k] = (spectrum.im[k] * sweep.re[k] - spectrum.re[k] * sweep.im[k]) * w;
+    }
+    fft(re, im, true);
+    return { re: re, im: im };
+  }
+  /* now: the delays (us) and polarities playing, crossover Hz, rears or not. Returns the new ones, or { error }. */
+  function align(samples, rate, now, four) {
+    var n = 1, k, i, t, f, pass, L = SWEEP.length / Math.log(SWEEP.to / SWEEP.from);
+    var sweep = new Float64Array(Math.ceil(SWEEP.length * rate) + 200);
+    for (i = 0; i < SWEEP.length * rate; i++) { t = i / rate; sweep[i + 48] = Math.sin(2 * Math.PI * SWEEP.from * L * (Math.exp(t / L) - 1)) * Math.min(1, t / 0.02, (SWEEP.length - t) / 0.005); }
+    samples = quarter(samples); sweep = quarter(sweep); rate /= 4;
+    while (n < samples.length + rate * 2) n <<= 1;
+    var x = { re: new Float64Array(n), im: new Float64Array(n) }, s = { re: new Float64Array(n), im: new Float64Array(n) };
+    for (i = 0; i < samples.length; i++) x.re[i] = samples[i];
+    for (i = 0; i < sweep.length; i++) s.re[i] = sweep[i];
+    fft(x.re, x.im); fft(s.re, s.im);
+    var high = responses(x, s, rate, 500, 4000), low = responses(x, s, rate, 40, 250); x = s = null;
+    function level(at) { return at < 0 || at >= n ? 0 : Math.sqrt(high.re[at] * high.re[at] + high.im[at] * high.im[at]); }
+
+    /* Where the first round starts: the place where the most speakers answer on time. */
+    var speakers = four ? [0, 1, 3, 4] : [0, 1], round = four ? 6 : 4, bin = Math.round(rate / 200), bins = Math.floor(n / bin), env = new Float64Array(bins), sorted, floor, best = -1e9, start = 0, sum, m, at;
+    for (i = 0; i < bins * bin; i++) { k = (i / bin) | 0; env[k] = Math.max(env[k], level(i)); }
+    sorted = Array.prototype.slice.call(env, 0, Math.floor(samples.length / bin)).sort(function (a, b) { return a - b; }); floor = sorted[sorted.length >> 1] || 1e-12;
+    for (i = 0; i < bins; i++) {
+      sum = 0;
+      for (pass = 0; pass < 2; pass++) for (k = 0; k < speakers.length; k++) {
+        at = i + Math.round((speakers[k] + pass * round) * SWEEP.slot * 200); m = 0;
+        for (t = 0; t < 16 && at + t < bins; t++) m = Math.max(m, env[at + t]);
+        sum += Math.log(Math.max(m, floor));
+      }
+      if (sum > best + 1e-9) { best = sum; start = i; }
+    }
+    start = start * bin / rate;
+
+    /* The direct sound: the first peak at least 40% as high as the highest one. */
+    function arrival(from, to) {
+      var a = Math.round(from * rate), b = Math.round(to * rate), i, top = 0, l, c, r;
+      for (i = a; i < b; i++) top = Math.max(top, level(i));
+      if (top < floor * 6) return null;
+      for (i = a; i < b; i++) if ((c = level(i)) >= top * 0.4 && c >= (l = level(i - 1)) && c > (r = level(i + 1))) return (i + (l - r) / (2 * (l - 2 * c + r))) / rate;
+      return null;
+    }
+    var zero = arrival(start - 0.01, start + 0.1), times = [[], []], drift = [], spread = 0;
+    if (zero === null) return { error: 'quiet' };
+    for (pass = 0; pass < 2; pass++) for (k = 0; k < speakers.length; k++) {
+      t = zero + (speakers[k] + pass * round) * SWEEP.slot;
+      if ((at = arrival(t - 0.03, t + 0.1)) === null) return { error: 'quiet', speaker: speakers[k] };
+      times[pass].push(at);
+    }
+    for (k = 0; k < speakers.length; k++) drift.push((times[1][k] - times[0][k]) / (round * SWEEP.slot) - 1);
+    t = drift.slice().sort(function (a, b) { return a - b; }); var clock = (t[(t.length - 1) >> 1] + t[t.length >> 1]) / 2;
+    for (k = 0; k < drift.length; k++) spread = Math.max(spread, Math.abs(drift[k] - clock) * round * SWEEP.slot);
+    if (Math.abs(clock) > 0.001 || spread > 0.0004) return { error: 'unsteady' };
+    function slotTime(speaker, pass) { return zero + (speaker + pass * round) * SWEEP.slot * (1 + clock); }
+    function offset(k) { return ((times[0][k] - slotTime(speakers[k], 0)) + (times[1][k] - slotTime(speakers[k], 1))) / 2 * 1e6; }
+
+    /* Rears: as far behind the fronts as wanted; the right one always plays 3 ms after the left. */
+    var rear = now.rear, rearInvert = now.rearInvert;
+    if (four) {
+      rear = now.rear + (offset(0) + offset(1)) / 2 - (offset(2) + offset(3) - 3000) / 2 + REAR_LAG;
+      var match = 0;
+      for (k = 0; k < 2; k++) {
+        var a = Math.round(times[0][k] * rate), b = Math.round(times[0][k + 2] * rate), before = Math.round(rate * 0.0004), after = Math.round(rate * 0.0015), lag, ab, aa, bb, top = 0, p, q;
+        for (lag = -before; lag <= before; lag++) {
+          for (ab = aa = bb = 0, i = -before; i < after; i++) { p = high.re[a + i]; q = high.re[b + i + lag]; ab += p * q; aa += p * p; bb += q * q; }
+          ab /= Math.sqrt(aa * bb) || 1; if (Math.abs(ab) > Math.abs(top)) top = ab;
+        }
+        match += top / 2;
+      }
+      if (match < -0.4) rearInvert = !rearInvert;
+    }
+
+    /* Subwoofer: the delay and polarity where it and the fronts push together around the crossover. */
+    function spectrumAt(speaker, pass, f) {
+      var from = Math.round((slotTime(speaker, pass) - 0.03) * rate), count = Math.round(0.28 * rate), i, w, c, d, re = 0, im = 0, phase;
+      for (i = 0; i < count; i++) {
+        w = i < count / 2 ? 1 : 0.5 + 0.5 * Math.cos(Math.PI * (2 * i / count - 1)); phase = -2 * Math.PI * f * ((from + i) / rate - slotTime(speaker, pass));
+        c = Math.cos(phase) * w; d = Math.sin(phase) * w; re += low.re[from + i] * c - low.im[from + i] * d; im += low.re[from + i] * d + low.im[from + i] * c;
+      }
+      return [re, im];
+    }
+    var cross = [[], []], total = [0, 0], l, r, u;
+    for (pass = 0; pass < 2; pass++) for (f = now.crossover / 1.6; f <= now.crossover * 1.6; f += 3) {
+      l = spectrumAt(0, pass, f); r = spectrumAt(1, pass, f); u = spectrumAt(2, pass, f); l[0] += r[0]; l[1] += r[1];
+      cross[pass].push([f, l[0] * u[0] + l[1] * u[1], l[1] * u[0] - l[0] * u[1]]);
+      total[pass] += Math.sqrt((l[0] * l[0] + l[1] * l[1]) * (u[0] * u[0] + u[1] * u[1]));
+    }
+    /* 1: in phase at every frequency; −1: opposed. shift: the subwoofer this much later (us). */
+    function together(pass, shift) {
+      for (var i = 0, out = 0, c = cross[pass], w; i < c.length; i++) { w = 2 * Math.PI * c[i][0] * shift * 1e-6; out += c[i][1] * Math.cos(w) - c[i][2] * Math.sin(w); }
+      return out / (total[pass] || 1);
+    }
+    var had = now.sub - now.front, found = [];
+    function search(value) { var d, v, out = { d: 0, v: 0, score: 0 }; for (d = -20000; d <= 20000; d += 100) { v = value(d - had); if (Math.abs(v) * (1 - Math.abs(d) / 4e4) > out.score) out = { d: d, v: v, score: Math.abs(v) * (1 - Math.abs(d) / 4e4) }; } return out; }
+    found = [search(function (v) { return together(0, v); }), search(function (v) { return together(1, v); }), search(function (v) { return (together(0, v) + together(1, v)) / 2; })];
+    if (Math.abs(found[2].v) < 0.5) return { error: 'quiet', speaker: 2 };
+    if (Math.abs(found[0].d - found[1].d) > 1000 || found[0].v * found[1].v < 0) return { error: 'unsteady' };
+    return { front: Math.max(0, -found[2].d), sub: Math.max(0, found[2].d), rear: Math.max(0, Math.min(40000, Math.round(rear / 100) * 100)), rearInvert: rearInvert, subInvert: now.subInvert !== (found[2].v < 0),
+      before: (together(0, 0) + together(1, 0)) / 2, after: Math.abs(found[2].v), clock: clock };
+  }
+
+  /* One recording of the whole sweep, as { samples, rate }. A MediaRecorder runs on
+   * the microphone's own clock; Web Audio drops 10 ms now and then to follow the output's. */
+  function record(seconds, ready) {
+    var stream;
+    function close() { if (stream) stream.getTracks().forEach(function (t) { t.stop(); }); }
+    return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }).then(function (s) {
+      stream = s;
+      return new Promise(function (done, fail) {
+        var recorder = new MediaRecorder(s, { audioBitsPerSecond: 256000 }), parts = [];
+        recorder.ondataavailable = function (e) { parts.push(e.data); };
+        recorder.onerror = fail; recorder.onstop = function () { done(new Blob(parts)); };
+        recorder.start(); ready(); setTimeout(function () { if (recorder.state !== 'inactive') recorder.stop(); }, seconds * 1000);
+      });
+    }).then(function (blob) { return blob.arrayBuffer(); }).then(function (data) {
+      var Context = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+      return new Promise(function (done, fail) { new Context(1, 48000, 48000).decodeAudioData(data, done, fail); });
+    }).then(function (sound) { close(); return { samples: sound.getChannelData(0), rate: sound.sampleRate }; }, function (error) { close(); throw error; });
+  }
+  window.AirTizenAlign = { align: align, record: record };
+  var alignBox = null, NAMES = ['front left speaker', 'front right speaker', 'subwoofer', 'rear left speaker', 'rear right speaker'];
+  function buildAlign() {
+    var group = el('div', 'group'), start = el('button', 'row'), undo = el('button', 'row'), note = el('p', 'note'), name = el('span', 'name', 'Align speakers'), side = el('span', 'value'), busy = false, old = null;
+    var HELP = 'Measures the front, rear and subwoofer delays and polarities with this phone\'s microphone and sets them. Stop the music, set the decoder to its usual volume, and lay the phone where your head is when you listen. It takes about 40 seconds: keep quiet.';
+    alignBox = el('div'); alignBox.id = 'align'; start.id = 'align-start'; undo.id = 'align-undo'; note.id = 'align-note'; note.setAttribute('role', 'status');
+    start.appendChild(name); start.appendChild(side); undo.appendChild(el('span', 'name', 'Undo')); undo.style.display = 'none'; note.textContent = HELP;
+    group.appendChild(start); group.appendChild(undo); alignBox.appendChild(group); alignBox.appendChild(note);
+    function send(t) { call('POST', '/phone/click/tune.' + [t.front / 100, t.rear / 100, t.sub / 100].map(Math.round).join('.') + '.' + ((t.rearInvert ? 1 : 0) + (t.subInvert ? 2 : 0)), function () { setTimeout(refresh, 450); }); }
+    undo.onclick = function () { send(old); undo.style.display = 'none'; note.textContent = 'The settings from before are back.'; };
+    start.onclick = function () {
+      var a = status && status.audio, s = status && status.status || {}, four, now, seconds, lock = null, timer = null, left;
+      if (busy) return;
+      if (!a || !/^(ac3|dts)/.test(a.output)) { note.textContent = 'Choose Dolby Digital or DTS first: with PCM the TV plays no rears or subwoofer of its own.'; return; }
+      if (s.connected) { note.textContent = 'Stop the music first.'; return; }
+      if (!navigator.mediaDevices || !window.MediaRecorder) { note.textContent = 'This browser gives no microphone here. Open the remote over https in Safari or Chrome.'; return; }
+      busy = true; undo.style.display = 'none'; side.textContent = 'Microphone…'; note.textContent = 'Allow the microphone, then lay the phone down where your head is.';
+      four = /4\.1$/.test(a.output); now = { front: a.frontDelayUs, rear: a.rearDelayUs, sub: a.subDelayUs, rearInvert: a.rearInverted, subInvert: a.subInverted, crossover: a.crossoverHz };
+      /* 5 s to lay it down, 3 s lead-in, two rounds, and up to 4 s until the TV plays. */
+      seconds = left = Math.ceil(12 + 2 * (four ? 6 : 4) * SWEEP.slot);
+      if (navigator.wakeLock) navigator.wakeLock.request('screen').then(function (l) { lock = l; if (!busy) l.release(); }, function () {});
+      function finish(text) { busy = false; clearInterval(timer); if (lock) lock.release(); side.textContent = ''; note.textContent = text; }
+      window.AirTizenAlign.record(seconds, function () {
+        note.textContent = 'Lay the phone down where your head is, and keep quiet.';
+        timer = setInterval(function () { left = Math.max(0, left - 1); side.textContent = left + ' s'; if (left === seconds - 5) call('POST', '/phone/click/sweep.1'); }, 1000);
+      }).then(function (r) {
+        clearInterval(timer); side.textContent = 'Calculating…';
+        setTimeout(function () {
+          var t = align(r.samples, r.rate, now, four), who = t.speaker === undefined ? '' : ' (' + NAMES[t.speaker] + ')';
+          if (t.error) { finish(t.error === 'quiet' ? 'Not heard clearly' + who + '. Turn the decoder up a little, check that speaker, and try again. Nothing was changed.' : 'The two rounds did not agree: noise, a moved phone, or a dropout. Try again. Nothing was changed.'); return; }
+          old = now; send(t); undo.style.display = '';
+          finish('Set on the TV. Front and subwoofer in phase around the crossover: ' + Math.round(Math.max(0, t.before) * 100) + '% before, ' + Math.round(t.after * 100) + '% now.' + (four ? ' The rears play 12 ms after the fronts, as ambience should.' : ''));
+        }, 60);
+      }, function (error) { call('POST', '/phone/click/sweep.0'); finish(error && error.name === 'NotAllowedError' ? 'The microphone is not allowed for this page. Allow it in the browser and try again.' : 'The microphone did not start. Nothing was changed.'); });
+    };
+  }
   function renderSheet() {
     var box = $('controls'), p, k, group, s, n, list, key, parts;
     if (!openId) return;
@@ -426,6 +616,8 @@
       box.appendChild(el('h3', '', 'Sound'));
       parts = groups(list, '');
     } else parts = groups(p.controls, $('panel-title').textContent);
+    /* Kept like the EQ curve: a TV update must not interrupt a measurement. */
+    if (openId === 'codec-panel') { if (!alignBox) buildAlign(); box.appendChild(alignBox); }
     for (k = 0; k < parts.length; k++) {
       if (parts[k].section) box.appendChild(el('h3', '', parts[k].section));
       else if (k) box.appendChild(el('div', 'gap'));

@@ -1,5 +1,6 @@
 /* AC-3/DTS stream: fMP4 init and fragments, frame rate, resampler quality. */
 #include "airtizen_bitstream.h"
+#include "airtizen_testsignal.h"
 #include <assert.h>
 void airtizen_bitstream_test_mix(float l, float r, float out[6]);
 void airtizen_bitstream_test_clear(void);
@@ -98,8 +99,25 @@ static int write_route(char **argv) {
     for (; seq <= last; ++seq) { size = airtizen_bitstream_copy(0, seq, &data, &g); fwrite(data, 1, size, out); free(data); }
     return fclose(out);
 }
+/* sweep <format> <file>: the speaker alignment sweep, for test_gui.py to decode and measure. */
+int airtizen_core_feed_test(const int16_t *pcm, size_t frames, int channels) { (void)pcm; (void)frames; (void)channels; return -1; }
+void airtizen_core_feed_end(void) {}
+static int write_sweep(char **argv) {
+    float mono[480]; int16_t pcm[960]; long at; int route, k; unsigned g; unsigned long long first, last, next = 0; char mime[48]; uint8_t *data; size_t size; FILE *out = fopen(argv[3], "wb");
+    assert(out && !airtizen_bitstream_set(argv[2]));
+    for (at = 0; (route = airtizen_test_sweep_render(mono, at, 31)); at += 480) {
+        for (k = 0; k < 480; ++k) pcm[k * 2] = pcm[k * 2 + 1] = (int16_t)lrint(mono[k] * 32767);
+        airtizen_bitstream_route(route);
+        assert(!airtizen_bitstream_process(pcm, pcm, 480, 2, 48000, sink, "ac3"));
+        if (!airtizen_bitstream_stream(&g, &first, &last, mime, sizeof(mime))) continue;
+        if (!next) { size = airtizen_bitstream_copy(1, 0, &data, &g); fwrite(data, 1, size, out); free(data); next = first; }
+        for (; next <= last; ++next) { size = airtizen_bitstream_copy(0, next, &data, &g); fwrite(data, 1, size, out); free(data); }
+    }
+    return fclose(out);
+}
 int main(int argc, char **argv) {
     static int16_t one[4];
+    if (argc == 4 && !strcmp(argv[1], "sweep")) return write_sweep(argv);
     if (argc == 9) assert(!airtizen_bitstream_set_slope(atoi(argv[8])) && !airtizen_bitstream_levels(atoi(argv[5]), atoi(argv[6]), atoi(argv[7])));
     if (argc == 5 || argc == 9) return write_route(argv);
     assert(airtizen_bitstream_levels(-121, 0, 0) == -1 && airtizen_bitstream_levels(0, 61, 0) == -1 && airtizen_bitstream_levels(0, 0, 61) == -1);

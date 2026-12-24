@@ -101,11 +101,11 @@ int airtizen_phone_click(const char *id) {
     const char *dot = id ? strchr(id, '.') : NULL, *p; size_t len;
     if (!dot || dot == id || !dot[1] || (len = strlen(id)) >= sizeof(g_clicks[0])) return -1;
     for (p = id; p < dot; ++p) if (!((*p >= 'a' && *p <= 'z') || *p == '-')) return -1;
-    /* <panel>.<index>, or eq.<band>.<gain>: one or two numbers of up to 3 digits. */
+    /* <panel>.<index>, eq.<band>.<gain> or tune.<front>.<rear>.<sub>.<flags>: up to four numbers of up to 3 digits. */
     {
         int digits = 0, fields = 1;
         for (p = dot + 1; *p; ++p) {
-            if (*p == '.' && digits && fields == 1) { fields = 2; digits = 0; continue; }
+            if (*p == '.' && digits && fields < 4) { ++fields; digits = 0; continue; }
             if (*p < '0' || *p > '9' || ++digits > 3) return -1;
         }
         if (!digits) return -1;

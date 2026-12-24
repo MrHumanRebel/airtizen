@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Chromium smoke tests of the ES5 TV UI and its real HTTP bridge."""
+import base64
 import functools
 import http.server
 import threading
 import json
 import re
+import shutil
 from pathlib import Path
 import subprocess
 import tempfile
@@ -431,6 +433,52 @@ class GUI(unittest.TestCase):
         expect(self.ui.locator('#dlna-toggle')).to_have_text('DLNA / UPnP: On')
         with urllib.request.urlopen('http://127.0.0.1:45110/status') as response:
             self.assertEqual(json.loads(response.read())['protocols']['dlna'],{'enabled':True,'running':True})
+
+    @unittest.skipUnless(shutil.which('ffmpeg'),'needs ffmpeg')
+    def test_phone_aligns_the_speakers(self):
+        """The real sweep, encoded and decoded, through a room with known distances: the phone finds and sets them."""
+        page=(ROOT/'app/remote.html').read_text()  # the sandboxed test frame needs CORS for it
+        self.page.route('**/remote.html',lambda route: route.fulfill(status=200,content_type='text/html',headers={'Access-Control-Allow-Origin':'*'},body=page))
+        self.open_panel('#nav-codec')
+        for button in ('#codec-dts','#codec-dts','#channels-41'): self.ui.locator(button).click()
+        self.page.keyboard.press('Escape')
+        self.open_panel('#nav-phone')
+        self.ui.locator('#phone-toggle').click()
+        expect(self.ui.locator('#phone-code')).to_have_text(re.compile(r'^\d{3} \d{3}$'))
+        context=self.browser.new_context(ignore_https_errors=True,viewport={'width':390,'height':844},permissions=['microphone'])
+        phone=context.new_page(); phone.goto('https://127.0.0.1:45111/phone')
+        phone.locator('#code').fill(self.ui.locator('#phone-code').inner_text())
+        phone.locator('#tile-codec-panel').click()
+        with tempfile.TemporaryDirectory() as folder:
+            subprocess.run([str(ROOT/'native/build/airtizen_bitstream_test'),'sweep','dts-4.1',folder+'/a.mp4'],check=True)
+            # Fronts 6 ms away, subwoofer 9 ms, rears 4 ms and wired the wrong way round; a clock 80 ppm off, and noise.
+            room=('adelay=288S|288S|0|432S|192S|192S,pan=mono|c0=0.3*c0+0.3*c1+0.9*c3-0.3*c4-0.3*c5,asetrate=48004,aresample=48000,aeval=val(0)+0.002*(random(0)-0.5):c=same')
+            raw=subprocess.run(['ffmpeg','-v','error','-i',folder+'/a.mp4','-af',room,'-f','s16le','-'],capture_output=True,check=True).stdout
+        phone.evaluate("""(data) => { var b = atob(data), s = new Float32Array(b.length / 2), i, v;
+            for (i = 0; i < s.length; i++) { v = b.charCodeAt(2 * i) | b.charCodeAt(2 * i + 1) << 8; s[i] = (v > 32767 ? v - 65536 : v) / 32768; }
+            window.quiet = false;
+            AirTizenAlign.record = function (seconds, ready) { ready(); return Promise.resolve({ samples: window.quiet ? new Float32Array(s.length) : s, rate: 48000 }); }; }""",base64.b64encode(raw).decode())
+        audio=lambda: json.load(urllib.request.urlopen('http://127.0.0.1:45110/status'))['audio']
+        found=lambda: (audio()['frontDelayUs'],audio()['rearDelayUs'],audio()['subDelayUs'],audio()['rearInverted'],audio()['subInverted'])
+        phone.evaluate('window.quiet = true'); phone.locator('#align-start').click()
+        expect(phone.locator('#align-note')).to_contain_text('Nothing was changed',timeout=20000)
+        self.assertEqual(found(),(0,12000,0,False,False))
+        phone.evaluate('window.quiet = false'); phone.locator('#align-start').click()
+        expect(phone.locator('#align-note')).to_contain_text('Set on the TV',timeout=20000)
+        for _ in range(60):
+            if found()[3]: break
+            time.sleep(.1)
+        front,rear,sub,rear_inverted,sub_inverted=found()
+        self.assertAlmostEqual(front,3000,delta=300); self.assertEqual(sub,0)
+        self.assertAlmostEqual(rear,14000,delta=200)
+        self.assertEqual((rear_inverted,sub_inverted),(True,False))
+        phone.locator('#align-undo').click()
+        for _ in range(60):
+            if not found()[3]: break
+            time.sleep(.1)
+        self.assertEqual(found(),(0,12000,0,False,False))
+        context.close()
+        self.ui.locator('#phone-toggle').click()
 
     def test_snapcast_toggle_and_server(self):
         """Protocols panel: Snapcast on asks the receiver to look for a server, or to connect to the one entered."""

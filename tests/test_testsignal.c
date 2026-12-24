@@ -28,7 +28,7 @@ static double rms_db(int signal, int hz, double *low, double *high) {
 int main(void) {
     double db, lo_p, hi_p, lo_w, hi_w;
     char json[128];
-    assert(airtizen_test_signal(3, 100, 3) == -1 && airtizen_test_signal(1, 19, 3) == -1 && airtizen_test_signal(1, 20001, 3) == -1);
+    assert(airtizen_test_signal(4, 100, 3) == -1 && airtizen_test_signal(1, 19, 3) == -1 && airtizen_test_signal(1, 20001, 3) == -1);
     assert(airtizen_test_signal(1, 100, 0) == -1 && airtizen_test_signal(1, 100, 32) == -1);
     db = rms_db(AIRTIZEN_TEST_SINE, 100, NULL, NULL); printf("sine 100 Hz: %.2f dBFS RMS\n", db); assert(fabs(db + 20) < 0.05);
     db = rms_db(AIRTIZEN_TEST_PINK, 100, &lo_p, &hi_p); printf("pink: %.2f dBFS RMS\n", db); assert(fabs(db + 20) < 0.3);
@@ -45,6 +45,21 @@ int main(void) {
     refuse = 1; assert(!airtizen_test_signal(AIRTIZEN_TEST_SINE, 100, 3)); usleep(100000);
     airtizen_test_signal_json(json, sizeof(json)); assert(!strncmp(json, "{\"signal\":\"off\"", 15) && ended == 2);
     refuse = 0; fed = 0; assert(!airtizen_test_signal(AIRTIZEN_TEST_SINE, 100, 3)); usleep(100000); assert(fed > 0);
+    assert(!airtizen_test_signal(AIRTIZEN_TEST_OFF, 100, 3));
+    /* The alignment sweep: each speaker in its slot, twice, an empty slot between, then the end. */
+    { static float s[480]; long at; int seen[32] = { 0 }, ch, last = -1, order[16], n = 0; double top = 0; int k;
+      for (at = 0; (ch = airtizen_test_sweep_render(s, at, 31)); at += 480) {
+          double p = 0; for (k = 0; k < 480; ++k) p = fmax(p, fabs(s[k]));
+          if (p > 0) { ++seen[ch]; if (ch != last) { order[n++] = ch; last = ch; } } else if (at > 48000 * 3) last = -1;
+          top = fmax(top, p);
+      }
+      assert(at == 48000 * 3 + 12L * 105600 && n == 10 && top > 0.14 && top < 0.1415);
+      for (k = 0; k < 10; ++k) assert(order[k] == 1 << k % 5);
+      assert(seen[1] == 300 && seen[4] == 300);
+      for (at = 0; airtizen_test_sweep_render(s, at, 7); at += 480) {}
+      assert(at == 48000 * 3 + 8L * 105600); }
+    assert(!airtizen_test_signal(AIRTIZEN_TEST_SWEEP, 100, 7)); usleep(100000);
+    airtizen_test_signal_json(json, sizeof(json)); assert(!strncmp(json, "{\"signal\":\"sweep\"", 17));
     assert(!airtizen_test_signal(AIRTIZEN_TEST_OFF, 100, 3));
     puts("test signals ok");
     return 0;

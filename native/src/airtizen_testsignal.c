@@ -56,11 +56,31 @@ void airtizen_test_signal_render(float *out, size_t frames) {
     }
 }
 
+#define SWEEP_LEAD (RATE * 3)
+#define SWEEP_SLOT (RATE * 22 / 10)
+#define SWEEP_S 1.5
+int airtizen_test_sweep_render(float *out, long at, int channels) {
+    const double scale = SWEEP_S / log(8000.0 / 30.0);
+    int round = channels & 24 ? 6 : 4, slot, position; long i, from;
+    memset(out, 0, CHUNK * sizeof(*out));
+    if (at < SWEEP_LEAD) return 1;
+    slot = (int)((at - SWEEP_LEAD) / SWEEP_SLOT); position = slot % round; from = SWEEP_LEAD + (long)slot * SWEEP_SLOT;
+    if (slot >= 2 * round) return 0;
+    if (position == round - 1) return 1; /* the empty slot */
+    for (i = 0; i < CHUNK; ++i) {
+        double t = (double)(at + i - from) / RATE, edge;
+        if (t >= SWEEP_S) break;
+        edge = fmin(1, fmin(t / 0.02, (SWEEP_S - t) / 0.005));
+        out[i] = (float)(LEVEL * M_SQRT2 * edge * sin(2 * M_PI * 30 * scale * (exp(t / scale) - 1)));
+    }
+    return 1 << position;
+}
+
 static uint64_t now_ms(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (uint64_t)t.tv_sec * 1000u + (uint64_t)t.tv_nsec / 1000000u; }
 /* Real time, 10 ms at a time, through the receiver's own output. */
 static void *run(void *unused) {
     float mono[CHUNK]; int16_t pcm[CHUNK * 2];
-    uint64_t start = now_ms(), next = start;
+    uint64_t start = now_ms(), next = start; long at = 0;
     (void)unused;
     for (;;) {
         int signal, channels, i; struct timespec until; uint64_t now;
@@ -75,7 +95,10 @@ static void *run(void *unused) {
         signal = g_signal; channels = g_channels;
         if (!signal) { g_running = 0; pthread_mutex_unlock(&g_lock); break; }
         pthread_mutex_unlock(&g_lock);
-        airtizen_test_signal_render(mono, CHUNK);
+        if (signal != AIRTIZEN_TEST_SWEEP) { at = 0; airtizen_test_signal_render(mono, CHUNK); }
+        else if (!(channels = airtizen_test_sweep_render(mono, at, channels))) {
+            pthread_mutex_lock(&g_lock); if (g_signal == AIRTIZEN_TEST_SWEEP) g_signal = AIRTIZEN_TEST_OFF; pthread_mutex_unlock(&g_lock); continue;
+        } else at += CHUNK;
         for (i = 0; i < CHUNK; ++i) {
             double v = floor(mono[i] * 32768.0 + 0.5);
             pcm[i * 2] = pcm[i * 2 + 1] = (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v);
@@ -92,7 +115,7 @@ static void *run(void *unused) {
 
 int airtizen_test_signal(int signal, int hz, int channels) {
     int start = 0, join = 0;
-    if (signal < AIRTIZEN_TEST_OFF || signal > AIRTIZEN_TEST_SINE || hz < 20 || hz > 20000 || channels < 1 || channels > 31) return -1;
+    if (signal < AIRTIZEN_TEST_OFF || signal > AIRTIZEN_TEST_SWEEP || hz < 20 || hz > 20000 || channels < 1 || channels > 31) return -1;
     pthread_mutex_lock(&g_lock);
     if (!signal && g_running) join = 1;
     g_signal = signal; g_hz = hz; g_channels = channels;
@@ -110,7 +133,7 @@ int airtizen_test_signal(int signal, int hz, int channels) {
     return 0;
 }
 void airtizen_test_signal_json(char *out, size_t capacity) {
-    static const char *names[] = { "off", "pink", "sine" };
+    static const char *names[] = { "off", "pink", "sine", "sweep" };
     pthread_mutex_lock(&g_lock);
     snprintf(out, capacity, "{\"signal\":\"%s\",\"hz\":%d,\"channels\":%d}", names[g_signal], g_hz, g_channels);
     pthread_mutex_unlock(&g_lock);

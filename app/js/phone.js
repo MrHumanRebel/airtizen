@@ -78,6 +78,10 @@
   function press(id) {
     var band = /^eq\.(\d{1,2})\.(\d{1,3})$/.exec(id), dot = id.lastIndexOf('.'), root = $(id.slice(0, dot)), list, el;
     if (band) { if (global.AirTizenEq) global.AirTizenEq.setBand(Number(band[1]), Number(band[2]) - 120); return; }
+    /* The phone's speaker alignment: its sweep on or off, and the delays (0.1 ms) and polarities it found. */
+    var tune = /^tune\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.([0-3])$/.exec(id);
+    if (tune) { global.AirTizenTuning.set(Number(tune[1]) * 100, Number(tune[2]) * 100, Number(tune[3]) * 100, Number(tune[4])); return; }
+    if (/^sweep\.[01]$/.test(id)) { global.AirTizenTuning.sweep(id === 'sweep.1'); return; }
     if (!root || PANELS.indexOf(id.slice(0, dot)) < 0) return;
     list = buttons(root); el = list[Number(id.slice(dot + 1))];
     if (el && shown(el, root)) el.click();

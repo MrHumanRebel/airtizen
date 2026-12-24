@@ -422,11 +422,11 @@ static void handle_client(int fd, int lan) {
         respond(fd, "200 OK", airtizen_runtime_status_json()); return;
     }
     if (!strcmp(method, "POST") && test_signal) {
-        /* /test/<off|pink|sine>/<Hz>/<channels> */
+        /* /test/<off|pink|sine|sweep>/<Hz>/<channels> */
         char name[8]; int hz, channels, used = 0, signal = -1; char out[128];
         if (!control) { respond(fd, "403 Forbidden", "{\"ok\":false,\"error\":\"control_header_required\"}"); return; }
         if (sscanf(path + 6, "%7[a-z]/%d/%d%n", name, &hz, &channels, &used) == 3 && !path[6 + used])
-            signal = !strcmp(name, "off") ? AIRTIZEN_TEST_OFF : !strcmp(name, "pink") ? AIRTIZEN_TEST_PINK : !strcmp(name, "sine") ? AIRTIZEN_TEST_SINE : -1;
+            signal = !strcmp(name, "off") ? AIRTIZEN_TEST_OFF : !strcmp(name, "pink") ? AIRTIZEN_TEST_PINK : !strcmp(name, "sine") ? AIRTIZEN_TEST_SINE : !strcmp(name, "sweep") ? AIRTIZEN_TEST_SWEEP : -1;
         if (signal < 0 || airtizen_test_signal(signal, hz, channels)) { respond(fd, "400 Bad Request", "{\"ok\":false,\"error\":\"invalid_test_signal\"}"); return; }
         airtizen_test_signal_json(out, sizeof(out)); respond(fd, "200 OK", out); return;
     }

@@ -199,7 +199,7 @@ if(BUILD_TESTING AND NOT AIRTIZEN_BUILD_TIZEN_SERVICE AND NOT AIRTIZEN_BUILD_NAC
   target_link_libraries(airtizen_nacl_audio_test PRIVATE Threads::Threads m)
   target_compile_options(airtizen_nacl_audio_test PRIVATE -UNDEBUG)
   add_test(NAME nacl_audio_queue COMMAND airtizen_nacl_audio_test)
-  add_executable(airtizen_bitstream_test ../tests/test_bitstream.c src/airtizen_bitstream.c)
+  add_executable(airtizen_bitstream_test ../tests/test_bitstream.c src/airtizen_bitstream.c src/airtizen_testsignal.c)
   target_include_directories(airtizen_bitstream_test PRIVATE include)
   target_link_libraries(airtizen_bitstream_test PRIVATE Threads::Threads m PkgConfig::AIRTIZEN_AVCODEC)
   target_compile_options(airtizen_bitstream_test PRIVATE -UNDEBUG)

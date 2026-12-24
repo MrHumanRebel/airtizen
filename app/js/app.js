@@ -225,6 +225,17 @@
     renderCodec(); sendOutput();
     if (testSignal !== 'off') sendTest(); /* the speakers there are changed */
   }
+  window.AirTizenTuning = {
+    sweep: function (on) {
+      if (codec === 'pcm' || !window.AirTizenBridge) return;
+      testSignal = 'off'; renderTest();
+      window.AirTizenBridge.testSignal(on ? 'sweep' : 'off', testHz, testSpeakers());
+    },
+    set: function (front, rear, sub, flags) {
+      frontDelay = Math.min(20000, front); rearDelay = Math.min(40000, rear); subDelay = Math.min(20000, sub);
+      rearInvert = !!(flags & 1); subInvert = !!(flags & 2); saveTuning();
+    }
+  };
   /* Test signals for setting up the speakers (receiver-generated, -20 dBFS RMS,
    * no EQ): one speaker or any together, through the time alignment. */
   var TEST_HZ = [20, 25, 32, 40, 50, 63, 80, 100, 125, 160, 200, 250, 315, 400, 500, 630, 800, 1000, 1250, 1600, 2000, 2500, 3150, 4000, 5000, 6300, 8000, 10000, 12500, 16000, 20000];
