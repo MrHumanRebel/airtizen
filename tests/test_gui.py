@@ -164,12 +164,15 @@ class GUI(unittest.TestCase):
         expect(self.ui.locator('#front-level-value')).to_have_text('Front level: −0.5 dB')
         for _ in range(3): self.ui.locator('#rear-level-up').click()
         expect(self.ui.locator('#rear-level-value')).to_have_text('Rear level: +1.5 dB')
+        expect(self.ui.locator('#slope-24')).to_have_attribute('aria-pressed', 'true')
+        self.ui.locator('#slope-48').click()
+        expect(self.ui.locator('#slope-48')).to_have_attribute('aria-pressed', 'true')
         for _ in range(13): self.ui.locator('#sub-level-up').click()
         expect(self.ui.locator('#sub-level-value')).to_have_text('Sub level: +6.0 dB')
         for _ in range(30):
-            if audio()['levels'] == [-5, 15, 60]: break
+            if audio()['levels'] == [-5, 15, 60] and audio()['crossoverSlope'] == 48: break
             time.sleep(.1)
-        self.assertEqual((audio()['levels'], audio()['crossoverHz']), ([-5, 15, 60], 120))
+        self.assertEqual((audio()['levels'], audio()['crossoverHz'], audio()['crossoverSlope']), ([-5, 15, 60], 120, 48))
         # Time alignment: fronts and sub delayed, the rears counted from the fronts, polarity per rear and sub.
         self.ui.locator('#delay-unit').click()
         expect(self.ui.locator('#delay-unit')).to_have_text('Step: 0.1 ms')

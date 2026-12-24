@@ -161,15 +161,15 @@
    * 343 m/s) and the subwoofer crossover in Hz. */
   var rearDelay = 12000, crossover = 120, delayUnit = 'ms', frontDelay = 0, subDelay = 0, rearInvert = false, subInvert = false;
   /* Speaker levels in tenths of a dB: front pair, rear pair, subwoofer. */
-  var levels = { front: 0, rear: 0, sub: 0 };
+  var levels = { front: 0, rear: 0, sub: 0 }, slope = '24'; /* crossover, dB per octave */
   var UNIT_NAMES = { ms: 'Step: 1 ms', m: 'Step: 0.1 m', fine: 'Step: 0.1 ms' };
   function outputName() { return codec === 'pcm' ? 'pcm' : codec + '-' + channels; }
   function sendOutput() {
     if (window.AirTizenBridge && window.AirTizenBridge.output)
-      window.AirTizenBridge.output(outputName() + '/' + rearDelay + '/' + crossover + '/' + frontDelay + '/' + subDelay + '/' + ((rearInvert ? 1 : 0) + (subInvert ? 2 : 0)) + '/' + levels.front + '/' + levels.rear + '/' + levels.sub);
+      window.AirTizenBridge.output(outputName() + '/' + rearDelay + '/' + crossover + '/' + frontDelay + '/' + subDelay + '/' + ((rearInvert ? 1 : 0) + (subInvert ? 2 : 0)) + '/' + levels.front + '/' + levels.rear + '/' + levels.sub + '/' + slope);
   }
   function saveTuning() {
-    try { localStorage.setItem('airtizen.output-tuning', [rearDelay, crossover, delayUnit, frontDelay, subDelay, rearInvert ? 1 : 0, subInvert ? 1 : 0, levels.front, levels.rear, levels.sub].join(',')); } catch (ignore) {}
+    try { localStorage.setItem('airtizen.output-tuning', [rearDelay, crossover, delayUnit, frontDelay, subDelay, rearInvert ? 1 : 0, subInvert ? 1 : 0, levels.front, levels.rear, levels.sub, slope].join(',')); } catch (ignore) {}
     renderCodec(); clearTimeout(outputTimer); outputTimer = setTimeout(sendOutput, 150);
   }
   /* One step of a delay in microseconds: 1 ms, 0.1 ms, or 0.1 m of distance at 343 m/s. */
@@ -188,12 +188,12 @@
   function clampLevel(tenths) { return Math.max(-120, Math.min(60, tenths)); }
   function levelText(name, tenths) { return name + ' level: ' + (tenths > 0 ? '+' : tenths < 0 ? '−' : '') + (Math.abs(tenths) / 10).toFixed(1) + ' dB'; }
   function renderCodec() {
-    pressed('data-codec', codec); pressed('data-channels', channels);
+    pressed('data-codec', codec); pressed('data-channels', channels); pressed('data-slope', slope);
     var all = document.querySelectorAll('[data-channels]'), i;
     for (i = 0; i < all.length; i++) all[i].disabled = codec === 'pcm';
     all = document.querySelectorAll('[data-tune="delay"], [data-tune="rear-level"], #rear-polarity');
     for (i = 0; i < all.length; i++) all[i].disabled = codec === 'pcm' || channels !== '4.1';
-    all = document.querySelectorAll('[data-tune="crossover"], [data-tune="front"], [data-tune="sub"], [data-tune="front-level"], [data-tune="sub-level"], #sub-polarity');
+    all = document.querySelectorAll('[data-tune="crossover"], [data-tune="front"], [data-tune="sub"], [data-tune="front-level"], [data-tune="sub-level"], [data-slope], #sub-polarity');
     for (i = 0; i < all.length; i++) all[i].disabled = codec === 'pcm';
     text('delay-value', delayText('Rear delay', rearDelay) + (frontDelay ? ' (' + ((frontDelay + rearDelay) / 1000).toFixed(1) + ' ms in all)' : ''));
     text('front-value', delayText('Front delay', frontDelay));
@@ -884,6 +884,7 @@
     else if (name === 'front-down' || name === 'front-up') { frontDelay = stepUs(frontDelay, name === 'front-up' ? 1 : -1, 20000); saveTuning(); }
     else if (name === 'sub-down' || name === 'sub-up') { subDelay = stepUs(subDelay, name === 'sub-up' ? 1 : -1, 20000); saveTuning(); }
     else if (name === 'rear-polarity') { rearInvert = !rearInvert; saveTuning(); }
+    else if (name === 'slope') { slope = el.getAttribute('data-slope'); saveTuning(); }
     else if (name === 'sub-polarity') { subInvert = !subInvert; saveTuning(); }
     else if (name === 'crossover-down' || name === 'crossover-up') { setCrossover(crossover + (name === 'crossover-up' ? 10 : -10)); saveTuning(); }
     else if ((part = /^(front|rear|sub)-level-(up|down)$/.exec(name))) { levels[part[1]] = clampLevel(levels[part[1]] + (part[2] === 'up' ? 5 : -5)); saveTuning(); }
@@ -990,7 +991,7 @@
     } catch (ignore10) {}
     try { var snap = /^([01])(?:,([\d.:]{7,21}))?$/.exec(localStorage.getItem('airtizen.snapcast') || ''); if (snap) { $('snapcast-host').value = snap[2] || ''; if (snap[1] === '1') { snapcastOn = true; snapcastSend(); } } } catch (ignore8) {}
     try { setFit(localStorage.getItem('airtizen.fit')); } catch (ignore5) { setFit('zoom'); }
-    try { var out = /^(ac3|dts)-([24]\.1)$/.exec(localStorage.getItem('airtizen.output') || ''); if (out) { codec = out[1]; channels = out[2]; } out = /^(\d{1,5}),(\d{2,3}),(ms|m|fine)(?:,(\d{1,5}),(\d{1,5}),([01]),([01])(?:,(-?\d{1,3}),(-?\d{1,3}),(-?\d{1,3}))?)?$/.exec(localStorage.getItem('airtizen.output-tuning') || ''); if (out) { rearDelay = Math.min(40000, Number(out[1])); setCrossover(Number(out[2])); delayUnit = out[3]; if (out[4]) { frontDelay = Math.min(20000, Number(out[4])); subDelay = Math.min(20000, Number(out[5])); rearInvert = out[6] === '1'; subInvert = out[7] === '1'; } if (out[8]) levels = { front: clampLevel(Number(out[8])), rear: clampLevel(Number(out[9])), sub: clampLevel(Number(out[10])) }; } } catch (ignore7) {}
+    try { var out = /^(ac3|dts)-([24]\.1)$/.exec(localStorage.getItem('airtizen.output') || ''); if (out) { codec = out[1]; channels = out[2]; } out = /^(\d{1,5}),(\d{2,3}),(ms|m|fine)(?:,(\d{1,5}),(\d{1,5}),([01]),([01])(?:,(-?\d{1,3}),(-?\d{1,3}),(-?\d{1,3})(?:,(12|24|48))?)?)?$/.exec(localStorage.getItem('airtizen.output-tuning') || ''); if (out) { rearDelay = Math.min(40000, Number(out[1])); setCrossover(Number(out[2])); delayUnit = out[3]; if (out[4]) { frontDelay = Math.min(20000, Number(out[4])); subDelay = Math.min(20000, Number(out[5])); rearInvert = out[6] === '1'; subInvert = out[7] === '1'; } if (out[8]) levels = { front: clampLevel(Number(out[8])), rear: clampLevel(Number(out[9])), sub: clampLevel(Number(out[10])) }; slope = out[11] || '24'; } } catch (ignore7) {}
     renderCodec();
     try { setStyle(localStorage.getItem('airtizen.style') || 'elegant'); setTheme(localStorage.getItem('airtizen.theme')); setMeter(localStorage.getItem('airtizen.meter') === '1'); } catch (ignore4) { setStyle('elegant'); setTheme('dark'); setMeter(false); }
     if (window.AirTizenViz) window.AirTizenViz.progress = function () { return progress.dur ? elapsedNow() / progress.dur : 0; };

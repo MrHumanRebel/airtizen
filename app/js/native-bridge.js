@@ -189,7 +189,7 @@
 
   /* Music as PCM or as a Dolby Digital/DTS bitstream (see airtizen_bitstream.h). */
   NativeBridge.prototype.output = function(name, cb){
-    if (!/^(pcm|(ac3|dts)-[24]\.1)(\/\d{1,5}\/\d{2,3}(\/\d{1,5}\/\d{1,5}\/[0-3](\/-?\d{1,3}){3})?)?$/.test(name)) { if (cb) cb({ok:false}); return; }
+    if (!/^(pcm|(ac3|dts)-[24]\.1)(\/\d{1,5}\/\d{2,3}(\/\d{1,5}\/\d{1,5}\/[0-3](\/-?\d{1,3}){3}\/(12|24|48))?)?$/.test(name)) { if (cb) cb({ok:false}); return; }
     xhrJson('POST', '/output/' + name, null, function(res){
       if (!res || !res.ok) log('audio output change failed: ' + (res && res.error ? res.error : 'unknown'));
       if (cb) cb(res || {ok:false});

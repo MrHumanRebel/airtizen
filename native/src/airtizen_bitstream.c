@@ -34,9 +34,11 @@
  * 11.5 dB at 120 Hz. Two symmetric 3-tap stages (-a, 1+2a, -a), 1 ms apart,
  * make up for it within about 1 dB without phase shift, but 2 ms late: the
  * other channels wait. Above 120 Hz too little is left to restore, one reason
- * the crossover ends there. */
+ * the crossover ends there. The 12 dB slope leaves so much above the crossover
+ * that full make-up would overload the encoder: it gets less (-2.5 dB at worst). */
 #define DTS_LFE_TAP 48
 #define DTS_LFE_A 1.5
+#define DTS_LFE_A_12 0.8
 #define DTS_LFE_DELAY (2 * DTS_LFE_TAP)
 #define DELAY_MAX 4096 /* > 20 ms front + 40 ms rear + 3 ms at 48 kHz */
 /* Stream: 256 ms fMP4 fragments, the last 64 (16 s) kept for the page. */
@@ -50,7 +52,7 @@ typedef struct { double b0, b1, b2, a1, a2, z1, z2; } biquad;
 enum { PCM, AC3, DTS };
 
 static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
-static int g_format = PCM, g_four, g_delay_us = 12000, g_crossover = 120, g_front_us, g_sub_us, g_flags, g_levels[3];
+static int g_format = PCM, g_four, g_delay_us = 12000, g_crossover = 120, g_front_us, g_sub_us, g_flags, g_levels[3], g_slope = 24;
 /* How Dolby Digital is packed for the TV's player, which accepts only some:
  * 0 AC-3 in an 'ac-3' entry, 1 AC-3 in 'mp4a' (esds 0xA5), 2 E-AC-3 ('ec-3'). */
 static int g_variant;
@@ -74,7 +76,8 @@ static int16_t s_dry[MAX_FRAME * 2], s_front[MAX_FRAME * 2];
 static size_t s_fill, s_period;
 static float s_delay[2][DELAY_MAX], s_front_line[2][DELAY_MAX], s_sub_line[DELAY_MAX], s_bass_line[DELAY_MAX];
 static unsigned s_delay_pos;
-static biquad s_hp[4][2], s_sur_lp[2], s_lfe[2]; /* s_hp: front L R, rear L R */
+static biquad s_hp[4][4], s_sur_lp[2], s_lfe[4]; /* s_hp: front L R, rear L R */
+static int s_slope, s_stages; /* crossover dB/octave, biquads in use */
 static AVFormatContext *s_mux;
 static uint8_t *s_pending; static size_t s_pending_size; static int s_write_failed;
 static int64_t s_pts; static int s_in_fragment;
@@ -128,6 +131,12 @@ int airtizen_bitstream_levels(int front, int rear, int sub) {
     pthread_mutex_lock(&g_lock); g_levels[0] = front; g_levels[1] = rear; g_levels[2] = sub; ++g_tuning; pthread_mutex_unlock(&g_lock);
     return 0;
 }
+int airtizen_bitstream_set_slope(int slope) {
+    if (slope != 12 && slope != 24 && slope != 48) return -1;
+    pthread_mutex_lock(&g_lock); g_slope = slope; ++g_tuning; pthread_mutex_unlock(&g_lock);
+    return 0;
+}
+int airtizen_bitstream_slope(void) { int slope; pthread_mutex_lock(&g_lock); slope = g_slope; pthread_mutex_unlock(&g_lock); return slope; }
 void airtizen_bitstream_get_levels(int levels[3]) { pthread_mutex_lock(&g_lock); memcpy(levels, g_levels, sizeof(g_levels)); pthread_mutex_unlock(&g_lock); }
 void airtizen_bitstream_alignment(int *front_us, int *sub_us, int *flags) { pthread_mutex_lock(&g_lock); *front_us = g_front_us; *sub_us = g_sub_us; *flags = g_flags; pthread_mutex_unlock(&g_lock); }
 void airtizen_bitstream_tuning(int *delay_us, int *crossover_hz) { pthread_mutex_lock(&g_lock); *delay_us = g_delay_us; *crossover_hz = g_crossover; pthread_mutex_unlock(&g_lock); }
@@ -143,6 +152,8 @@ static void highpass(biquad *f, double hz, double q) {
     f->b0 = (1 + c) / 2 / n; f->b1 = -(1 + c) / n; f->b2 = f->b0; f->a1 = -2 * c / n; f->a2 = (1 - a) / n; f->z1 = f->z2 = 0;
 }
 static double run(biquad *f, double x) { double y = f->b0 * x + f->z1; f->z1 = f->b1 * x - f->a1 * y + f->z2; f->z2 = f->b2 * x - f->a2 * y; return y; }
+
+static double cascade(biquad *f, double x) { int i; for (i = 0; i < s_stages; ++i) x = run(&f[i], x); return x; }
 
 static void kernel(void) {
     /* Pass band to 20 kHz, Kaiser window (beta 8.6): images and aliases below -90 dB. */
@@ -346,8 +357,11 @@ static void restart(void) {
 }
 /* Delay and crossover change while playing, without restarting the encoder. */
 static void tune(void) {
-    int delay_us, crossover, front_us, sub_us, flags, levels[3], i; unsigned tuning; double top;
-    pthread_mutex_lock(&g_lock); tuning = g_tuning; delay_us = g_delay_us; crossover = g_crossover; front_us = g_front_us; sub_us = g_sub_us; flags = g_flags; memcpy(levels, g_levels, sizeof(levels)); pthread_mutex_unlock(&g_lock);
+    int delay_us, crossover, front_us, sub_us, flags, levels[3], slope, i; unsigned tuning; double top;
+    /* Linkwitz-Riley: a Butterworth filter twice, of 1st, 2nd or 4th order. */
+    static const double q12[4] = { 0.5, 0.5, 0.5, 0.5 }, q24[4] = { M_SQRT1_2, M_SQRT1_2, M_SQRT1_2, M_SQRT1_2 }, q48[4] = { 0.54119610, 1.30656296, 0.54119610, 1.30656296 };
+    const double *q;
+    pthread_mutex_lock(&g_lock); tuning = g_tuning; delay_us = g_delay_us; crossover = g_crossover; front_us = g_front_us; sub_us = g_sub_us; flags = g_flags; memcpy(levels, g_levels, sizeof(levels)); slope = g_slope; pthread_mutex_unlock(&g_lock);
     if (tuning == s_tuning) return;
     s_tuning = tuning;
     s_front_d = (unsigned)(((long)front_us * RATE + 500000) / 1000000) + (s_format == DTS ? DTS_LFE_DELAY : 0); s_sub_d = (unsigned)(((long)sub_us * RATE + 500000) / 1000000);
@@ -357,9 +371,11 @@ static void tune(void) {
     top = levels[0] > 0 ? levels[0] : 0;
     s_front_gain = (float)pow(10, (levels[0] - top) / 200);
     s_rear_gain = (float)pow(10, (levels[1] - top) / 200) * (flags & 1 ? -1.0f : 1.0f);
-    s_sub_gain = (float)pow(10, (levels[2] - top) / 200) * (flags & 2 ? -1.0f : 1.0f);
-    for (i = 0; i < 2; ++i) { biquad keep = s_lfe[i]; lowpass(&s_lfe[i], crossover, M_SQRT1_2); s_lfe[i].z1 = keep.z1; s_lfe[i].z2 = keep.z2; }
-    for (i = 0; i < 8; ++i) { biquad *f = &s_hp[i / 2][i % 2], keep = *f; highpass(f, i >= 4 && crossover < REAR_LOWEST ? REAR_LOWEST : crossover, M_SQRT1_2); f->z1 = keep.z1; f->z2 = keep.z2; }
+    s_sub_gain = (float)pow(10, (levels[2] - top) / 200) * (flags & 2 ? -1.0f : 1.0f) * (slope == 12 ? -1.0f : 1.0f); /* 12 dB halves are in antiphase */
+    if (slope != s_slope) { memset(s_lfe, 0, sizeof(s_lfe)); memset(s_hp, 0, sizeof(s_hp)); }
+    s_slope = slope; s_stages = slope == 12 ? 1 : slope / 12; q = slope == 12 ? q12 : slope == 24 ? q24 : q48;
+    for (i = 0; i < 4; ++i) { biquad keep = s_lfe[i]; lowpass(&s_lfe[i], crossover, q[i]); s_lfe[i].z1 = keep.z1; s_lfe[i].z2 = keep.z2; }
+    for (i = 0; i < 16; ++i) { biquad *f = &s_hp[i / 4][i % 4], keep = *f; highpass(f, i >= 8 && crossover < REAR_LOWEST ? REAR_LOWEST : crossover, q[i % 4]); f->z1 = keep.z1; f->z2 = keep.z2; }
 }
 void airtizen_bitstream_reset(void) { close_encoder(); s_version = 0; }
 
@@ -408,14 +424,14 @@ static void mix(float l, float r, size_t i) {
     }
     /* Time alignment: every channel through its own delay line (0 = straight through). */
     for (c = 0; c < (s_four ? 4U : 2U); ++c) {
-        line[c][at] = (float)run(&s_hp[c][1], run(&s_hp[c][0], main[c]));
+        line[c][at] = (float)cascade(s_hp[c], main[c]);
         s_buf[out[c]][i] = (c < 2 ? s_front_gain : s_rear_gain) * line[c][(at + DELAY_MAX - delay[c]) % DELAY_MAX];
     }
     if (!s_four) s_buf[4][i] = s_buf[5][i] = 0;
     s_buf[2][i] = 0;
-    s_bass_line[at] = (float)(run(&s_lfe[1], run(&s_lfe[0], bass)) * LFE_GAIN);
+    s_bass_line[at] = (float)(cascade(s_lfe, bass) * LFE_GAIN);
     if (s_format == DTS) {
-        const double a = DTS_LFE_A, m = 1 + 2 * a, taps[5] = { a * a, -2 * a * m, m * m + 2 * a * a, -2 * a * m, a * a };
+        const double a = s_slope == 12 ? DTS_LFE_A_12 : DTS_LFE_A, m = 1 + 2 * a, taps[5] = { a * a, -2 * a * m, m * m + 2 * a * a, -2 * a * m, a * a };
         double v = 0;
         for (c = 0; c < 5; ++c) v += taps[c] * s_bass_line[(at + DELAY_MAX - c * DTS_LFE_TAP) % DELAY_MAX];
         s_sub_line[at] = (float)v;

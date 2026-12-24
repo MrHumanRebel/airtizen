@@ -448,11 +448,11 @@ static void handle_client(int fd, int lan) {
         /* Music as PCM, or as an AC-3/DTS bitstream for a decoder on the TV's output. */
         if (!control) { respond(fd, "403 Forbidden", "{\"ok\":false,\"error\":\"control_header_required\"}"); return; }
         /* /output/<format>[/<rear delay us>/<crossover Hz>[/<front us>/<sub us>/<polarity flags>
-         * [/<front level>/<rear level>/<sub level>, tenths of a dB]]] */
-        char format[16]; int delay, crossover, front, sub, flags, level[3], used = 0, bad;
+         * [/<front level>/<rear level>/<sub level>, tenths of a dB/<crossover slope>]]] */
+        char format[16]; int delay, crossover, front, sub, flags, level[3], slope, used = 0, bad;
         const char *arg = path + 8;
-        if (sscanf(arg, "%15[a-z0-9.-]/%d/%d/%d/%d/%d/%d/%d/%d%n", format, &delay, &crossover, &front, &sub, &flags, &level[0], &level[1], &level[2], &used) == 9 && !arg[used])
-            bad = airtizen_bitstream_levels(level[0], level[1], level[2]) || airtizen_bitstream_align(front, sub, flags) || airtizen_bitstream_tune(delay, crossover) || airtizen_bitstream_set(format);
+        if (sscanf(arg, "%15[a-z0-9.-]/%d/%d/%d/%d/%d/%d/%d/%d/%d%n", format, &delay, &crossover, &front, &sub, &flags, &level[0], &level[1], &level[2], &slope, &used) == 10 && !arg[used])
+            bad = airtizen_bitstream_set_slope(slope) || airtizen_bitstream_levels(level[0], level[1], level[2]) || airtizen_bitstream_align(front, sub, flags) || airtizen_bitstream_tune(delay, crossover) || airtizen_bitstream_set(format);
         else if ((used = 0, sscanf(arg, "%15[a-z0-9.-]/%d/%d/%d/%d/%d%n", format, &delay, &crossover, &front, &sub, &flags, &used) == 6) && !arg[used])
             bad = airtizen_bitstream_align(front, sub, flags) || airtizen_bitstream_tune(delay, crossover) || airtizen_bitstream_set(format);
         else if ((used = 0, sscanf(arg, "%15[a-z0-9.-]/%d/%d%n", format, &delay, &crossover, &used) == 3) && !arg[used])
