@@ -118,6 +118,8 @@
   #geq .band.sel i { background:#0a84ff; }
   #geq.off .band i { background:rgba(255,255,255,.22); }
   #geq-freq { display:flex; justify-content:space-between; font-size:11px; font-weight:500; color:var(--faint); margin:10px 2px 0; }
+  a.row { text-decoration:none; }
+  .keep { margin-top:14px; }
   .plot { display:none; width:100%; height:230px; margin:14px 0 0; border-radius:18px; touch-action:pan-y; }
   .measured .plot { display:block; }
   #trust { display:none; align-items:center; gap:12px; border-radius:22px; padding:12px 14px 12px 18px; margin:0 0 18px; font-size:14px; line-height:1.35; color:var(--soft); animation:rise .7s var(--ease) both; }
@@ -578,6 +580,127 @@
     }).then(function (sound) { close(); return { samples: sound.getChannelData(0), rate: sound.sampleRate }; }, function (error) { close(); throw error; });
   }
   window.AirTizenAlign = { align: align, record: record };
+  /* A question to the TV; its answer comes with the controls (phone.js, message()). */
+  var asked = null;
+  function ask(m, done) {
+    if (asked) { done({ ok: false, error: 'busy' }); return; }
+    m.id = 1 + Math.floor(Math.random() * 1e9);
+    asked = { id: m.id, done: done, timer: setTimeout(function () { answer({ ok: false, error: 'silent' }); }, 12000) };
+    call('POST', '/phone/plot', function (sent) { if (!sent) answer({ ok: false, error: 'silent' }); else setTimeout(refresh, 700); }, JSON.stringify(m));
+  }
+  function answer(r) { var a = asked; if (!a) return; asked = null; clearTimeout(a.timer); a.done(r); }
+  var SILENT = 'The TV did not answer. Check that AirTizen is open and try again.';
+
+  /* AutoEq's ParametricEQ.txt, REW's "Export filter settings as text" and Equalizer
+   * APO files share one line format; shelves and defaults as Equalizer APO reads them.
+   * Returns { points: [[type, Hz, tenths of a dB, hundredths of Q]], skipped, adjusted } or { error }. */
+  function parseFilters(text) {
+    var TYPES = { PK: 0, PEQ: 0, PA: 0, MODAL: 0, LS: 1, LSC: 1, HS: 2, HSC: 2, LP: 3, LPQ: 3, HP: 4, HPQ: 4 }, out = { points: [], skipped: 0, adjusted: 0 }, bad = false, split = false;
+    function limit(v, low, high) { var r = Math.round(Math.max(low, Math.min(high, v))); if (v < low - 0.5 || v > high + 0.5) bad = true; return r; }
+    function number(line, before, after) { var m = new RegExp(before + '\\s*([-+]?[\\d.]+)' + after, 'i').exec(line); return m ? parseFloat(m[1]) : NaN; }
+    text.split(/\r\n|\n|\r/).forEach(function (raw) {
+      var line = raw.replace(/\u00a0/g, '').replace(/,/g, '.'), m = /^\s*Filter\s*\d*\s*:\s*ON\s+([A-Za-z]+)(.*)$/i.exec(line), channel = /^\s*Channel\s*:\s*(.*?)\s*$/i.exec(raw), type, name, f, gain, q, bw, slope, A, s;
+      if (channel && !/^(all|l r|r l)$/i.test(channel[1])) split = true;
+      if (!m || /^none$/i.test(m[1])) return;
+      name = m[1].toUpperCase(); type = TYPES[name]; line = m[2];
+      if (type === undefined) { out.skipped++; return; }
+      m = /\sFc\s*([\d.]+)\s*Hz/i.exec(line); f = m ? parseFloat(m[1]) : NaN;
+      if (m && /^\d{1,2}\.\d{3}$/.test(m[1])) f *= 1000; /* REW writes 1,234 Hz */
+      gain = type > 2 ? 0 : number(line, '\\sGain', '\\s*dB'); q = number(line, '\\sQ', '');
+      bw = number(line, '\\sBW\\s+Oct', ''); if (isNaN(bw)) bw = number(line, '\\sBW/60', '') / 60;
+      slope = type === 1 || type === 2 ? number(line, '^', '\\s*dB') : NaN;
+      if (type === 0 && !(q > 0) && bw > 0) q = 1 / (2 * Math.sinh(Math.LN2 / 2 * bw));
+      if (type > 2 && !(q > 0)) q = Math.SQRT1_2;
+      if (type === 1 || type === 2) {
+        A = Math.pow(10, gain / 40); s = q > 0 ? 1 / ((1 / (q * q) - 2) / (A + 1 / A) + 1) : slope > 0 ? slope / 12 : 0.9;
+        /* LS and HS name the corner, LSC and HSC the centre; without a Q or slope both mean the centre. */
+        if ((q > 0 || slope > 0) && !/C$/.test(name)) f *= Math.pow(10, (type === 1 ? 1 : -1) * Math.abs(gain) / 80 / s);
+        if (!(q > 0)) q = 1 / Math.sqrt((A + 1 / A) * (1 / s - 1) + 2);
+      }
+      if (!(f > 0) || !(q > 0) || isNaN(gain)) { out.skipped++; return; }
+      bad = false; m = [type, limit(f, 10, 22000), limit(gain * 10, -240, 120) || 0, limit(q * 100, 10, 2000)];
+      if (type < 3 && !m[2]) return; /* 0 dB: does nothing */
+      if (bad) out.adjusted++;
+      out.points.push(m);
+    });
+    out.points.sort(function (a, b) { return a[1] - b[1]; });
+    if (split) return { error: 'This file has different filters for left and right. AirTizen plays one curve on both.' };
+    if (/^\s*GraphicEQ\s*:/im.test(text) && !out.points.length) return { error: 'This is a graphic EQ file. From AutoEq take the one named ParametricEQ.' };
+    if (!out.points.length) return { error: 'No filters found. Take AutoEq\'s ParametricEQ.txt, or in REW: File, Export, Export filter settings as text.' };
+    if (out.points.length > 32) return { error: 'This file has ' + out.points.length + ' filters; AirTizen plays up to 32. Nothing was changed.' };
+    return out;
+  }
+  window.AirTizenFilters = parseFilters;
+  /* A row that opens the phone's file picker and hands over the text. */
+  function fileRow(id, label, note, read) {
+    var row = el('button', 'row action'), input = document.createElement('input');
+    row.id = id; row.appendChild(el('span', 'name', label)); input.type = 'file'; input.id = id + '-file'; input.style.display = 'none';
+    row.onclick = function () { input.value = ''; input.click(); };
+    input.onclick = function (e) { e.stopPropagation(); };
+    input.onchange = function () {
+      var file = input.files[0], reader = new FileReader();
+      if (!file) return;
+      if (file.size > 65536) { note.textContent = 'This file is too big to be the right one.'; return; }
+      reader.onload = function () { read(String(reader.result), file.name); };
+      reader.onerror = function () { note.textContent = 'The file could not be read.'; };
+      reader.readAsText(file);
+    };
+    row.appendChild(input); return row;
+  }
+  var importBox = null, backupBox = null;
+  function buildImport() {
+    var group = el('div', 'group'), note = el('p', 'note'), undo = el('button', 'row');
+    importBox = el('div', 'keep'); note.id = 'import-note'; note.setAttribute('role', 'status');
+    note.textContent = 'Loads a headphone or room correction: AutoEq\'s ParametricEQ.txt, REW\'s filter settings as text, or an Equalizer APO file. It replaces the parametric points.';
+    group.appendChild(fileRow('import', 'Import AutoEq or REW file', note, function (text, file) {
+      var f = parseFilters(text), n;
+      if (f.error) { note.textContent = f.error; return; }
+      n = f.points.length; note.textContent = 'Sending…';
+      ask({ peq: f.points }, function (r) {
+        if (!r.ok) { note.textContent = r.error === 'silent' ? SILENT : 'The TV did not take these filters. Nothing was changed.'; return; }
+        undo.style.display = '';
+        note.textContent = file.replace(/\.[^.]*$/, '') + ': ' + n + (n === 1 ? ' filter is' : ' filters are') + ' playing.' +
+          (f.adjusted ? ' ' + f.adjusted + ' went past AirTizen\'s range (+12 dB, Q 0.1 to 20) and got its limit.' : '') +
+          (f.skipped ? ' Left out: ' + f.skipped + ' of a kind AirTizen does not have.' : '') + (/^\s*Preamp\s*:/im.test(text) ? ' Level match does the work of the file\'s preamp.' : '');
+      });
+    }));
+    undo.id = 'import-undo'; undo.appendChild(el('span', 'name', 'Undo import')); undo.style.display = 'none';
+    undo.onclick = function () { ask({ undo: true }, function (r) { if (!r.ok && r.error) { note.textContent = SILENT; return; } undo.style.display = 'none'; note.textContent = r.ok ? 'The equalizer from before is back.' : 'The TV was restarted since: nothing to undo.'; }); };
+    group.appendChild(undo); importBox.appendChild(group); importBox.appendChild(note);
+  }
+  function buildBackup() {
+    var group = el('div', 'group'), note = el('p', 'note'), save = el('button', 'row action'), link = el('a', 'row'), url = '';
+    backupBox = el('div'); note.id = 'backup-note'; note.setAttribute('role', 'status');
+    note.textContent = 'Every setting in one file: equalizer, output, speaker delays and levels, style, lights, protocols. The phone pairing and the MQTT password are not in it.';
+    save.id = 'backup-save'; save.appendChild(el('span', 'name', 'Save settings to a file')); link.id = 'backup-link'; link.style.display = 'none';
+    save.onclick = function () {
+      note.textContent = 'Reading the settings…';
+      ask({ backup: true }, function (r) {
+        var d = new Date(), day = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+        if (!r.ok) { note.textContent = SILENT; return; }
+        if (url) URL.revokeObjectURL(url);
+        url = URL.createObjectURL(new Blob([JSON.stringify({ app: 'AirTizen', format: 1, version: r.version, saved: day, settings: r.settings }, null, 2) + '\n'], { type: 'application/json' }));
+        link.href = url; link.download = 'AirTizen-settings-' + day + '.json'; link.innerHTML = ''; link.appendChild(el('span', 'name', link.download)); link.style.display = '';
+        link.click(); note.textContent = 'Saved to the downloads. If nothing happened, tap the file name.';
+      });
+    };
+    group.appendChild(save); group.appendChild(link);
+    group.appendChild(fileRow('backup-restore', 'Restore from a file', note, function (text) {
+      var data = null, out;
+      try { data = JSON.parse(text); } catch (ignore) {}
+      if (!data || data.app !== 'AirTizen' || !data.settings || typeof data.settings !== 'object') { note.textContent = 'This is not an AirTizen settings file.'; return; }
+      if (data.format !== 1) { note.textContent = 'This file is from a newer AirTizen. Update the TV first.'; return; }
+      out = /^(ac3|dts)/.exec(data.settings.output || '');
+      if (!confirm('Replace every setting on the TV with the ones saved on ' + String(data.saved || 'an unknown day').slice(0, 20) + '? AirTizen restarts and the music stops.' +
+        (out ? ' This turns on ' + (out[1] === 'ac3' ? 'Dolby Digital' : 'DTS') + ' output: only with a decoder connected, TV speakers would play loud noise.' : ''))) return;
+      note.textContent = 'Sending…';
+      ask({ settings: data.settings }, function (r) {
+        note.textContent = r.ok ? 'Restored. AirTizen is restarting on the TV.' + (r.password ? ' Enter the MQTT password there again (Protocols).' : '') :
+          r.error === 'silent' ? SILENT : r.error === 'storage' ? 'The TV\'s storage is full. Nothing was changed.' : 'This file has a damaged or unknown setting. Nothing was changed.';
+      });
+    }));
+    backupBox.appendChild(group); backupBox.appendChild(note);
+  }
   var alignBox = null, NAMES = ['front left speaker', 'front right speaker', 'subwoofer', 'rear left speaker', 'rear right speaker'];
   function buildAlign() {
     var group = el('div', 'group'), start = el('button', 'row'), undo = el('button', 'row'), note = el('p', 'note'), name = el('span', 'name', 'Align speakers'), side = el('span', 'value'), busy = false, old = null;
@@ -664,6 +787,7 @@
         /* Built once and kept: a TV update must not replace it under a sliding finger. */
         if (!geqBox) buildGeq(); box.appendChild(geqBox); paintGeq();
       }
+      if (!importBox) buildImport(); box.appendChild(importBox);
       box.appendChild(el('h3', '', 'Sound'));
       parts = groups(list, '');
     } else parts = groups(p.controls, $('panel-title').textContent);
@@ -675,6 +799,7 @@
       box.appendChild(parts[k].box);
       if (!parts[k].box.querySelector('.row:not(.off)')) box.appendChild(el('p', 'note', 'Not available with the current setting.'));
     }
+    if (openId === 'settings-overlay') { if (!backupBox) buildBackup(); box.appendChild(el('h3', '', 'Backup')); box.appendChild(backupBox); }
   }
   function renderNow() {
     var s = status && status.status || {}, n = status && status.nowPlaying || {}, t = panel('np-controls'), box = $('transport'), k, c, b, art;
@@ -698,7 +823,7 @@
     }
   }
   function refresh() {
-    call('GET', '/phone/ui', function (data) { if (data) ui = data; renderGroups(); renderSheet(); renderNow(); });
+    call('GET', '/phone/ui', function (data) { if (data) ui = data; if (data && data.reply && asked && data.reply.id === asked.id) answer(data.reply); renderGroups(); renderSheet(); renderNow(); });
     call('GET', '/status', function (data) {
       if (!data) return;
       status = data; $('tv').className = 'glass live'; $('tv-name').textContent = data.receiverName || 'AirTizen';

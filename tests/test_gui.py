@@ -437,6 +437,112 @@ class GUI(unittest.TestCase):
             self.assertEqual(json.loads(response.read())['protocols']['dlna'],{'enabled':True,'running':True})
 
     @unittest.skipUnless(shutil.which('ffmpeg'),'needs ffmpeg')
+    def pair_phone(self,**options):
+        page=(ROOT/'app/remote.html').read_text()  # the sandboxed test frame needs CORS for it
+        self.page.route('**/remote.html',lambda route: route.fulfill(status=200,content_type='text/html',headers={'Access-Control-Allow-Origin':'*'},body=page))
+        self.open_panel('#nav-phone'); self.ui.locator('#phone-toggle').click()
+        expect(self.ui.locator('#phone-code')).to_have_text(re.compile(r'^\d{3} \d{3}$'))
+        phone=self.browser.new_context(ignore_https_errors=True,viewport={'width':390,'height':844},**options).new_page()
+        phone.goto('https://127.0.0.1:45111/phone')
+        phone.locator('#code').fill(self.ui.locator('#phone-code').inner_text().replace(' ',''))
+        expect(phone.locator('#tv')).to_have_class(re.compile(r'\blive\b'),timeout=10000)
+        return phone
+
+    def test_phone_imports_autoeq_and_rew_filters(self):
+        """A filter file picked on the phone plays as the TV's parametric EQ; a wrong one changes nothing."""
+        autoeq=('Preamp: -6.1 dB\nFilter 1: ON LSC Fc 105 Hz Gain 6.4 dB Q 0.70\nFilter 2: ON PK Fc 8800 Hz Gain 5.1 dB Q 1.42\n'
+            'Filter 3: ON PK Fc 118 Hz Gain -3.1 dB Q 0.50\nFilter 6: ON HSC Fc 10000 Hz Gain -2.1 dB Q 0.70\n')
+        phone=self.pair_phone()
+        parse=lambda text: phone.evaluate('t => AirTizenFilters(t)',text)
+        want=[[1,105,64,70],[0,118,-31,50],[0,8800,51,142],[2,10000,-21,70]]
+        self.assertEqual(parse(autoeq),{'points':want,'skipped':0,'adjusted':0})
+        self.assertEqual(parse('\ufeff'+autoeq.replace('\n','\r\n'))['points'],want)
+        # REW: padded columns, 1,234 Hz, decimal commas, unused slots, a notch AirTizen lacks, bandwidth for Q, an off filter.
+        rew=parse('Filter Settings file\n\nRoom EQ V5.20\nEqualiser: Generic\nFilter  1: ON  PK       Fc    63,50 Hz  Gain  -5,0 dB  Q  4,00\n'
+            'Filter  2: ON  PK       Fc   1,234 Hz  Gain   3.0 dB  Q 30.00\nFilter  3: ON  None\nFilter  4: ON  NO       Fc     800 Hz\n'
+            'Filter  5: OFF PK       Fc    50.0 Hz  Gain -10.0 dB  Q  2.50\nFilter  6: ON  PEQ  Fc 100 Hz  Gain 1.0 dB  BW Oct 1.0\n'
+            'Filter  7: ON  HP       Fc    30.0 Hz\nFilter 8: ON  PA   Fc   129.1Hz (  125 +2 )   Gain -18.5dB  BW/60 60.0\n')
+        self.assertEqual(rew,{'points':[[4,30,0,71],[0,64,-50,400],[0,100,10,141],[0,129,-185,141],[0,1234,30,2000]],'skipped':1,'adjusted':1})
+        # Shelves as Equalizer APO reads them: LS with a Q or a slope names the corner, a bare one the centre with S = 0.9.
+        def shelf(gain,s): A=10**(gain/40); return round(100/((A+1/A)*(1/s-1)+2)**.5)
+        self.assertEqual(parse('Filter: ON LS Fc 300 Hz Gain 5.0 dB\nFilter: ON LS 6dB Fc 50.0 Hz Gain 8 dB\nFilter: ON HS 12dB Fc 5000 Hz Gain -8 dB')['points'],
+            [[1,round(50*10**(8/80/.5)),80,shelf(8,.5)],[1,300,50,shelf(5,.9)],[2,round(5000/10**(8/80)),-80,71]])
+        for text,error in (('hello','No filters'),('GraphicEQ: 20 -3; 25 -2','graphic EQ'),('Channel: L\n'+autoeq,'left and right'),
+                ('\n'.join('Filter %d: ON PK Fc %d Hz Gain 1 dB Q 1'%(k,100+k) for k in range(33)),'33 filters')):
+            self.assertIn(error,parse(text)['error'])
+        # From the file picker to the TV, and back.
+        self.ui.evaluate('AirTizenEq.setBand(3,20)')
+        phone.locator('#tile-eq-panel').click()
+        phone.locator('#import-file').set_input_files({'name':'notes.txt','mimeType':'text/plain','buffer':b'milk, eggs'})
+        expect(phone.locator('#import-note')).to_contain_text('No filters found')
+        self.assertEqual(self.ui.evaluate('AirTizenEq.state().mode'),'graphic')
+        phone.locator('#import-file').set_input_files({'name':'HD 650 ParametricEQ.txt','mimeType':'text/plain','buffer':autoeq.encode()})
+        expect(phone.locator('#import-note')).to_contain_text('HD 650 ParametricEQ: 4 filters are playing.',timeout=9000)
+        state=self.ui.evaluate('AirTizenEq.state()')
+        self.assertEqual((state['points'],state['mode'],state['enabled'],state['headroom']),(want,'parametric',True,True))
+        expect(self.ui.locator('#peq-point-value')).to_have_text('Point: 1 of 4')
+        self.assertEqual(phone.evaluate('document.documentElement.scrollWidth'),390)
+        phone.locator('#import-undo').click()
+        expect(phone.locator('#import-note')).to_contain_text('from before is back',timeout=9000)
+        state=self.ui.evaluate('AirTizenEq.state()')
+        self.assertEqual((state['points'],state['mode'],state['gains'][3]),([],'graphic',20))
+
+    def test_phone_backs_up_and_restores_every_setting(self):
+        """One file holds every setting but the secrets; restoring it is all or nothing."""
+        # A new setting has to be in the backup, or be named here as one that must not be.
+        used=set(re.findall(r"'airtizen\.([\w-]+)'",''.join(f.read_text() for f in (ROOT/'app/js').glob('*.js'))))-{'last-log','receiverId','tls','phone'}
+        table=re.search(r'var SETTINGS = \{(.*?)\};',(ROOT/'app/js/phone.js').read_text(),re.S).group(1)
+        self.assertEqual(used,set(re.findall(r"'?([\w-]+)'?: (?:null|WORD|FLAG|LIGHT|/)",table)))
+        # The app as its own page: the sandboxed frame used elsewhere cannot store settings.
+        origin='http://127.0.0.1:'+str(self.server.server_port)
+        def proxy(route):
+            response=route.fetch(headers=dict(route.request.headers,origin='null'))
+            route.fulfill(response=response,headers=dict(response.headers,**{'access-control-allow-origin':origin}))
+        self.page.route('http://127.0.0.1:45110/**',proxy)
+        self.page.goto(origin+'/index.html'); self.ui=self.page.main_frame
+        expect(self.ui.get_by_role('heading',name='Receiver test mode')).to_be_visible()
+        phone=self.pair_phone(accept_downloads=True)
+        store=lambda: self.ui.evaluate("() => { const o={}; for (let k=0;k<localStorage.length;k++) o[localStorage.key(k)]=localStorage.getItem(localStorage.key(k)); return o; }")
+        self.ui.evaluate("""() => { AirTizenEq.setBand(3,20); AirTizenTuning.set(1500,14000,2500,2);
+            const p=[]; for (let k=0;k<32;k++) p.push([0,100+k*600,-125,141]); AirTizenEq.importPoints(p);
+            document.getElementById('style-vu').click(); localStorage.setItem('airtizen.receiverName','Living room');
+            localStorage.setItem('airtizen.mqtt',JSON.stringify({on:false,broker:'192.168.1.10',topic:'tv',user:'me',pass:'secret-word'})); }""")
+        phone.locator('#tile-settings-overlay').click()
+        with phone.expect_download(timeout=12000) as got: phone.locator('#backup-save').click()
+        self.assertRegex(got.value.suggested_filename,r'^AirTizen-settings-\d{4}-\d\d-\d\d\.json$')
+        text=Path(got.value.path()).read_text(); data=json.loads(text); before=store()
+        for secret in ('secret-word',before['airtizen.phone'][2:],'PRIVATE KEY'): self.assertNotIn(secret,text)
+        self.assertEqual(data['settings']['output-tuning'],before['airtizen.output-tuning']); self.assertEqual(data['settings']['eq'],before['airtizen.eq'])
+        self.assertEqual((data['settings']['style'],data['settings']['receiverName']),('vu','Living room'))
+        expect(phone.locator('#backup-link')).to_be_visible(); self.assertEqual(phone.evaluate('document.documentElement.scrollWidth'),390)
+        # Files that are not a backup, or hold one bad value, change nothing.
+        asked=[]; phone.on('dialog',lambda d: (asked.append(d.message),d.accept()))
+        def pick(value): phone.locator('#backup-restore-file').set_input_files({'name':'s.json','mimeType':'application/json','buffer':value.encode()})
+        pick('{"a":1}'); expect(phone.locator('#backup-note')).to_contain_text('not an AirTizen settings file')
+        pick(json.dumps(dict(data,format=2))); expect(phone.locator('#backup-note')).to_contain_text('newer AirTizen')
+        for bad in ({'style':'elegant','phone':'1,'+'a'*32},{'style':'elegant','output':'mp3'},{'style':'elegant','eq':'[]'},{}):
+            phone.evaluate("document.getElementById('backup-note').textContent=''")
+            pick(json.dumps(dict(data,settings=bad))); expect(phone.locator('#backup-note')).to_contain_text('Nothing was changed',timeout=9000)
+        self.assertEqual(store(),before)
+        # Everything changed, then restored: the TV restarts with the settings of the file.
+        self.ui.evaluate("() => { AirTizenEq.reset(); AirTizenTuning.set(0,0,0,0); document.getElementById('style-bars').click(); document.getElementById('meter-toggle').click(); window.beforeRestore=1; }")
+        data['settings']['output']='ac3-4.1'; pick(json.dumps(data))
+        expect(phone.locator('#backup-note')).to_contain_text('Restored. AirTizen is restarting',timeout=9000)
+        self.assertIn('Dolby Digital output: only with a decoder',asked[-1])
+        for _ in range(100):
+            try:
+                if self.ui.evaluate("!window.beforeRestore && document.body.className.indexOf('style-vu')>=0"): break
+            except Exception: pass
+            time.sleep(.1)
+        after=store()
+        for key in ('eq','output-tuning','style','receiverName','phone','receiverId','mqtt'): self.assertEqual(after.get('airtizen.'+key),before.get('airtizen.'+key),key)
+        self.assertEqual((after['airtizen.output'],after['airtizen.meter']),('ac3-4.1','0'))
+        self.assertEqual(self.ui.evaluate('AirTizenEq.state().points.length'),32)
+        self.assertIn('Rear delay: 14.0 ms',self.ui.locator('#delay-value').text_content())
+        # The phone stays paired and finds the TV again.
+        expect(self.ui.locator('#phone-url')).to_contain_text(':45111/phone',timeout=10000)
+        phone.locator('#close').click(); expect(phone.locator('#tile-eq-panel .value')).not_to_have_text('Off',timeout=9000)
+
     def test_phone_aligns_the_speakers(self):
         """The real sweep, encoded and decoded, through a room with known distances: the phone finds and sets them."""
         page=(ROOT/'app/remote.html').read_text()  # the sandboxed test frame needs CORS for it
@@ -563,6 +669,7 @@ class GUI(unittest.TestCase):
         self.assertIn('WebAssembly:',self.ui.locator('#runtime-details').inner_text())
         self.assertTrue(self.ui.locator('#diagnostics-action').is_visible())
         self.page.keyboard.press('Escape');self.page.keyboard.press('Escape')
+        expect(self.ui.locator('#sidebar')).to_have_attribute('aria-hidden','true')  # a busy computer handles the second Escape later
         self.assertFalse(self.ui.locator('#log-overlay').is_visible())
         self.open_panel('#settings-action')
         self.assertTrue(self.ui.get_by_role('button',name='Developer mode: On').is_visible())

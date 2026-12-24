@@ -20,7 +20,7 @@
   var GRID = [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000];
   var TYPES = ['Peak', 'Low shelf', 'High shelf', 'Low pass', 'High pass'], POINTS = 32, point = 0, coarse = true;
   var state = { enabled: false, gains: [], preset: 'Flat', headroom: true, loudness: true, boost: 0, custom: null, mode: 'graphic', points: [] }; /* custom: the user's own curve, kept when a preset is chosen */
-  var dragging = false, selected = 15, bandEls = [], ctx, drawPending = false, sendTimer, lastSent = '', inFlight = false, queued = false;
+  var beforeImport = '', dragging = false, selected = 15, bandEls = [], ctx, drawPending = false, sendTimer, lastSent = '', inFlight = false, queued = false;
   var i;
   for (i = 0; i < BANDS; i++) state.gains.push(0);
 
@@ -355,6 +355,22 @@
     toggleMode: function () { state.mode = parametric() ? 'graphic' : 'parametric'; point = Math.min(point, Math.max(0, state.points.length - 1)); changed(); },
     peq: peqAction,
     peqCsv: peqCsv,
+    /* A whole parametric EQ from the phone (an AutoEq or REW file). Level match
+     * and its limiter stand in for the file's preamp, so they go on with it. */
+    importPoints: function (points) {
+      var k;
+      if (!(points instanceof Array) || !points.length || points.length > POINTS) return false;
+      for (k = 0; k < points.length; k++) if (!validPoint(points[k])) return false;
+      beforeImport = JSON.stringify({ enabled: state.enabled, mode: state.mode, headroom: state.headroom, points: state.points });
+      state.points = points; state.mode = 'parametric'; state.headroom = true; point = 0; peqChanged();
+      return true;
+    },
+    undoImport: function () {
+      var old = beforeImport && JSON.parse(beforeImport);
+      if (!old) return false;
+      state.enabled = old.enabled; state.mode = old.mode; state.headroom = old.headroom; state.points = old.points; beforeImport = ''; point = 0; changed();
+      return true;
+    },
     /* Remote keys while the band strip has focus. Returns true when consumed. */
     key: function (code) {
       if (code === 37) { if (selected === 0) return false; selected--; render(); return true; }

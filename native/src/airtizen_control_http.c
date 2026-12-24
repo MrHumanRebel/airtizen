@@ -151,7 +151,7 @@ static void handle_client(int fd, int lan) {
         }
         if(!strcmp(path,"/phone/plot"))body_limit=16384;
     }
-    else if(!strcmp(method,"POST"))body_limit=!strcmp(path,"/phone/page")?65536:!strcmp(path,"/phone/tls")?8192:!strcmp(path,"/phone/ui")?32768:!strcmp(path,"/mqtt")?512:!strcmp(path,"/peq")?2048:0;
+    else if(!strcmp(method,"POST"))body_limit=!strcmp(path,"/phone/page")?131072:!strcmp(path,"/phone/tls")?8192:!strcmp(path,"/phone/ui")?32768:!strcmp(path,"/mqtt")?512:!strcmp(path,"/peq")?2048:0;
     if(g_token[0] && !lan){
         char *auth=strstr(path,"?token=");if(!auth)auth=strstr(path,"&token=");
         if(auth){query_auth=token_equal(auth+7);*auth=0;}

@@ -22,6 +22,65 @@
     };
     xhr.send(body);
   }
+  /* What a backup holds, and what each value may look like when it comes back.
+   * Left out on purpose: the receiver's identity, the phone pairing, the private
+   * key of the TV's certificate and the MQTT password (the file is plain text),
+   * the last log and the probed Dolby/DTS type. */
+  var FLAG = /^[01]$/, WORD = /^[a-z-]{1,20}$/, LIGHT = /^[01],(100|60|30),[0-7]$/;
+  var SETTINGS = { eq: null, mqtt: null, receiverName: null, style: WORD, theme: WORD, fit: WORD, transition: WORD, 'discovery-profile': WORD,
+    meter: FLAG, burnin: FLAG, updates: FLAG, developer: FLAG, dlna: FLAG, lights: LIGHT, wled: LIGHT,
+    snapcast: /^[01](,[\d.:]{7,21})?$/, output: /^(pcm|(ac3|dts)-[24]\.1)$/, 'output-tuning': /^\d{1,5},\d{2,3},(ms|m|fine)(,-?\d{1,5}){0,8}$/ };
+  var reply = null, replyTimer = null;
+  function parsed(value) { try { return JSON.parse(value); } catch (ignore) { return null; } }
+  function validSetting(name, value) {
+    var v;
+    if (typeof value !== 'string' || value.length > 8192) return false;
+    if (name === 'receiverName') return global.AirTizenValidName(value);
+    if (SETTINGS[name]) return SETTINGS[name].test(value);
+    v = parsed(value);
+    return !!v && (name === 'eq' ? v.gains instanceof Array && v.gains.length === 32 : typeof v.on === 'boolean' && typeof v.broker === 'string');
+  }
+  function backup() {
+    var out = {}, name, value, v;
+    for (name in SETTINGS) {
+      value = localStorage.getItem('airtizen.' + name);
+      if (value === null || !validSetting(name, value)) continue;
+      if (name === 'mqtt') { v = parsed(value); delete v.pass; value = JSON.stringify(v); }
+      out[name] = value;
+    }
+    return out;
+  }
+  function write(values) {
+    var name;
+    for (name in SETTINGS) if (typeof values[name] === 'string') localStorage.setItem('airtizen.' + name, values[name]); else localStorage.removeItem('airtizen.' + name);
+  }
+  /* All or nothing: a wrong value changes no setting. What the file lacks goes back to its default. */
+  function restore(values) {
+    var name, old = {}, now = parsed(localStorage.getItem('airtizen.mqtt') || ''), mqtt, count = 0;
+    if (!values || typeof values !== 'object') return { ok: false, error: 'file' };
+    for (name in values) { if (!SETTINGS.hasOwnProperty(name) || !validSetting(name, values[name])) return { ok: false, error: 'file' }; count++; }
+    if (!count) return { ok: false, error: 'file' };
+    mqtt = values.mqtt && parsed(values.mqtt);
+    if (mqtt) { mqtt.pass = now && now.broker === mqtt.broker && now.user === mqtt.user ? now.pass : ''; values.mqtt = JSON.stringify(mqtt); }
+    for (name in SETTINGS) old[name] = localStorage.getItem('airtizen.' + name);
+    try { write(values); } catch (full) { try { write(old); } catch (ignore) {} return { ok: false, error: 'storage' }; }
+    /* Time for the phone to read the answer. Written once more: this page may have saved something since. */
+    setTimeout(function () { try { write(values); } catch (ignore) {} global.location.reload(); }, 3000);
+    return { ok: true, password: !!(mqtt && mqtt.on && mqtt.user && !mqtt.pass) };
+  }
+  /* One message from the phone: a speaker measurement to show, or a question with
+   * an id; its answer travels with the next picture of the controls. */
+  function message(m) {
+    var eq = global.AirTizenEq;
+    if (!m.id) { global.AirTizenTuning.plot(m); return; }
+    try {
+      if (m.backup) reply = { ok: true, version: $('app-version').textContent, settings: backup() };
+      else if (m.settings) reply = restore(m.settings);
+      else if (m.peq) reply = { ok: eq.importPoints(m.peq) };
+      else reply = { ok: !!m.undo && eq.undoImport() };
+    } catch (failed) { reply = { ok: false }; }
+    reply.id = m.id; clearTimeout(replyTimer); replyTimer = setTimeout(function () { reply = null; }, 10000);
+  }
   function save() {
     try { localStorage.setItem('airtizen.phone', on ? '1,' + token : '0'); } catch (ignore) {}
   }
@@ -73,7 +132,7 @@
       panels.push({ id: PANELS[k], title: head ? head.textContent : 'Now playing', controls: items });
     }
     var eq = global.AirTizenEq && global.AirTizenEq.state();
-    return JSON.stringify({ panels: panels, eq: eq ? { enabled: eq.enabled, preset: eq.preset, gains: eq.gains, mode: eq.mode } : null });
+    return JSON.stringify({ panels: panels, eq: eq ? { enabled: eq.enabled, preset: eq.preset, gains: eq.gains, mode: eq.mode } : null, reply: reply });
   }
   function press(id) {
     var band = /^eq\.(\d{1,2})\.(\d{1,3})$/.exec(id), dot = id.lastIndexOf('.'), root = $(id.slice(0, dot)), list, el;
@@ -94,7 +153,7 @@
       if (res && res.clicks) for (i = 0; i < res.clicks.length; i++) press(res.clicks[i]);
       /* A new sign-in code (too many wrong ones replace it): shown at once. */
       if (res && last && last.url && typeof res.code === 'string' && res.code !== last.code) { last.code = res.code; report(last); }
-      if (res && res.plot) request('GET', '/phone/plot', null, function (plot) { if (plot) global.AirTizenTuning.plot(plot); });
+      if (res && res.plot) request('GET', '/phone/plot', null, function (m) { if (m) message(m); });
       /* Reading every control costs the TV's one page thread (which also feeds
        * Dolby/DTS): only while a phone looks, or once so the first look finds it. */
       if (!sentUi || (res && (res.active || res.clicks.length))) {
