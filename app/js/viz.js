@@ -8,11 +8,148 @@
   var style = 'elegant', wanted = false, sent = null, sentAt = 0, heardAt = 0, raf = 0, idle = 0, odd = false;
   var colors = ['hsl(0,0%,94%)', 'hsl(0,0%,64%)'], angle = 0, spinAt = 0;
   var RANGE = 18, top = 24, peak = [], loud = 0, ref = 46;
+  /* Analog VU: needle position and speed per channel, the RMS it follows. */
+  var vuPos = [0, 0], vuSpeed = [0, 0], vuDb = [-99, -99], vuPeak = [0, 0], vuFace = null, vuGlass = null, vuAt = 0;
+  var vuHold = [-99, -99], vuHoldAt = [0, 0], vuRms = [-99, -99];
   for (i = 0; i < BANDS; i++) target[i] = level[i] = soft[i] = slow[i] = peak[i] = 0;
 
   var rafImpl = global.requestAnimationFrame || global.webkitRequestAnimationFrame || function (f) { return setTimeout(f, 33); };
   function nextFrame(f) { return rafImpl.call(global, f); }
-  function canvas() { return document.getElementById(style === 'vinyl' ? 'viz-ring' : 'viz'); }
+  function canvas() { return document.getElementById(style === 'vinyl' ? 'viz-ring' : style === 'vu' ? 'viz-amp' : 'viz'); }
+  /* Analog VU on an amplifier front. Scale in dB re 0 VU, 0 VU = -14 dBFS RMS
+   * with the AES-17 sine convention (+3 dB: a full-scale sine reads 0 dBFS), so
+   * a streaming master near -14 LUFS swings around 0. */
+  var VU_REF = -14 - 3, VU_ARC = 0.87; /* half the arc, radians */
+  var VU_MARKS = [[-40, 0], [-28, 0.12], [-20, 0.25], [-16, 0.37], [-12, 0.5], [-8, 0.63], [-4, 0.765], [0, 0.885], [4, 1]];
+  function vuDeflection(db) {
+    var k, a, b;
+    if (db <= -40) return Math.max(-0.035, (db + 40) / 400); /* rests just below -40 */
+    for (k = 1; k < VU_MARKS.length; k++) {
+      a = VU_MARKS[k - 1]; b = VU_MARKS[k];
+      if (db <= b[0]) return a[1] + (b[1] - a[1]) * (db - a[0]) / (b[0] - a[0]);
+    }
+    return Math.min(1.06, 1 + (db - 4) / 60);
+  }
+  /* Faceplate 760x330: two meter windows 330x210. */
+  var VU_W = 330, VU_H = 210, VU_X = [36, 394], VU_Y = 30;
+  function vuMeter(k) { var x0 = VU_X[k]; return { x0: x0, y0: VU_Y, cx: x0 + VU_W / 2, cy: VU_Y + VU_H + 28, r: 162 }; }
+  function vuAngle(pos) { return -Math.PI / 2 - VU_ARC + 2 * VU_ARC * pos; }
+  function rounded(ctx, x, y, w, h, r) {
+    ctx.beginPath(); ctx.moveTo(x + r, y); ctx.lineTo(x + w - r, y); ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r); ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h); ctx.lineTo(x + r, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r); ctx.lineTo(x, y + r); ctx.quadraticCurveTo(x, y, x + r, y); ctx.closePath();
+  }
+  function screw(ctx, x, y) {
+    var g = ctx.createRadialGradient(x - 2, y - 2, 1, x, y, 7); g.addColorStop(0, '#9a9a9e'); g.addColorStop(1, '#3a3a3e');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, 6.5, 0, 2 * Math.PI); ctx.fill();
+    ctx.strokeStyle = '#1a1a1c'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(x - 4, y + 2); ctx.lineTo(x + 4, y - 2); ctx.stroke();
+  }
+  function vuFaceCanvas(w, h) {
+    var c = document.createElement('canvas'), ctx, k, i, m, g, a, x, y, seed = 7, rnd, mark;
+    c.width = w; c.height = h; ctx = c.getContext('2d');
+    rnd = function () { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    /* Brushed black aluminium with a bevel. */
+    rounded(ctx, 0, 0, w, h, 18); ctx.fillStyle = '#1d1d20'; ctx.fill();
+    ctx.save(); rounded(ctx, 0, 0, w, h, 18); ctx.clip();
+    for (i = 0; i < 900; i++) { y = rnd() * h; ctx.fillStyle = rnd() < 0.5 ? 'rgba(255,255,255,' + (rnd() * 0.035).toFixed(3) + ')' : 'rgba(0,0,0,' + (rnd() * 0.12).toFixed(3) + ')'; ctx.fillRect(0, y, w, 1); }
+    g = ctx.createLinearGradient(0, 0, 0, h); g.addColorStop(0, 'rgba(255,255,255,0.10)'); g.addColorStop(0.08, 'rgba(255,255,255,0.02)'); g.addColorStop(0.9, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,0.35)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h); ctx.restore();
+    ctx.strokeStyle = 'rgba(255,255,255,0.14)'; ctx.lineWidth = 1; rounded(ctx, 0.5, 0.5, w - 1, h - 1, 18); ctx.stroke();
+    screw(ctx, 16, 16); screw(ctx, w - 16, 16); screw(ctx, 16, h - 16); screw(ctx, w - 16, h - 16);
+    for (k = 0; k < 2; k++) {
+      m = vuMeter(k);
+      /* Window: black bezel, warm dark face, vignette. */
+      rounded(ctx, m.x0 - 6, m.y0 - 6, VU_W + 12, VU_H + 12, 12); ctx.fillStyle = '#060606'; ctx.fill();
+      ctx.save(); rounded(ctx, m.x0, m.y0, VU_W, VU_H, 8); ctx.clip();
+      g = ctx.createRadialGradient(m.cx, m.y0 + VU_H * 0.55, 20, m.cx, m.y0 + VU_H * 0.55, VU_W * 0.7);
+      g.addColorStop(0, '#433d36'); g.addColorStop(0.7, '#2b2723'); g.addColorStop(1, '#171513');
+      ctx.fillStyle = g; ctx.fillRect(m.x0, m.y0, VU_W, VU_H);
+      /* Scale: cream arc to 0, red band from 0 to +4. */
+      ctx.lineWidth = 2.5; ctx.strokeStyle = '#e9e1cf'; ctx.beginPath(); ctx.arc(m.cx, m.cy, m.r, vuAngle(0), vuAngle(VU_MARKS[7][1])); ctx.stroke();
+      ctx.lineWidth = 7; ctx.strokeStyle = '#e8432c'; ctx.beginPath(); ctx.arc(m.cx, m.cy, m.r + 3.5, vuAngle(VU_MARKS[7][1]), vuAngle(1)); ctx.stroke();
+      ctx.lineCap = 'butt';
+      for (i = 0; i <= 44; i++) { /* minor ticks every dB step of the scale */
+        a = vuAngle(vuDeflection(-40 + i)); mark = (-40 + i) % 4 === 0 || i === 12;
+        if (i % 2 && i < 28) continue;
+        ctx.strokeStyle = -40 + i >= 0 ? '#e8432c' : '#e9e1cf'; ctx.lineWidth = mark ? 2.4 : 1.4;
+        ctx.beginPath(); ctx.moveTo(m.cx + Math.cos(a) * m.r, m.cy + Math.sin(a) * m.r);
+        ctx.lineTo(m.cx + Math.cos(a) * (m.r + (mark ? 12 : 7)), m.cy + Math.sin(a) * (m.r + (mark ? 12 : 7))); ctx.stroke();
+      }
+      ctx.font = 'bold 15px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      for (i = 0; i < VU_MARKS.length; i++) {
+        a = vuAngle(VU_MARKS[i][1]); ctx.fillStyle = VU_MARKS[i][0] >= 0 ? '#ff5a3c' : '#e9e1cf';
+        ctx.fillText((VU_MARKS[i][0] > 0 ? '+' : '') + VU_MARKS[i][0], m.cx + Math.cos(a) * (m.r + 25), m.cy + Math.sin(a) * (m.r + 25));
+      }
+      ctx.fillStyle = '#e9e1cf'; ctx.font = 'bold 19px sans-serif'; ctx.fillText('RMS', m.cx, m.y0 + VU_H - 64);
+      ctx.font = '11px sans-serif'; ctx.fillStyle = 'rgba(233,225,207,0.75)'; ctx.fillText('+3dB (AES-17)', m.cx, m.y0 + VU_H - 46);
+      ctx.restore();
+      /* Engraved channel name and peak lamp ring under the window. */
+      ctx.fillStyle = 'rgba(255,255,255,0.42)'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(k ? 'RIGHT' : 'LEFT', m.cx, m.y0 + VU_H + 26);
+      ctx.fillText('PEAK', m.x0 + VU_W - 34, m.y0 + VU_H + 26);
+      ctx.fillStyle = '#0b0b0b'; ctx.beginPath(); ctx.arc(m.x0 + VU_W - 34, m.y0 + VU_H + 48, 8, 0, 2 * Math.PI); ctx.fill();
+    }
+    ctx.textAlign = 'left'; ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.font = 'bold 18px sans-serif'; ctx.fillText('AirTizen', 40, h - 34);
+    ctx.fillStyle = 'rgba(255,255,255,0.3)'; ctx.font = '10px sans-serif'; ctx.fillText('STEREO  VU  METER', 40, h - 16);
+    return c;
+  }
+  /* Glass over each window, drawn after the needles. */
+  function vuGlassCanvas(w, h) {
+    var c = document.createElement('canvas'), ctx, k, m, g;
+    c.width = w; c.height = h; ctx = c.getContext('2d');
+    for (k = 0; k < 2; k++) {
+      m = vuMeter(k);
+      ctx.save(); rounded(ctx, m.x0, m.y0, VU_W, VU_H, 8); ctx.clip();
+      g = ctx.createLinearGradient(m.x0, m.y0, m.x0 + VU_W * 0.6, m.y0 + VU_H);
+      g.addColorStop(0, 'rgba(255,255,255,0.10)'); g.addColorStop(0.45, 'rgba(255,255,255,0.03)'); g.addColorStop(0.46, 'rgba(255,255,255,0)');
+      ctx.fillStyle = g; ctx.fillRect(m.x0, m.y0, VU_W, VU_H);
+      ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.lineWidth = 6; rounded(ctx, m.x0, m.y0, VU_W, VU_H, 8); ctx.stroke(); /* inner shadow */
+      ctx.restore();
+    }
+    return c;
+  }
+  /* Needle ballistics of a VU meter: 300 ms to 99%, about 1.5% overshoot
+   * (second order, natural 15 rad/s, damping 0.81). */
+  function vuSettle() {
+    var now = Date.now(), dt = Math.min(0.1, Math.max(0.001, (now - (vuAt || now - 33)) / 1000)), k, s, n = 4, target, moving = 0;
+    vuAt = now;
+    for (k = 0; k < 2; k++) {
+      target = vuDb[k] <= -90 ? 0 : vuDeflection(vuDb[k] - VU_REF);
+      for (s = 0; s < n; s++) {
+        vuSpeed[k] += (225 * (target - vuPos[k]) - 2 * 0.81 * 15 * vuSpeed[k]) * dt / n;
+        vuPos[k] += vuSpeed[k] * dt / n;
+      }
+      if (vuPos[k] < 0) { vuPos[k] = 0; vuSpeed[k] = 0; }
+      if (vuPos[k] > 0.002 || Math.abs(vuSpeed[k]) > 0.002) moving = 1;
+    }
+    return moving;
+  }
+  function vuText(db) { return db <= -60 ? '-inf' : (db > 0 ? '+' : '') + db.toFixed(1); }
+  function vu(ctx, w, h) {
+    var k, m, a, now = Date.now(), len;
+    if (!vuFace) { vuFace = vuFaceCanvas(w, h); vuGlass = vuGlassCanvas(w, h); }
+    ctx.drawImage(vuFace, 0, 0);
+    for (k = 0; k < 2; k++) {
+      m = vuMeter(k); a = vuAngle(vuPos[k]); len = m.r + 8;
+      ctx.save(); rounded(ctx, m.x0, m.y0, VU_W, VU_H, 8); ctx.clip();
+      /* Readouts: RMS (AES-17) left, peak held for a second right, in dBFS. */
+      ctx.fillStyle = '#e9e1cf'; ctx.font = 'bold 22px sans-serif'; ctx.textBaseline = 'middle';
+      ctx.textAlign = 'left'; ctx.fillText(vuText(vuRms[k]), m.x0 + 14, m.y0 + VU_H - 20);
+      ctx.textAlign = 'right'; ctx.fillText(vuText(vuHold[k]), m.x0 + VU_W - 14, m.y0 + VU_H - 20);
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.lineWidth = 4.5; ctx.beginPath(); /* needle shadow */
+      ctx.moveTo(m.cx + 5, m.cy + 4); ctx.lineTo(m.cx + 5 + Math.cos(a) * len, m.cy + 7 + Math.sin(a) * len); ctx.stroke();
+      ctx.strokeStyle = '#f3ecdb'; ctx.lineWidth = 2.4; ctx.beginPath();
+      ctx.moveTo(m.cx, m.cy); ctx.lineTo(m.cx + Math.cos(a) * len, m.cy + Math.sin(a) * len); ctx.stroke();
+      ctx.restore();
+      /* Peak lamp: half a second at -1 dBFS and above. */
+      if (now - vuPeak[k] < 500) {
+        ctx.fillStyle = '#ff3b22'; ctx.beginPath(); ctx.arc(m.x0 + VU_W - 34, m.y0 + VU_H + 48, 6, 0, 2 * Math.PI); ctx.fill();
+        ctx.fillStyle = 'rgba(255,60,34,0.25)'; ctx.beginPath(); ctx.arc(m.x0 + VU_W - 34, m.y0 + VU_H + 48, 12, 0, 2 * Math.PI); ctx.fill();
+      }
+    }
+    ctx.drawImage(vuGlass, 0, 0);
+  }
   function module(message) {
     var m = document.querySelector('#receiver-module embed');
     if (m && typeof m.postMessage === 'function') m.postMessage(message);
@@ -100,20 +237,23 @@
      * scale-up softens their edges (the TV canvas does not antialias paths)
      * and the ring uploads a quarter of the pixels (0.9 instead of 3.7 MB a frame). */
     w = style === 'dual' ? 410 : style === 'vinyl' ? 480 : 820;
-    if (el.width !== w) { el.width = w; el.height = style === 'dual' ? 36 : style === 'vinyl' ? 480 : 72; }
+    if (style === 'vu') w = 760;
+    h = style === 'dual' ? 36 : style === 'vinyl' ? 480 : style === 'vu' ? 330 : 72;
+    if (el.width !== w || el.height !== h) { el.width = w; el.height = h; }
     ctx = el.getContext('2d'); h = el.height;
     ctx.clearRect(0, 0, w, h);
     played = Math.round(Math.max(0, Math.min(1, api.progress())) * w);
     if (style === 'bars') bars(ctx, w, h, played);
     else if (style === 'dual') dual(ctx, w, h, played);
     else if (style === 'vinyl') ring(ctx, w, h);
+    else if (style === 'vu') vu(ctx, w, h);
   }
   function frame() {
     raf = 0;
     if (!wanted || style === 'elegant') return;
     odd = !odd;
     if (odd) { raf = nextFrame(frame); return; } /* 30 fps on a 60 Hz panel */
-    var moving = settle();
+    var moving = style === 'vu' ? vuSettle() : settle();
     draw();
     if (style === 'vinyl' && spin()) moving = true;
     /* Silent or paused: redraw twice a second so the progress still advances. */
@@ -127,8 +267,8 @@
   function meterShow(tail) {
     var parts = tail ? tail.split(',') : [], k, el, db, now = Date.now(), peak = -99, txt;
     for (k = 0; k < 2; k++) {
-      db = parts.length === 3 ? Math.max(-99, Number(parts[k]) / 10) : -99;
-      meterDb[k] = parts.length === 3 ? Math.max(db, meterDb[k] - 1) : -99;
+      db = parts.length >= 3 ? Math.max(-99, Number(parts[k]) / 10) : -99;
+      meterDb[k] = parts.length >= 3 ? Math.max(db, meterDb[k] - 1) : -99;
       if (meterDb[k] > peak) peak = meterDb[k];
       el = document.getElementById(k ? 'out-meter-r' : 'out-meter-l');
       if (el) { el.style.webkitTransform = el.style.transform = 'scaleX(' + Math.max(0, 1 + meterDb[k] / 60).toFixed(3) + ')'; el.className = db >= -0.1 ? 'clip' : ''; }
@@ -144,6 +284,16 @@
       var k, raw = [], loudest = 0, v, gain;
       heardAt = Date.now();
       if (meter) meterShow(line.split('|')[1]);
+      if (style === 'vu') {
+        var tail = (line.split('|')[1] || '').split(',');
+        for (k = 0; k < 2; k++) {
+          vuDb[k] = tail.length >= 5 ? Number(tail[3 + k]) / 10 : -99;
+          vuRms[k] = vuDb[k] <= -90 ? -99 : vuDb[k] + 3; /* AES-17 */
+          v = tail.length >= 5 ? Number(tail[k]) / 10 : -99;
+          if (v >= vuHold[k] || heardAt - vuHoldAt[k] > 1000) { vuHold[k] = v; vuHoldAt[k] = heardAt; }
+          if (v >= -1) vuPeak[k] = heardAt;
+        }
+      }
       for (k = 0; k < BANDS; k++) { raw[k] = Math.max(0, Math.min(63, line.charCodeAt(k) - 48)) || 0; if (raw[k] > loudest) loudest = raw[k]; }
       /* Levels are ~1 dB steps. Each band shows the top 18 dB below its own
        * slowly falling peak (3 dB/s), so bass, mids and highs all swing the

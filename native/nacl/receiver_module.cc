@@ -55,7 +55,7 @@ class AudioHost {
     }
     return rate_ && airtizen_audio_queue_levels(&queue_,rate_,levels);
   }
-  size_t Meter(int peak[2],int *rms){return airtizen_audio_queue_meter(&queue_,peak,rms);}
+  size_t Meter(int peak[2],int rms[3]){return airtizen_audio_queue_meter(&queue_,peak,rms);}
   void MeterFeed(const int16_t *stereo,size_t frames){airtizen_audio_queue_meter_feed(&queue_,stereo,frames);}
   unsigned long Underruns(){pthread_mutex_lock(&queue_.mutex);unsigned long n=(unsigned long)queue_.underruns;pthread_mutex_unlock(&queue_.mutex);return n;}
   void Close(){pthread_mutex_lock(&mutex_);opened_=false;airtizen_audio_queue_close(&queue_);pthread_mutex_unlock(&mutex_);}
@@ -163,13 +163,13 @@ class ReceiverInstance:public pp::Instance {
     if(result==PP_ERROR_ABORTED)return;
     if(!levels_on_){levels_loop_=false;return;}
     uint8_t levels[AIRTIZEN_LEVEL_BANDS];char text[16+AIRTIZEN_LEVEL_BANDS+40]="airtizen-levels:";
-    int peak[2],rms;
+    int peak[2],rms[3];
     bool lit=audio_.Levels(levels)!=0;
-    audio_.Meter(peak,&rms); /* read every time: the meter covers the last 50 ms */
+    audio_.Meter(peak,rms); /* read every time: the meter covers the last 50 ms */
     if(lit || levels_lit_) {
       for(int k=0;k<AIRTIZEN_LEVEL_BANDS;++k)text[16+k]=static_cast<char>('0'+(lit?levels[k]:0));
-      /* Output meter after EQ and volume: "|left,right,rms" in tenths of dBFS. */
-      if(lit)snprintf(text+16+AIRTIZEN_LEVEL_BANDS,40,"|%d,%d,%d",peak[0],peak[1],rms);
+      /* Output meter after EQ and volume, tenths of dBFS: "|peak left,peak right,rms,rms left,rms right". */
+      if(lit)snprintf(text+16+AIRTIZEN_LEVEL_BANDS,40,"|%d,%d,%d,%d,%d",peak[0],peak[1],rms[0],rms[1],rms[2]);
       else text[16+AIRTIZEN_LEVEL_BANDS]=0;
       PostMessage(pp::Var(text));
     }

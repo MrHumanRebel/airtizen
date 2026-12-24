@@ -375,6 +375,12 @@ body.menu-open #shell *, body.menu-open #shell *:before, body.menu-open #shell *
 /* ---------- Styles: Elegant Android Auto (default), Dual Colour, Modern Bars, Vinyl ---------- */
 #viz { display:none; margin-top:40px; width:820px; height:72px; }
 .style-dual #viz, .style-bars #viz { display:block; }
+/* Analog VU: the cover on top of an amplifier front with two meters. */
+#amp { display:none; position:absolute; left:130px; top:610px; width:760px; height:330px; box-shadow:0 30px 70px rgba(0,0,0,.6); border-radius:18px; }
+#viz-amp { width:760px; height:330px; display:block; }
+.style-vu #amp { display:block; }
+.style-vu .art-wrap { left:290px; top:110px; width:440px; height:440px; }
+.style-vu #cover-art, .style-vu #cover-prev, .style-vu .art-shine { width:440px; height:440px; }
 .style-dual .progress, .style-bars .progress { display:none; }
 .style-dual .times, .style-bars .times { margin-top:12px; }
 .style-expand .music-copy, .style-vinyl .music-copy { left:1000px; }

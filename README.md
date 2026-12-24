@@ -61,15 +61,15 @@ Send each coin only on the network listed next to it.
 
 ### Now Playing styles
 
-Five styles, chosen in **Settings → Style**. The visualizers react to the music itself, measured before EQ and volume.
+Six styles, chosen in **Settings → Style**. The visualizers react to the music itself, measured before EQ and volume; Analog VU puts the cover above an amplifier front with two needle meters: output per channel (after EQ and volume), real VU ballistics (300 ms, slight overshoot), 0 = −14 dBFS RMS (AES-17), RMS and peak-hold readouts, and peak lamps at −1 dBFS.
 
 | Elegant Android Auto (default) | Dual Colour |
 |---|---|
 | <img src="docs/screenshots/now-playing.jpg" alt="Elegant Android Auto style with wave progress" width="440"> | <img src="docs/screenshots/style-dual.jpg" alt="Dual Colour style with an artwork-coloured visualizer" width="440"> |
 | **Vinyl Expand** | **Modern Bars** |
 | <img src="docs/screenshots/style-expand.jpg" alt="Vinyl Expand style with the record out of its sleeve" width="440"> | <img src="docs/screenshots/style-bars.jpg" alt="Modern Bars style with a bar visualizer" width="440"> |
-| **Vinyl** | |
-| <img src="docs/screenshots/style-vinyl.jpg" alt="Vinyl style with a ring visualizer around a spinning record" width="440"> | |
+| **Vinyl** | **Analog VU** |
+| <img src="docs/screenshots/style-vinyl.jpg" alt="Vinyl style with a ring visualizer around a spinning record" width="440"> | <img src="docs/screenshots/style-vu.jpg" alt="Analog VU style: the cover above an amplifier front with two needle meters" width="440"> |
 
 ### Home and menus
 

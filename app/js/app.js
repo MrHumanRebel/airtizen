@@ -6,7 +6,7 @@
   var artwork = -1, ambientFront = 'ambient-a', hideTimer, nowVisible = false;
   var progress = { pos: 0, dur: 0, at: 0, playing: false, visible: false, key: '' };
   var LOGO = 'assets/airtizen-logo.svg';
-  var style = 'elegant', theme = 'dark', STYLES = ['elegant', 'dual', 'expand', 'bars', 'vinyl'];
+  var style = 'elegant', theme = 'dark', STYLES = ['elegant', 'dual', 'expand', 'bars', 'vinyl', 'vu'];
 
   function $(id) { return document.getElementById(id); }
   /* Weak TV CPUs: never touch the DOM when nothing changed. */

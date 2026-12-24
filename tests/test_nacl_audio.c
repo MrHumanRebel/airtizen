@@ -63,21 +63,21 @@ int main(void){
         {
             /* Output meter: after a read resets it, a full-scale tone reads
              * 0.0 dBFS peak and -3.0 dBFS RMS; a second read finds nothing new. */
-            int peak[2],rms;static int16_t full[512*2];unsigned j;
-            airtizen_audio_queue_meter(&q,peak,&rms);
+            int peak[2],rms[3];static int16_t full[512*2];unsigned j;
+            airtizen_audio_queue_meter(&q,peak,rms);
             for(j=0;j<512;++j)full[j*2]=full[j*2+1]=(int16_t)(32767*sin(2*3.14159265*1000*j/44100.0));
             airtizen_audio_queue_write(&q,full,sizeof(full));airtizen_audio_queue_render(&q,sink,sizeof(full));
-            assert(airtizen_audio_queue_meter(&q,peak,&rms)==512 && peak[0]>=-1 && peak[1]>=-1 && rms>=-32 && rms<=-28);
-            assert(airtizen_audio_queue_meter(&q,peak,&rms)==0);
+            assert(airtizen_audio_queue_meter(&q,peak,rms)==512 && peak[0]>=-1 && peak[1]>=-1 && rms[0]>=-32 && rms[0]<=-28 && rms[1]==rms[0] && rms[2]==rms[0]);
+            assert(airtizen_audio_queue_meter(&q,peak,rms)==0);
             /* A bitstream plays: the meter reads what was fed (half scale), not the bursts. */
             for(j=0;j<512*2;++j)full[j]=16384;
             airtizen_audio_queue_meter_feed(&q,full,512);
             for(j=0;j<512*2;++j)full[j]=32767;
             airtizen_audio_queue_write(&q,full,sizeof(full));airtizen_audio_queue_render(&q,sink,sizeof(full));
-            assert(airtizen_audio_queue_meter(&q,peak,&rms)==512 && peak[0]==-60 && rms==-60);
+            assert(airtizen_audio_queue_meter(&q,peak,rms)==512 && peak[0]==-60 && rms[0]==-60 && rms[1]==-60);
             airtizen_audio_queue_meter_feed(&q,NULL,0);
             airtizen_audio_queue_write(&q,full,sizeof(full));airtizen_audio_queue_render(&q,sink,sizeof(full));
-            assert(airtizen_audio_queue_meter(&q,peak,&rms)==512 && peak[0]==0);
+            assert(airtizen_audio_queue_meter(&q,peak,rms)==512 && peak[0]==0);
         }
         airtizen_audio_queue_close(&q);
         assert(!airtizen_audio_queue_levels(&q,44100,levels));

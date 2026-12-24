@@ -474,6 +474,30 @@ class GUI(unittest.TestCase):
             self.assertLessEqual(box['y']+box['height'],1080)
         self.assertIsNone(self.ui.evaluate('window.injected'))
 
+    def test_analog_vu_fits_now_playing(self):
+        """Analog VU: the cover above an amplifier front with two meters."""
+        with urllib.request.urlopen('http://127.0.0.1:45110/status') as response:
+            data=json.load(response)
+        data['status'].update(connected=True,device='iPhone',audio='playing',codec='ALAC',rate='44100')
+        data['nowPlaying']={'title':'Track','artist':'Artist','album':'Album','artwork':0,'positionSamples':44100*60,'durationSamples':44100*200}
+        self.page.route('http://127.0.0.1:45110/status*',lambda route:route.fulfill(status=200,content_type='application/json',headers={'Access-Control-Allow-Origin':'null'},body=json.dumps(data)))
+        self.open_panel('#settings-action')
+        self.ui.locator('#style-vu').click()
+        expect(self.ui.locator('#style-vu')).to_have_attribute('aria-pressed','true')
+        self.page.mouse.click(1910,1070)
+        expect(self.ui.locator('#sidebar')).to_have_attribute('aria-hidden','true')
+        expect(self.ui.locator('#now')).to_be_visible()
+        expect(self.ui.locator('#viz-amp')).to_be_visible()
+        expect(self.ui.locator('#viz')).to_be_hidden()
+        # Levels with left louder than right: the left needle swings further.
+        self.ui.evaluate("""() => { var line = new Array(33).join('N'); window.vuFeed = setInterval(function () { AirTizenViz.levels(line + '|-5,-30,-160,-160,-260'); }, 50); }""")
+        self.ui.wait_for_timeout(1200)
+        self.ui.evaluate('clearInterval(window.vuFeed)')
+        amp=self.ui.locator('#viz-amp').bounding_box(); art=self.ui.locator('.art-wrap').bounding_box()
+        self.assertEqual((round(amp['width']),round(amp['height'])),(760,330))
+        self.assertLessEqual(art['y']+art['height'],amp['y'])  # the cover sits above the meters
+        self.assertLessEqual(amp['y']+amp['height'],1080); self.assertLessEqual(amp['x']+amp['width'],self.ui.locator('.music-copy').bounding_box()['x'])
+
     def test_now_playing_progress_moves_smoothly(self):
         with urllib.request.urlopen('http://127.0.0.1:45110/status') as response:
             data=json.load(response)
