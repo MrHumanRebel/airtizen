@@ -1,8 +1,7 @@
-AirTizen 2.5.9
+AirTizen 2.5.10
 
-- Dolby Digital / DTS: the TV's player now opens the stream, so the decoder gets sound.
-- Your own EQ curve is kept as Custom when you try a preset.
-- AirTizen Remote: new glass design and a 32-band graphic EQ drawn with a finger.
-- Now Playing badges no longer touch when they wrap.
+- Dolby Digital: three packings (AC-3, AC-3 in MP4, E-AC-3) are tried until the TV's player plays one; the one that works is remembered.
+- AirTizen Remote: grouped controls with check marks and steppers, nothing wider than the screen, taps no longer lost.
+- Graphic EQ on the phone: tap a band, slide up or down, double-tap for 0 dB; arrows and −/+ for fine steps.
 
 Installation: see the README.
