@@ -1,6 +1,7 @@
 /* Now Playing visualizers. The receiver sends 32 band levels ~20 times a
  * second only while one is on screen; one canvas is drawn at 30 fps, and
- * nothing runs when it is hidden, silent or under the menu. ES5 only. */
+ * nothing runs when it is hidden, silent or under the menu. The amplifier and
+ * the record are drawn once; only needles and label move, as layers. ES5 only. */
 (function (global) {
   'use strict';
   var BANDS = 32, target = [], level = [], soft = [], slow = [], i;
@@ -9,13 +10,13 @@
   var colors = ['hsl(0,0%,94%)', 'hsl(0,0%,64%)'], angle = 0, spinAt = 0;
   var RANGE = 18, top = 24, peak = [], loud = 0, ref = 46;
   /* Analog VU: needle position and speed per channel, the RMS it follows. */
-  var vuPos = [0, 0], vuSpeed = [0, 0], vuDb = [-99, -99], vuPeak = [0, 0], vuFace = null, vuGlass = null, vuAt = 0;
-  var vuHold = [-99, -99], vuHoldAt = [0, 0], vuRms = [-99, -99];
+  var vuPos = [0, 0], vuSpeed = [0, 0], vuDb = [-99, -99], vuPeak = [0, 0], vuDrawn = false, vuAt = 0, vuTimer = 0, vuLabel = ['', ''], discSize = 0;
+  var vuHold = [-99, -99], vuHoldAt = [0, 0];
   for (i = 0; i < BANDS; i++) target[i] = level[i] = soft[i] = slow[i] = peak[i] = 0;
 
   var rafImpl = global.requestAnimationFrame || global.webkitRequestAnimationFrame || function (f) { return setTimeout(f, 33); };
   function nextFrame(f) { return rafImpl.call(global, f); }
-  function canvas() { return document.getElementById(style === 'vinyl' ? 'viz-ring' : style === 'vu' ? 'viz-amp' : 'viz'); }
+  function canvas() { return document.getElementById(style === 'vinyl' ? 'viz-ring' : 'viz'); }
   /* Analog VU on an amplifier front. Scale in dB re 0 VU, 0 VU = -14 dBFS RMS
    * with the AES-17 sine convention (+3 dB: a full-scale sine reads 0 dBFS), so
    * a streaming master near -14 LUFS swings around 0. */
@@ -45,14 +46,35 @@
     var i; ctx.textAlign = 'left';
     for (i = 0; i < text.length; i++) { ctx.fillText(text.charAt(i), x, y); x += ctx.measureText(text.charAt(i)).width + gap; }
   }
-  function vuFaceCanvas(w, h) {
-    var c = document.createElement('canvas'), ctx, k, i, m, g, a, x, y, seed = 7, rnd, db, major, label;
-    c.width = w; c.height = h; ctx = c.getContext('2d');
-    rnd = function () { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  /* Draws at double size and scales down once: the TV canvas does not
+   * antialias paths, this does it for the still parts. */
+  function still(target, w, h, paint) {
+    var c = document.createElement('canvas'), ctx = c.getContext('2d');
+    c.width = 2 * w; c.height = 2 * h; ctx.scale(2, 2); paint(ctx, w, h);
+    target.width = w; target.height = h; target.getContext('2d').drawImage(c, 0, 0, w, h);
+  }
+  function random() { var seed = 7; return function () { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }; }
+  function screw(ctx, x, y, turn) {
+    var g = ctx.createLinearGradient(x - 5, y - 6, x + 5, y + 6), k;
+    ctx.fillStyle = 'rgba(0,0,0,0.65)'; ctx.beginPath(); ctx.arc(x, y, 7.5, 0, 7); ctx.fill();
+    g.addColorStop(0, '#77777c'); g.addColorStop(0.5, '#3c3c40'); g.addColorStop(1, '#1b1b1d');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, 6, 0, 7); ctx.fill();
+    ctx.fillStyle = '#08080a'; ctx.beginPath(); /* hexagon socket */
+    for (k = 0; k < 6; k++) ctx.lineTo(x + Math.cos(turn + k * Math.PI / 3) * 3, y + Math.sin(turn + k * Math.PI / 3) * 3);
+    ctx.closePath(); ctx.fill();
+  }
+  function vuPaint(ctx, w, h) {
+    var k, i, m, g, a, x, y, rnd = random(), db, major, label;
     /* Top face in perspective: darker towards the back, a fine bright front edge. */
     g = ctx.createLinearGradient(0, 0, 0, VU_TOP); g.addColorStop(0, '#111113'); g.addColorStop(1, '#26262a');
     ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(30, 0); ctx.lineTo(w - 30, 0); ctx.quadraticCurveTo(w - 18, 0, w - 10, VU_TOP - 6);
     ctx.lineTo(w - 4, VU_TOP); ctx.lineTo(4, VU_TOP); ctx.lineTo(10, VU_TOP - 6); ctx.quadraticCurveTo(18, 0, 30, 0); ctx.closePath(); ctx.fill();
+    /* Ventilation slits on both sides of the slot. */
+    for (i = 0; i < 9; i++) for (k = 0; k < 2; k++) {
+      x = k ? w - 44 - i * 9 : 44 + i * 9; y = (k ? 1 : -1) * 3;
+      ctx.lineCap = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = '#040405'; ctx.beginPath(); ctx.moveTo(x - y, 8); ctx.lineTo(x, 22); ctx.stroke();
+      ctx.lineWidth = 0.7; ctx.strokeStyle = 'rgba(255,255,255,0.12)'; ctx.beginPath(); ctx.moveTo(x - y + 2, 8); ctx.lineTo(x + 2, 22); ctx.stroke();
+    }
     /* Recessed slot: black inside, a lit lower lip. */
     g = ctx.createLinearGradient(0, 11, 0, 21); g.addColorStop(0, '#000'); g.addColorStop(0.6, '#050505'); g.addColorStop(1, '#1a1a1c');
     ctx.fillStyle = g; rounded(ctx, 140, 11, 480, 10, 5); ctx.fill();
@@ -68,21 +90,42 @@
     ctx.restore();
     g = ctx.createLinearGradient(0, 0, w, 0); g.addColorStop(0, 'rgba(255,255,255,0.04)'); g.addColorStop(0.5, 'rgba(255,255,255,0.28)'); g.addColorStop(1, 'rgba(255,255,255,0.04)');
     ctx.fillStyle = g; ctx.fillRect(4, VU_TOP, w - 8, 1); /* the chamfer catches the light */
+    ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(4, VU_TOP + 1, w - 8, 0.7);
+    /* A milled line around the plate, and the four screws that hold it. */
+    ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(0,0,0,0.55)'; rounded(ctx, 8.5, VU_TOP + 7.5, w - 17, VU_FRONT - VU_TOP - 15, 12); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,0.07)'; rounded(ctx, 9.5, VU_TOP + 8.5, w - 19, VU_FRONT - VU_TOP - 17, 11); ctx.stroke();
+    screw(ctx, 22, VU_TOP + 21, 0.3); screw(ctx, w - 22, VU_TOP + 21, 0.9); screw(ctx, 22, VU_FRONT - 21, 0.7); screw(ctx, w - 22, VU_FRONT - 21, 0.1);
     for (k = 0; k < 2; k++) {
       m = vuMeter(k);
       /* Recessed window: dark bezel, shadow on top, a hairline of light below. */
       rounded(ctx, m.x0 - 7, m.y0 - 7, VU_W + 14, VU_H + 14, 12); ctx.fillStyle = '#070708'; ctx.fill();
-      ctx.strokeStyle = 'rgba(255,255,255,0.07)'; ctx.lineWidth = 1; rounded(ctx, m.x0 - 7.5, m.y0 - 7.5, VU_W + 15, VU_H + 15, 12); ctx.stroke();
+      /* The bezel's bevel: dark above, light below, and a thin polished inner frame. */
+      g = ctx.createLinearGradient(0, m.y0 - 8, 0, m.y0 + VU_H + 8); g.addColorStop(0, 'rgba(0,0,0,0.9)'); g.addColorStop(0.5, 'rgba(255,255,255,0.07)'); g.addColorStop(1, 'rgba(255,255,255,0.3)');
+      ctx.strokeStyle = g; ctx.lineWidth = 1.2; rounded(ctx, m.x0 - 7.5, m.y0 - 7.5, VU_W + 15, VU_H + 15, 12); ctx.stroke();
+      g = ctx.createLinearGradient(m.x0, m.y0, m.x0 + VU_W, m.y0 + VU_H); g.addColorStop(0, '#6d6860'); g.addColorStop(0.3, '#2b2926'); g.addColorStop(0.7, '#3a3733'); g.addColorStop(1, '#7d776c');
+      ctx.strokeStyle = g; ctx.lineWidth = 1.5; rounded(ctx, m.x0 - 1.5, m.y0 - 1.5, VU_W + 3, VU_H + 3, 8); ctx.stroke();
       ctx.save(); rounded(ctx, m.x0, m.y0, VU_W, VU_H, 7); ctx.clip();
       /* Warm backlit face. */
       g = ctx.createRadialGradient(m.cx, m.y0 + VU_H * 0.95, 10, m.cx, m.y0 + VU_H * 0.7, VU_W * 0.62);
       g.addColorStop(0, '#5b4a35'); g.addColorStop(0.45, '#3a3128'); g.addColorStop(1, '#16130f');
       ctx.fillStyle = g; ctx.fillRect(m.x0, m.y0, VU_W, VU_H);
+      for (i = 0; i < 2600; i++) { ctx.fillStyle = rnd() < 0.5 ? 'rgba(255,240,210,0.035)' : 'rgba(0,0,0,0.06)'; ctx.fillRect(m.x0 + rnd() * VU_W, m.y0 + rnd() * VU_H, 1, 1); } /* paper */
       ctx.lineCap = 'butt';
+      /* Mirror band under the scale, as on laboratory meters, and a second scale in percent of 0 VU. */
+      g = ctx.createLinearGradient(m.x0, 0, m.x0 + VU_W, 0); g.addColorStop(0, 'rgba(210,205,195,0.10)'); g.addColorStop(0.45, 'rgba(235,230,220,0.34)'); g.addColorStop(1, 'rgba(210,205,195,0.10)');
+      ctx.lineWidth = 5; ctx.strokeStyle = g; ctx.beginPath(); ctx.arc(m.cx, m.cy, m.r - 6, vuAngle(0), vuAngle(1)); ctx.stroke();
+      ctx.lineWidth = 0.8; ctx.strokeStyle = 'rgba(236,227,207,0.5)'; ctx.beginPath(); ctx.arc(m.cx, m.cy, m.r - 14, vuAngle(0), vuAngle(VU_MARKS[7][1])); ctx.stroke();
+      ctx.font = '300 8px "Helvetica Neue", Helvetica, Arial, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = 'rgba(236,227,207,0.6)';
+      for (i = 0; i <= 10; i++) {
+        label = i === 1 || i === 2 || i === 4 || i === 6 || i === 10; y = label ? 5 : 3;
+        a = vuAngle(i ? vuDeflection(20 * Math.log(i / 10) / Math.LN10) : 0);
+        ctx.beginPath(); ctx.moveTo(m.cx + Math.cos(a) * (m.r - 14), m.cy + Math.sin(a) * (m.r - 14)); ctx.lineTo(m.cx + Math.cos(a) * (m.r - 14 - y), m.cy + Math.sin(a) * (m.r - 14 - y)); ctx.stroke();
+        if (label) ctx.fillText(i * 10, m.cx + Math.cos(a) * (m.r - 26), m.cy + Math.sin(a) * (m.r - 26));
+      }
       ctx.lineWidth = 1.4; ctx.strokeStyle = '#ece3cf'; ctx.beginPath(); ctx.arc(m.cx, m.cy, m.r, vuAngle(0), vuAngle(VU_MARKS[7][1])); ctx.stroke();
       ctx.lineWidth = 5; ctx.strokeStyle = '#e0412a'; ctx.beginPath(); ctx.arc(m.cx, m.cy, m.r + 2.5, vuAngle(VU_MARKS[7][1]), vuAngle(1)); ctx.stroke();
       for (db = -40; db <= 4; db++) {
-        major = db % 4 === 0 || db === -40; if (!major && db < -20 && db % 2) continue;
+        major = db % 4 === 0; if (!major && (db > 0 || (db < -20 && db % 2))) continue;
         a = vuAngle(vuDeflection(db));
         ctx.strokeStyle = db > 0 ? '#e0412a' : '#ece3cf'; ctx.lineWidth = major ? 1.6 : 0.9;
         ctx.beginPath(); ctx.moveTo(m.cx + Math.cos(a) * (m.r + 1), m.cy + Math.sin(a) * (m.r + 1));
@@ -100,11 +143,12 @@
     }
     /* Engraved legend with hairline dividers. */
     ctx.textBaseline = 'middle'; ctx.strokeStyle = 'rgba(255,255,255,0.13)'; ctx.lineWidth = 1;
-    [250, 506, 632].forEach(function (lx) { ctx.beginPath(); ctx.moveTo(lx + 0.5, 236); ctx.lineTo(lx + 0.5, 276); ctx.stroke(); });
+    [250, 497, 619].forEach(function (lx) { ctx.beginPath(); ctx.moveTo(lx + 0.5, 236); ctx.lineTo(lx + 0.5, 276); ctx.stroke(); });
+    ctx.fillStyle = 'rgba(0,0,0,0.8)'; ctx.font = '300 22px "Helvetica Neue", Helvetica, Arial, sans-serif'; spaced(ctx, 'AirTizen', 62, 255, 2.5); /* engraved: shadow above */
     ctx.fillStyle = 'rgba(255,255,255,0.82)'; ctx.font = '300 22px "Helvetica Neue", Helvetica, Arial, sans-serif'; spaced(ctx, 'AirTizen', 62, 256, 2.5);
     ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.font = '300 11px "Helvetica Neue", Helvetica, Arial, sans-serif'; spaced(ctx, 'STEREO VU METER', 286, 256, 3);
     ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(255,255,255,0.55)';
-    ctx.fillText('LEFT', 569, 245); ctx.fillText('RIGHT', 694, 245);
+    ctx.fillText('LEFT', 558, 245); ctx.fillText('RIGHT', 680, 245);
     /* Round metal feet and a soft contact shadow (no glow). */
     for (k = 0; k < 2; k++) {
       x = k ? w - 120 : 120;
@@ -112,29 +156,38 @@
       ctx.fillStyle = g; ctx.fillRect(x - 80, VU_FRONT, 160, h - VU_FRONT);
       g = ctx.createLinearGradient(x - 46, 0, x + 46, 0); g.addColorStop(0, '#0c0c0d'); g.addColorStop(0.35, '#3a3a3e'); g.addColorStop(0.6, '#2a2a2d'); g.addColorStop(1, '#0c0c0d');
       ctx.fillStyle = g; rounded(ctx, x - 46, VU_FRONT, 92, 16, 8); ctx.fill();
+      ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(x - 46, VU_FRONT, 92, 2);
+      g = ctx.createLinearGradient(x - 46, 0, x + 46, 0); g.addColorStop(0, 'rgba(255,255,255,0.05)'); g.addColorStop(0.35, 'rgba(255,255,255,0.45)'); g.addColorStop(1, 'rgba(255,255,255,0.05)');
+      ctx.fillStyle = g; ctx.fillRect(x - 45, VU_FRONT + 6, 90, 1.2); /* polished ring */
     }
-    return c;
   }
-  /* Glass over each window, drawn after the needles. */
-  function vuGlassCanvas(w, h) {
-    var c = document.createElement('canvas'), ctx, k, m, g;
-    c.width = w; c.height = h; ctx = c.getContext('2d');
-    for (k = 0; k < 2; k++) {
-      m = vuMeter(k);
-      ctx.save(); rounded(ctx, m.x0, m.y0, VU_W, VU_H, 7); ctx.clip();
-      g = ctx.createLinearGradient(m.x0, m.y0, m.x0 + VU_W * 0.5, m.y0 + VU_H);
-      g.addColorStop(0, 'rgba(255,255,255,0.09)'); g.addColorStop(0.5, 'rgba(255,255,255,0.025)'); g.addColorStop(0.51, 'rgba(255,255,255,0)');
-      ctx.fillStyle = g; ctx.fillRect(m.x0, m.y0, VU_W, VU_H);
-      g = ctx.createLinearGradient(0, m.y0, 0, m.y0 + 18); g.addColorStop(0, 'rgba(0,0,0,0.7)'); g.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = g; ctx.fillRect(m.x0, m.y0, VU_W, 18); /* the bezel's shadow on the face */
-      ctx.restore();
-    }
-    return c;
+  /* What lies over a needle: the cover of its bearing, the bezel's shadow, the glass. */
+  function vuGlassPaint(ctx, w, h) {
+    var g = ctx.createLinearGradient(0, h - 20, 0, h), cx = w / 2;
+    g.addColorStop(0, '#2b2824'); g.addColorStop(1, '#0d0c0b');
+    ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.moveTo(cx - 62, h); ctx.quadraticCurveTo(cx - 40, h - 23, cx, h - 23); ctx.quadraticCurveTo(cx + 40, h - 23, cx + 62, h); ctx.fill();
+    ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(cx - 56, h); ctx.quadraticCurveTo(cx - 36, h - 19, cx, h - 19); ctx.quadraticCurveTo(cx + 36, h - 19, cx + 56, h); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,240,215,0.22)'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(cx - 56, h); ctx.quadraticCurveTo(cx - 36, h - 19, cx, h - 19); ctx.quadraticCurveTo(cx + 36, h - 19, cx + 56, h); ctx.stroke();
+    g = ctx.createLinearGradient(0, 0, w * 0.5, h);
+    g.addColorStop(0, 'rgba(255,255,255,0.10)'); g.addColorStop(0.5, 'rgba(255,255,255,0.03)'); g.addColorStop(0.51, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+    g = ctx.createLinearGradient(0, 0, 0, 18); g.addColorStop(0, 'rgba(0,0,0,0.7)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, 18); /* the bezel's shadow on the face */
+    g = ctx.createLinearGradient(0, 0, w, 0); g.addColorStop(0, 'rgba(0,0,0,0.4)'); g.addColorStop(0.04, 'rgba(0,0,0,0)'); g.addColorStop(0.96, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,0.4)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+  }
+  /* A tapered needle standing on its pivot (bottom centre), its soft shadow beside it. */
+  function vuNeedlePaint(ctx, w, h) {
+    var cx = w / 2, tip = h - 178;
+    function blade(x, base, end) { ctx.beginPath(); ctx.moveTo(x - base, h); ctx.lineTo(x - end, tip); ctx.lineTo(x + end, tip); ctx.lineTo(x + base, h); ctx.closePath(); ctx.fill(); }
+    ctx.fillStyle = 'rgba(0,0,0,0.13)'; blade(cx + 5, 3.4, 2.6); blade(cx + 5, 2.4, 1.6); blade(cx + 5, 1.4, 0.8);
+    ctx.fillStyle = '#f4ecda'; blade(cx, 1.8, 0.8);
+    ctx.fillStyle = 'rgba(120,100,75,0.55)'; ctx.beginPath(); ctx.moveTo(cx, h); ctx.lineTo(cx, tip); ctx.lineTo(cx + 0.6, tip); ctx.lineTo(cx + 1.6, h); ctx.fill();
   }
   /* Needle ballistics of a VU meter: 300 ms to 99%, about 1.5% overshoot
    * (second order, natural 15 rad/s, damping 0.81). */
   function vuSettle() {
-    var now = Date.now(), dt = Math.min(0.1, Math.max(0.001, (now - (vuAt || now - 33)) / 1000)), k, s, n = 4, target, moving = 0;
+    var now = Date.now(), dt = Math.min(0.1, Math.max(0.001, (now - (vuAt || now - 50)) / 1000)), k, s, n = 4, target, moving = 0;
     vuAt = now;
     for (k = 0; k < 2; k++) {
       target = vuDb[k] <= -90 ? 0 : vuDeflection(vuDb[k] - VU_REF);
@@ -148,30 +201,62 @@
     return moving;
   }
   function vuText(db) { return db <= -60 ? '-inf' : (db > 0 ? '+' : '') + db.toFixed(1); }
-  function vu(ctx, w, h) {
-    var k, m, a, now = Date.now(), len, back;
-    if (!vuFace) {
-      vuFace = vuFaceCanvas(w, h); vuGlass = vuGlassCanvas(w, h);
-      back = document.getElementById('viz-amp-back');
-      if (back) back.getContext('2d').drawImage(vuFace, 0, 0, w, VU_SPLIT, 0, 0, w, VU_SPLIT);
-    }
-    ctx.clearRect(0, 0, w, VU_SPLIT);
-    ctx.drawImage(vuFace, 0, VU_SPLIT, w, h - VU_SPLIT, 0, VU_SPLIT, w, h - VU_SPLIT);
+  function vuDraw() {
+    var amp = document.getElementById('viz-amp'), back = document.getElementById('viz-amp-back'), k;
+    if (vuDrawn || !amp) return;
+    vuDrawn = true;
+    still(amp, 760, 340, vuPaint);
+    back.getContext('2d').drawImage(amp, 0, 0, 760, VU_SPLIT, 0, 0, 760, VU_SPLIT); amp.getContext('2d').clearRect(0, 0, 760, VU_SPLIT);
+    for (k = 0; k < 2; k++) { still(document.getElementById('vu-needle-' + k), 24, 190, vuNeedlePaint); still(document.getElementById('vu-glass-' + k), VU_W, VU_H, vuGlassPaint); }
+  }
+  /* 20 positions a second; between them the compositor turns the needles
+   * (a CSS transition, as the output meter), whatever this thread is doing. */
+  function vuTick() {
+    var k, el, now = Date.now(), moving, txt;
+    vuTimer = 0;
+    if (!wanted || style !== 'vu') return;
+    moving = vuSettle();
     for (k = 0; k < 2; k++) {
-      m = vuMeter(k); a = vuAngle(vuPos[k]); len = m.r + 6;
-      ctx.save(); rounded(ctx, m.x0, m.y0, VU_W, VU_H, 7); ctx.clip();
-      ctx.lineCap = 'round';
-      ctx.strokeStyle = 'rgba(0,0,0,0.4)'; ctx.lineWidth = 3; ctx.beginPath(); /* needle shadow on the face */
-      ctx.moveTo(m.cx + 4, m.cy + 3); ctx.lineTo(m.cx + 4 + Math.cos(a) * len, m.cy + 6 + Math.sin(a) * len); ctx.stroke();
-      ctx.strokeStyle = '#f4ecda'; ctx.lineWidth = 1.7; ctx.beginPath();
-      ctx.moveTo(m.cx, m.cy); ctx.lineTo(m.cx + Math.cos(a) * len, m.cy + Math.sin(a) * len); ctx.stroke();
-      ctx.restore();
+      el = document.getElementById('vu-needle-' + k);
+      el.style.webkitTransform = el.style.transform = 'rotate(' + (VU_ARC * (2 * vuPos[k] - 1)).toFixed(4) + 'rad)';
       /* Peak held for a second, in dBFS; red for half a second at -1 dBFS and above. */
-      ctx.font = '300 11px "Helvetica Neue", Helvetica, Arial, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillStyle = now - vuPeak[k] < 500 ? '#ff5a3c' : 'rgba(255,255,255,0.8)';
-      ctx.fillText('PEAK  ' + vuText(vuHold[k]) + ' dB', k ? 694 : 569, 266);
+      if (vuDb[k] <= -90 && now - vuHoldAt[k] > 1000) vuHold[k] = -99;
+      if (vuHold[k] > -90) moving = 1;
+      txt = 'PEAK  ' + vuText(vuHold[k]) + ' dB'; el = document.getElementById('vu-peak-' + k);
+      if (txt !== vuLabel[k]) el.textContent = vuLabel[k] = txt;
+      txt = now - vuPeak[k] < 500 ? 'clip' : ''; if (el.className !== txt) el.className = txt;
     }
-    ctx.drawImage(vuGlass, 0, 0);
+    if (moving) vuTimer = setTimeout(vuTick, 50);
+  }
+  /* The record, drawn once at the size it is shown: grooves with the music's
+   * density, gaps between the tracks, run-out, and light fanning out across the
+   * grooves. Per pixel, as a canvas has no conic gradient here. */
+  function disc(size) {
+    var el = document.getElementById('vinyl-disc'), ctx, image, d, R = size / 2, base = [], gloss = [], rnd = random(), k, t, v, x, y, dx, dy, r, a, b, c, s, light, warm, p = 0;
+    if (!el || size === discSize) return;
+    discSize = size; el.width = el.height = size; ctx = el.getContext('2d'); image = ctx.createImageData(size, size); d = image.data;
+    for (k = 0; k <= R + 2; k++) {
+      t = k / R; v = rnd();
+      if (t > 0.985) { base[k] = 30; gloss[k] = 1.5; }                 /* rounded rim */
+      else if (t > 0.962) { base[k] = 13; gloss[k] = 0.55; }           /* lead-in */
+      else if (t < 0.375) { base[k] = 7; gloss[k] = 0.1; }             /* step to the label */
+      else if (t < 0.45) { base[k] = 12; gloss[k] = k % 9 ? 0.75 : 0.25; } /* run-out, one wide spiral */
+      else if (Math.min(Math.abs(t - 0.862), Math.abs(t - 0.764), Math.abs(t - 0.648), Math.abs(t - 0.553)) < 0.005) { base[k] = 8; gloss[k] = 1.15; } /* gaps */
+      else { base[k] = 13 + v * 7; gloss[k] = 0.62 + 0.3 * v + 0.13 * Math.sin(t * 61) + 0.08 * Math.sin(t * 173); }
+    }
+    for (y = 0; y < size; y++) for (x = 0; x < size; x++, p += 4) {
+      dx = x + 0.5 - R; dy = y + 0.5 - R; r = Math.sqrt(dx * dx + dy * dy);
+      if (r > R) continue;
+      k = Math.floor(r); t = r - k;
+      a = (0.62 * dx - 0.785 * dy) / r; a *= a; b = (0.94 * dx + 0.34 * dy) / r; b *= b;
+      s = a * a * a; c = b * b; c *= c; c *= c; /* a^3 wide; b^8 narrow */
+      light = 20 * s + 52 * s * s * s * s; warm = 26 * c;
+      v = base[k] + (base[k + 1] - base[k]) * t; s = gloss[k] + (gloss[k + 1] - gloss[k]) * t;
+      a = rnd() * 1.6 - 0.8; /* no banding on the TV */
+      d[p] = v + s * (light * 0.96 + warm * 1.05) + a; d[p + 1] = v + s * (light * 0.98 + warm) + a; d[p + 2] = v + 1 + s * (light * 1.04 + warm * 0.92) + a;
+      d[p + 3] = Math.min(1, R - r) * 255;
+    }
+    ctx.putImageData(image, 0, 0);
   }
   function module(message) {
     var m = document.querySelector('#receiver-module embed');
@@ -255,13 +340,13 @@
   }
   function draw() {
     var el = canvas(), ctx, w, h, played;
+    if (style === 'vu') { vuDraw(); return; }
     if (!el) return;
     /* Dual and the vinyl ring draw at half size; the compositor's bilinear
      * scale-up softens their edges (the TV canvas does not antialias paths)
      * and the ring uploads a quarter of the pixels (0.9 instead of 3.7 MB a frame). */
     w = style === 'dual' ? 410 : style === 'vinyl' ? 480 : 820;
-    if (style === 'vu') w = 760;
-    h = style === 'dual' ? 36 : style === 'vinyl' ? 480 : style === 'vu' ? 340 : 72;
+    h = style === 'dual' ? 36 : style === 'vinyl' ? 480 : 72;
     if (el.width !== w || el.height !== h) { el.width = w; el.height = h; }
     ctx = el.getContext('2d'); h = el.height;
     ctx.clearRect(0, 0, w, h);
@@ -269,20 +354,22 @@
     if (style === 'bars') bars(ctx, w, h, played);
     else if (style === 'dual') dual(ctx, w, h, played);
     else if (style === 'vinyl') ring(ctx, w, h);
-    else if (style === 'vu') vu(ctx, w, h);
   }
   function frame() {
     raf = 0;
-    if (!wanted || style === 'elegant') return;
+    if (!wanted || style === 'elegant' || style === 'vu') return;
     odd = !odd;
     if (odd) { raf = nextFrame(frame); return; } /* 30 fps on a 60 Hz panel */
-    var moving = style === 'vu' ? vuSettle() : settle();
+    var moving = settle();
     draw();
     if (style === 'vinyl' && spin()) moving = true;
     /* Silent or paused: redraw twice a second so the progress still advances. */
     if (moving) raf = nextFrame(frame); else idle = setTimeout(function () { idle = 0; kick(); }, 500);
   }
-  function kick() { if (!raf && !idle && wanted && style !== 'elegant') raf = nextFrame(frame); }
+  function kick() {
+    if (style === 'vu') { if (!vuTimer && wanted) vuTimer = setTimeout(vuTick, 0); return; }
+    if (!raf && !idle && wanted && style !== 'elegant') raf = nextFrame(frame);
+  }
 
   /* "|left,right,rms" after the bands: tenths of dBFS of the output (after EQ
    * and volume) over the last 50 ms; none while silent. Bars fall 20 dB/s
@@ -311,7 +398,6 @@
         var tail = (line.split('|')[1] || '').split(',');
         for (k = 0; k < 2; k++) {
           vuDb[k] = tail.length >= 5 ? Number(tail[3 + k]) / 10 : -99;
-          vuRms[k] = vuDb[k] <= -90 ? -99 : vuDb[k] + 3; /* AES-17 */
           v = tail.length >= 5 ? Number(tail[k]) / 10 : -99;
           if (v >= vuHold[k] || heardAt - vuHoldAt[k] > 1000) { vuHold[k] = v; vuHoldAt[k] = heardAt; }
           if (v >= -1) vuPeak[k] = heardAt;
@@ -336,6 +422,7 @@
       if (idle) { clearTimeout(idle); idle = 0; }
       kick();
     },
+    disc: disc,
     setStyle: function (name) { style = name; draw(); kick(); },
     setMeter: function (on) { meter = !!on; if (!meter) meterShow(''); },
     setColors: function (a, b) { colors = [a, b]; if (wanted) draw(); },

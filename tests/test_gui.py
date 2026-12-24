@@ -994,7 +994,20 @@ class GUI(unittest.TestCase):
         expect(self.ui.locator('#viz')).to_be_hidden()
         # Levels with left louder than right: the left needle swings further.
         self.ui.evaluate("""() => { var line = new Array(33).join('N'); window.vuFeed = setInterval(function () { AirTizenViz.levels(line + '|-5,-30,-160,-160,-260'); }, 50); }""")
-        self.ui.wait_for_timeout(1200)
+        # From rest to a steady tone: the needles glide, frame by frame, without a jump.
+        swing=self.ui.evaluate("""() => new Promise(done => { const out=[], from=performance.now(); const angle=k => { const m=new DOMMatrix(getComputedStyle(document.getElementById('vu-needle-'+k)).transform); return Math.atan2(m.b,m.a); };
+            (function take(){ out.push([performance.now()-from,angle(0),angle(1)]); if(performance.now()-from<1200) requestAnimationFrame(take); else done(out); })(); })""")
+        self.assertGreater(swing[-1][1],swing[-1][2]+0.3)
+        rise=swing[-1][1]-swing[0][1]; self.assertGreater(rise,0.8)
+        moving=[(b[0]-a[0],b[1]-a[1]) for a,b in zip(swing,swing[1:]) if 0.05<(a[1]-swing[0][1])/rise<0.95]
+        self.assertGreaterEqual(len(moving),8)
+        self.assertLess(max(step/max(ms,16) for ms,step in moving),0.012,moving)  # radians per ms
+        self.assertTrue(all(step>0 for _,step in moving),moving)
+        late=[a[1] for a in swing if a[0]>1000]; self.assertLess(max(late)-min(late),0.02)
+        expect(self.ui.locator('#vu-peak-0')).to_have_text('PEAK  -0.5 dB'); expect(self.ui.locator('#vu-peak-0')).to_have_class('clip')
+        # Only the needles move: the amplifier itself is not drawn again.
+        self.ui.evaluate("() => { const p=CanvasRenderingContext2D.prototype, d=p.drawImage; window.vuDraws=0; p.drawImage=function(){ window.vuDraws++; return d.apply(this,arguments); }; }")
+        self.ui.wait_for_timeout(300); self.assertEqual(self.ui.evaluate('window.vuDraws'),0)
         self.ui.evaluate('clearInterval(window.vuFeed)')
         amp=self.ui.locator('#viz-amp').bounding_box(); art=self.ui.locator('.art-wrap').bounding_box()
         self.assertEqual((round(amp['width']),round(amp['height'])),(760,340))
@@ -1024,9 +1037,8 @@ class GUI(unittest.TestCase):
             (function take(){ out.push(1+new DOMMatrix(getComputedStyle(bar).transform).m41/820); if(out.length<25) setTimeout(take,80); else done(out); })(); })""")
         steps=[b-a for a,b in zip(samples,samples[1:])]
         self.assertTrue(all(step>=-1e-6 for step in steps),steps)
-        # Five small steps per second (1 ms of compositor work each), never a 1 s jump:
-        # a 200 s track moves 0.001 of the bar per step.
-        self.assertGreaterEqual(sum(1 for step in steps if step>0),6,steps)
+        # Thirty steps per second: every 80 ms sample has moved, never a visible jump.
+        self.assertGreaterEqual(sum(1 for step in steps if step>0),22,steps)
         self.assertLess(max(steps),0.0025,steps)
         self.assertAlmostEqual(samples[-1],0.3+2/200,delta=0.01)
         self.assertRegex(self.ui.locator('#time-elapsed').inner_text(),r'^1:0[0-3]$')
@@ -1078,6 +1090,8 @@ class GUI(unittest.TestCase):
         expect(self.ui.locator('#viz')).to_be_hidden();expect(self.ui.locator('#vinyl')).to_be_hidden()
         self.ui.locator('#style-expand').click()  # record beside the cover, wave progress, no visualizer
         expect(self.ui.locator('#vinyl')).to_be_visible();expect(self.ui.locator('.art-wrap')).to_be_visible()
+        self.assertGreater(self.ui.evaluate(lit,'vinyl-disc'),200000)  # the record is drawn, at its size here
+        self.assertEqual(self.ui.evaluate("document.getElementById('vinyl-disc').width"),540)
         expect(self.ui.locator('#viz')).to_be_hidden();expect(self.ui.locator('.progress')).to_be_visible()
         expect(self.ui.locator('#out-meter')).to_be_hidden()  # optional, off by default
         self.ui.locator('#meter-toggle').click()

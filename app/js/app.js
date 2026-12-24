@@ -136,6 +136,7 @@
     pressed('data-style', value);
     /* Vinyl Expand has no visualizer: the wave progress stays. */
     if (window.AirTizenViz) window.AirTizenViz.setStyle(value === 'expand' || value === 'lyrics' ? 'elegant' : value);
+    if (window.AirTizenViz && (style === 'vinyl' || style === 'expand')) window.AirTizenViz.disc(style === 'vinyl' ? 640 : 540);
     vizShow();
     lyricsUpdate();
     planBar(); /* a bar hidden mid-glide jumped to its end */
@@ -535,11 +536,10 @@
     el.style.webkitTransform = el.style.transform = value;
     return el;
   }
-  /* The bar moves under 4 px per second: 5 steps per second look continuous
-   * and let the TV compositor idle between them instead of redrawing the
-   * whole screen at 60 frames per second. */
+  /* 30 steps per second, each about a tenth of a pixel: looks continuous (5
+   * did not on the TV), and the compositor still rests every other frame. */
   function glide(el, x, seconds) {
-    var timing = ' ' + seconds.toFixed(3) + 's steps(' + Math.max(1, Math.ceil(seconds * 5)) + ', end)';
+    var timing = ' ' + seconds.toFixed(3) + 's steps(' + Math.max(1, Math.ceil(seconds * 30)) + ', end)';
     el.style.webkitTransition = '-webkit-transform' + timing;
     el.style.transition = 'transform' + timing;
     el.style.webkitTransform = el.style.transform = 'translateX(' + x.toFixed(2) + 'px)';

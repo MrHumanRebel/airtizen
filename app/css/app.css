@@ -397,6 +397,15 @@ body.menu-open #shell *, body.menu-open #shell *:before, body.menu-open #shell *
 #viz-amp { width:760px; height:340px; display:block; }
 #viz-amp-back { height:16px; z-index:0; }
 .style-vu #amp, .style-vu #viz-amp-back { display:block; }
+/* The face is still; a needle is a small layer of its own, turned on its pivot below the window. */
+.vu-window { position:absolute; left:44px; top:58px; width:320px; height:150px; overflow:hidden; }
+#vu-1 { left:396px; }
+.vu-needle { position:absolute; left:148px; top:14px; width:24px; height:190px; -webkit-transform-origin:50% 100%; transform-origin:50% 100%; will-change:transform;
+  -webkit-transform:rotate(-.8rad); transform:rotate(-.8rad); -webkit-transition:-webkit-transform 90ms linear; transition:transform 90ms linear; }
+.vu-glass { position:absolute; left:0; top:0; width:320px; height:150px; will-change:transform; }
+#amp > span { position:absolute; left:498px; top:258px; width:120px; height:16px; line-height:16px; text-align:center; white-space:pre; font-size:11px; font-weight:300; color:rgba(255,255,255,.8); font-variant-numeric:tabular-nums; }
+#amp > #vu-peak-1 { left:620px; }
+#amp > span.clip { color:#ff5a3c; }
 .style-vu .art-wrap { left:280px; top:204px; width:460px; height:460px; z-index:1; background:transparent; box-shadow:none; border-radius:10px 10px 0 0; }
 .style-vu #now .art-wrap { -webkit-animation:none; animation:none; }
 .style-vu #cover-art, .style-vu #cover-prev { width:460px; height:460px; border-radius:10px 10px 0 0;
@@ -410,20 +419,16 @@ body.menu-open #shell *, body.menu-open #shell *:before, body.menu-open #shell *
 .style-dual .times, .style-bars .times { margin-top:12px; }
 .style-expand .music-copy, .style-vinyl .music-copy { left:1000px; }
 
-/* A record: static grooves and sheen (rasterized once); only the small
+/* A record: grooves and sheen drawn once (viz.js); only the small
  * artwork label turns, and only while music plays. */
 #vinyl { display:none; position:absolute; }
 .style-expand #vinyl, .style-vinyl #vinyl { display:block; }
-#vinyl .disc { position:absolute; left:0; top:0; width:100%; height:100%; border-radius:50%;
-  background:radial-gradient(circle,rgba(0,0,0,0) 0,rgba(0,0,0,0) 35%,#0b0b0c 35.5%,#0b0b0c 38%,rgba(0,0,0,0) 38.5%,rgba(0,0,0,0) 96%,#0b0b0c 96.5%),
-    repeating-radial-gradient(circle,#141415 0,#141415 2px,#1e1e20 3px,#141415 5px);
-  box-shadow:0 34px 80px rgba(0,0,0,.55),inset 0 0 0 1px rgba(255,255,255,.06); }
-#vinyl .disc:after { content:""; position:absolute; left:0; top:0; width:100%; height:100%; border-radius:50%;
-  background:linear-gradient(125deg,rgba(255,255,255,0) 28%,rgba(255,255,255,.1) 44%,rgba(255,255,255,0) 54%,rgba(255,255,255,0) 68%,rgba(255,255,255,.06) 80%,rgba(255,255,255,0) 90%); }
+#vinyl .disc { position:absolute; left:0; top:0; width:100%; height:100%; border-radius:50%; box-shadow:0 34px 80px rgba(0,0,0,.55); }
 /* Turned by the visualizer's own 30 fps frame (viz.js): one redraw serves
  * both, instead of a separate CSS animation clock. */
 #vinyl-label { position:absolute; left:32%; top:32%; width:36%; height:36%; border-radius:50%; object-fit:cover; background:#1c1c1e; will-change:transform; }
-#vinyl .spindle { position:absolute; left:48.6%; top:48.6%; width:2.8%; height:2.8%; border-radius:50%; background:#e5e5ea; box-shadow:inset 0 1px 2px rgba(0,0,0,.5); }
+#vinyl .spindle { position:absolute; left:48.6%; top:48.6%; width:2.8%; height:2.8%; border-radius:50%;
+  background:radial-gradient(circle at 38% 32%,#fff 0,#c9c9cf 28%,#77777d 62%,#3a3a3e 100%); box-shadow:0 0 0 2px rgba(0,0,0,.75),0 0 0 3px rgba(255,255,255,.28),2px 5px 7px 2px rgba(0,0,0,.45); }
 #viz-ring { display:none; position:absolute; left:50%; top:50%; width:960px; height:960px; margin:-480px 0 0 -480px; }
 .style-vinyl #viz-ring { display:block; }
 @-webkit-keyframes vinyl-out { from { -webkit-transform:translateX(-270px); } to { -webkit-transform:none; } }
