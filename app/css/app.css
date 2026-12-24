@@ -14,6 +14,8 @@ button { font-family:inherit; }
 #ambient-base { background:radial-gradient(ellipse 1200px 860px at 20% 8%,#2c2c30 0%,rgba(44,44,48,0) 72%),
   radial-gradient(ellipse 1000px 760px at 90% 105%,#1c1c1f 0%,rgba(28,28,31,0) 70%),
   linear-gradient(160deg,#141416 0%,#0a0a0b 60%,#000 100%); }
+/* Rings around the logo: one still picture painted into the backdrop's own layer. */
+.mode-home #ambient-base:before { content:""; position:absolute; left:0; top:0; width:1920px; height:1080px; background:url(../assets/home.svg); }
 /* A 4×4 canvas of the artwork, stretched by the compositor: a free, smooth gradient. */
 .ambient { opacity:0; -webkit-transform:scale(1.25); transform:scale(1.25); -webkit-transition:opacity 1.2s ease; transition:opacity 1.2s ease; }
 .ambient.on { opacity:1; }
@@ -141,29 +143,8 @@ button.nav.active { background:rgba(255,255,255,.1); color:#fff; }
 button.nav:focus { outline:none; background:#fff; color:#1d1d1f; box-shadow:0 10px 28px rgba(0,0,0,.28); -webkit-transform:scale(1.03); transform:scale(1.03); }
 .side-foot { position:absolute; left:34px; right:34px; bottom:30px; font-size:18px; color:rgba(235,235,245,.5); }
 
-/* CSS-drawn icons: no image decode, no font dependency. */
-.ico { position:relative; display:inline-block; width:30px; height:30px; margin-right:20px; vertical-align:middle; margin-top:-4px; }
-.ico:before, .ico:after { content:""; position:absolute; }
-.ico-home:before { left:3px; top:12px; width:24px; height:16px; border:3px solid currentColor; border-top:0; border-radius:0 0 4px 4px; box-sizing:border-box; }
-.ico-home:after { left:6px; top:3px; width:18px; height:18px; border-left:3px solid currentColor; border-top:3px solid currentColor; -webkit-transform:rotate(45deg); transform:rotate(45deg); box-sizing:border-box; }
-.ico-eq:before { left:4px; top:4px; width:4px; height:22px; border-radius:2px; background:currentColor; box-shadow:9px 6px 0 currentColor,18px -2px 0 currentColor; }
-.ico-eq:after { left:1px; top:16px; width:10px; height:4px; border-radius:2px; background:currentColor; box-shadow:9px -8px 0 currentColor,18px 4px 0 currentColor; }
-.ico-receiver:before { left:9px; top:16px; width:12px; height:12px; background:currentColor; -webkit-transform:rotate(45deg); transform:rotate(45deg); top:18px; }
-.ico-receiver:after { left:2px; top:2px; width:26px; height:26px; border:3px solid currentColor; border-bottom-color:transparent; border-radius:50%; box-sizing:border-box; }
-.ico-settings:before { left:4px; top:4px; width:22px; height:22px; border:3px dotted currentColor; border-radius:50%; box-sizing:border-box; }
-.ico-settings:after { left:10px; top:10px; width:10px; height:10px; border:3px solid currentColor; border-radius:50%; box-sizing:border-box; }
-.ico-dev:before { left:2px; top:5px; width:26px; height:20px; border:3px solid currentColor; border-radius:5px; box-sizing:border-box; }
-.ico-dev:after { left:8px; top:11px; width:7px; height:7px; border-right:3px solid currentColor; border-bottom:3px solid currentColor; -webkit-transform:rotate(-45deg); transform:rotate(-45deg); }
-.ico-codec:before { left:3px; top:7px; width:24px; height:16px; border:3px solid currentColor; border-radius:4px; box-sizing:border-box; }
-.ico-codec:after { left:9px; top:12px; width:12px; height:6px; border-left:3px solid currentColor; border-right:3px solid currentColor; box-sizing:border-box; }
-.ico-protocols:before { left:3px; top:5px; width:24px; height:20px; border-top:3px solid currentColor; border-bottom:3px solid currentColor; box-sizing:border-box; }
-.ico-protocols:after { left:3px; top:13px; width:24px; height:3px; background:currentColor; }
-.ico-phone:before { left:8px; top:2px; width:14px; height:24px; border:3px solid currentColor; border-radius:4px; box-sizing:border-box; }
-.ico-phone:after { left:13px; top:20px; width:4px; height:2px; background:currentColor; border-radius:1px; }
-.ico-light:before { left:7px; top:2px; width:16px; height:18px; border:3px solid currentColor; border-radius:50% 50% 40% 40%; box-sizing:border-box; }
-.ico-light:after { left:10px; top:22px; width:10px; height:5px; border-top:3px solid currentColor; border-bottom:3px solid currentColor; box-sizing:border-box; }
-.ico-about:before { left:3px; top:3px; width:24px; height:24px; border:3px solid currentColor; border-radius:50%; box-sizing:border-box; }
-.ico-about:after { left:13px; top:9px; width:4px; height:12px; background:currentColor; border-radius:2px; }
+/* Inline SVG icons: they take the button's colour, no request, no font. */
+.ico { width:34px; height:34px; margin:-4px 18px 0 0; vertical-align:middle; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
 
 /* ---------- Panels ---------- */
 .panel { position:absolute; z-index:22; left:464px; top:24px; width:880px; max-height:1032px; padding:52px 60px; border-radius:36px;
@@ -209,18 +190,18 @@ button:disabled { opacity:.45; }
 /* ---------- Equalizer ---------- */
 .toolbar { margin:6px 0 22px; }
 #eq-stage { position:relative; width:1312px; height:360px; border-radius:26px; background:rgba(0,0,0,.28); border:1px solid rgba(255,255,255,.08); }
-#eq-curve { position:absolute; left:48px; top:30px; width:1216px; height:300px; }
-#eq-bands { position:absolute; left:48px; top:30px; width:1216px; height:300px; outline:none; }
+#eq-curve { position:absolute; left:38px; top:30px; width:1216px; height:300px; }
+#eq-bands { position:absolute; left:38px; top:30px; width:1216px; height:300px; outline:none; }
 #eq-bands:focus { box-shadow:0 0 0 2px rgba(255,255,255,.0); }
 .band { position:absolute; top:0; width:38px; height:300px; }
-.band .track { position:absolute; left:17px; top:0; width:4px; height:300px; border-radius:2px; background:rgba(255,255,255,.1); }
-.band .fill { position:absolute; left:15px; width:8px; height:132px; border-radius:4px; background:linear-gradient(180deg,#64d2ff,#0a84ff);
+.band .track { position:absolute; left:18px; top:18px; width:2px; height:264px; border-radius:1px; background:rgba(255,255,255,.09); }
+.band .fill { position:absolute; left:17px; width:4px; height:132px; border-radius:2px; background:linear-gradient(180deg,#64d2ff,#0a84ff);
   -webkit-transition:-webkit-transform .24s cubic-bezier(.2,.8,.2,1); transition:transform .24s cubic-bezier(.2,.8,.2,1); }
 .band .fill.up { top:18px; -webkit-transform-origin:50% 100%; transform-origin:50% 100%; }
 .band .fill.down { top:150px; -webkit-transform-origin:50% 0; transform-origin:50% 0; background:linear-gradient(0deg,#64d2ff,#0a84ff); }
 .band .knob { position:absolute; left:7px; top:-12px; width:24px; height:24px;
   -webkit-transition:-webkit-transform .24s cubic-bezier(.2,.8,.2,1); transition:transform .24s cubic-bezier(.2,.8,.2,1); }
-.band .knob:before { content:""; position:absolute; left:0; top:0; width:24px; height:24px; border-radius:12px; background:#fff; box-shadow:0 4px 12px rgba(0,0,0,.45);
+.band .knob:before { content:""; position:absolute; left:0; top:0; width:24px; height:24px; border-radius:12px; background:radial-gradient(circle at 50% 50%,#8d9097 0,#8d9097 2.5px,rgba(141,144,151,0) 3.5px),linear-gradient(180deg,#fff 0%,#c9cbd1 100%); box-shadow:inset 0 1px 0 #fff,0 0 0 1px rgba(0,0,0,.25),0 4px 10px rgba(0,0,0,.45);
   -webkit-transition:-webkit-transform .18s ease; transition:transform .18s ease; }
 .band .freq { position:absolute; left:-6px; top:306px; width:50px; text-align:center; font-size:13px; color:rgba(235,235,245,.45); }
 .band.sel .track { background:rgba(255,255,255,.28); }
@@ -228,10 +209,13 @@ button:disabled { opacity:.45; }
 #eq-bands:focus .band.sel .knob:before { -webkit-transform:scale(1.35); transform:scale(1.35); box-shadow:0 0 0 4px rgba(10,132,255,.55),0 4px 14px rgba(0,0,0,.5); }
 .eq-off .band .fill { background:rgba(255,255,255,.25); }
 .eq-off #eq-curve { opacity:.35; }
+#eq-scale i { position:absolute; right:10px; width:44px; margin-top:-9px; line-height:18px; text-align:left; white-space:nowrap; font-style:normal; font-size:13px; color:rgba(235,235,245,.45); }
+#eq-scale i:nth-child(1) { top:48px; } #eq-scale i:nth-child(2) { top:114px; } #eq-scale i:nth-child(3) { top:180px; } #eq-scale i:nth-child(4) { top:246px; } #eq-scale i:nth-child(5) { top:312px; }
+.light #eq-scale i { color:rgba(60,60,67,.5); }
 #eq-readout { margin-top:44px; height:40px; line-height:40px; font-size:24px; }
 #eq-band-label { display:inline-block; min-width:150px; font-weight:600; }
 #eq-band-value { display:inline-block; min-width:170px; color:#64d2ff; }
-#eq-preamp { display:inline-block; min-width:280px; color:rgba(235,235,245,.55); }
+#eq-preamp { display:inline-block; margin-right:32px; color:rgba(235,235,245,.55); }
 
 /* ---------- Media overlays (unchanged behaviour) ---------- */
 #video-overlay { position:absolute; left:0; top:0; width:1920px; height:1080px; background:#000; z-index:5; }
@@ -453,7 +437,8 @@ body.menu-open #shell *, body.menu-open #shell *:before, body.menu-open #shell *
 .light .mode-home #ambient-base { background:radial-gradient(ellipse 1200px 860px at 20% 8%,#fff 0%,rgba(255,255,255,0) 72%),
   linear-gradient(160deg,#f5f5f7 0%,#e8e8ed 60%,#dcdce1 100%); }
 .light .mode-home .ambient { visibility:hidden; }
-.light .mode-home, .light .mode-home .steps em, .light .mode-home #status-chip { color:#1d1d1f; }
+.light .mode-home #ambient-base:before { opacity:.6; }
+.light .mode-home, .light .mode-home #clock, .light .mode-home .steps em, .light .mode-home #status-chip { color:#1d1d1f; }
 .light .mode-home .eyebrow, .light .mode-home .card-label, .light .mode-home #capability-note, .light .mode-home footer { color:rgba(60,60,67,.6); }
 .light .mode-home #hero-detail, .light .mode-home .steps { color:rgba(60,60,67,.8); }
 .light .mode-home .steps b { color:#1d1d1f; background:rgba(0,0,0,.06); border-color:rgba(0,0,0,.08); }
@@ -490,6 +475,7 @@ body.menu-open #shell *, body.menu-open #shell *:before, body.menu-open #shell *
 #align-panel p { margin:0 0 6px; }
 #codec-panel #channels-21 { margin-left:40px; }
 #codec-panel [data-test-channel], #test-all { padding-left:26px; padding-right:26px; } /* one row with all chosen */
+#front-value, #delay-value, #sub-value { min-width:390px; }
 #front-level-value, #rear-level-value, #sub-level-value, #crossover-value { min-width:278px; }
 #phone-code { font-size:40px; font-weight:700; letter-spacing:6px; margin-left:10px; font-variant-numeric:tabular-nums; vertical-align:-4px; }
 #phone-copy { display:table-cell; vertical-align:top; padding-left:48px; }

@@ -378,12 +378,12 @@
   function fade(color, alpha) { return color.replace('hsl(', 'hsla(').replace(')', ',' + alpha + ')'); }
   function hill(ctx, w, h, list, shift, color) {
     var n = 24, k, x, y, t, px = 0, py = h, g = ctx.createLinearGradient(0, 0, 0, h);
-    g.addColorStop(0, color); g.addColorStop(1, fade(color, 0.2));
+    g.addColorStop(0, color); g.addColorStop(1, fade(color, 0.06));
     ctx.beginPath(); ctx.moveTo(0, h);
     for (k = 0; k <= n; k++) {
       /* Neighbouring bands averaged: one rounded hill, no spikes. */
       t = k / n * 0.94 + shift;
-      x = w * k / n; y = h - 2 - (sample(list, t - 0.04) + 2 * sample(list, t) + sample(list, t + 0.04)) / 4 * (h - 4);
+      x = w * k / n; y = h - 2 - (sample(list, t - 0.04) + 2 * sample(list, t) + sample(list, t + 0.04)) / 4 * (h - 4) * Math.sin(Math.min(1, Math.min(k, n - k) / 4) * Math.PI / 2); /* both ends run out to the line */
       ctx.quadraticCurveTo(px, py, (px + x) / 2, (py + y) / 2);
       px = x; py = y;
     }
@@ -407,7 +407,7 @@
       ctx.moveTo(cx + s * r0, cy + c * r0); ctx.lineTo(cx + s * r1, cy + c * r1);
       ctx.moveTo(cx - s * r0, cy + c * r0); ctx.lineTo(cx - s * r1, cy + c * r1);
     }
-    ctx.lineWidth = 9 * u; ctx.lineCap = 'round'; ctx.strokeStyle = '#ffffff'; ctx.stroke();
+    ctx.lineWidth = 6 * u; ctx.lineCap = 'round'; ctx.strokeStyle = '#ffffff'; ctx.stroke();
   }
   /* The record label turns 60 degrees a second while music plays. */
   function spin() {

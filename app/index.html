@@ -42,11 +42,11 @@
     </main>
 
     <section id="now" class="hidden" aria-live="polite">
-      <div id="vinyl" aria-hidden="true"><canvas id="viz-ring" width="480" height="480"></canvas><canvas class="disc" id="vinyl-disc" width="640" height="640"></canvas><img id="vinyl-label" src="assets/airtizen-logo.svg" alt=""><span class="spindle"></span></div>
+      <div id="vinyl" aria-hidden="true"><canvas id="viz-ring" width="480" height="480"></canvas><canvas class="disc" id="vinyl-disc" width="640" height="640"></canvas><img id="vinyl-label" src="assets/no-cover.svg" alt=""><span class="spindle"></span></div>
       <canvas id="viz-amp-back" width="760" height="16" aria-hidden="true"></canvas><div id="amp" aria-hidden="true"><canvas id="viz-amp" width="760" height="380"></canvas><span id="vu-peak-0"></span><span id="vu-peak-1"></span><div class="vu-window" id="vu-0"><canvas class="vu-needle" id="vu-needle-0" width="24" height="150"></canvas><canvas class="vu-glass" id="vu-glass-0" width="250" height="150"></canvas></div><div class="vu-window" id="vu-1"><canvas class="vu-needle" id="vu-needle-1" width="24" height="150"></canvas><canvas class="vu-glass" id="vu-glass-1" width="250" height="150"></canvas></div></div>
       <div id="lyrics" aria-hidden="true"><div id="lyrics-lines"></div></div>
       <div id="lyrics-note" aria-live="polite"></div>
-      <div class="art-wrap"><img id="cover-art" src="assets/airtizen-logo.svg" alt="Album artwork"><img id="cover-prev" alt=""><div class="art-shine"></div></div>
+      <div class="art-wrap"><img id="cover-art" src="assets/no-cover.svg" alt="Album artwork"><img id="cover-prev" alt=""><div class="art-shine"></div></div>
       <div class="music-copy">
         <div class="source"><span class="eyebrow">Now playing</span><span id="device-name"></span></div>
         <div id="track-title"></div>
@@ -78,16 +78,16 @@
   <div id="scrim" class="hidden"></div>
   <nav id="sidebar" aria-label="AirTizen menu" aria-hidden="true">
     <div class="side-brand"><img src="assets/airtizen-logo.svg" alt="" class="logo"><span>AirTizen</span></div>
-    <button class="nav" id="nav-home" data-action="home"><i class="ico ico-home"></i>Home</button>
-    <button class="nav" id="nav-phone" data-action="panel" data-panel="phone-panel"><i class="ico ico-phone"></i>Phone remote</button>
-    <button class="nav" id="nav-eq" data-action="panel" data-panel="eq-panel"><i class="ico ico-eq"></i>Equalizer</button>
-    <button class="nav" id="nav-codec" data-action="panel" data-panel="codec-panel"><i class="ico ico-codec"></i>Audio output</button>
-    <button class="nav" id="nav-receiver" data-action="panel" data-panel="receiver-panel"><i class="ico ico-receiver"></i>Receiver</button>
-    <button class="nav" id="nav-protocols" data-action="panel" data-panel="protocols-panel"><i class="ico ico-protocols"></i>Protocols</button>
-    <button class="nav" id="nav-lights" data-action="panel" data-panel="lights-panel"><i class="ico ico-light"></i>Lighting</button>
-    <button class="nav" id="settings-action" data-action="panel" data-panel="settings-overlay"><i class="ico ico-settings"></i>Settings</button>
-    <button class="nav hidden" id="diagnostics-action" data-action="panel" data-panel="log-overlay"><i class="ico ico-dev"></i>Diagnostics</button>
-    <button class="nav" id="nav-about" data-action="panel" data-panel="about-panel"><i class="ico ico-about"></i>About</button>
+    <button class="nav" id="nav-home" data-action="home"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.4 11 12 3.8l8.6 7.2M5.8 9.2v9.6a1.4 1.4 0 0 0 1.4 1.4h9.6a1.4 1.4 0 0 0 1.4-1.4V9.2M9.8 20v-5.4h4.4V20"/></svg>Home</button>
+    <button class="nav" id="nav-phone" data-action="panel" data-panel="phone-panel"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="6.8" y="2.8" width="10.4" height="18.4" rx="2.6"/><path d="M10.8 18.2h2.4"/></svg>Phone remote</button>
+    <button class="nav" id="nav-eq" data-action="panel" data-panel="eq-panel"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.4v8.2M6 16.4v4.2M12 3.4v2.4M12 10.6v10M18 3.4v9.8M18 18v2.6"/><circle cx="6" cy="14" r="2.4"/><circle cx="12" cy="8.2" r="2.4"/><circle cx="18" cy="15.6" r="2.4"/></svg>Equalizer</button>
+    <button class="nav" id="nav-codec" data-action="panel" data-panel="codec-panel"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="5.6" y="2.8" width="12.8" height="18.4" rx="2.6"/><circle cx="12" cy="14.6" r="3.5"/><circle cx="12" cy="7" r="1.1"/></svg>Audio output</button>
+    <button class="nav" id="nav-receiver" data-action="panel" data-panel="receiver-panel"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 16.4H5.6a2.1 2.1 0 0 1-2.1-2.1V6.6a2.1 2.1 0 0 1 2.1-2.1h12.8a2.1 2.1 0 0 1 2.1 2.1v7.7a2.1 2.1 0 0 1-2.1 2.1H17M12 13.8l4.6 5.8H7.4z"/></svg>Receiver</button>
+    <button class="nav" id="nav-protocols" data-action="panel" data-panel="protocols-panel"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.4l8.6 4.5-8.6 4.5-8.6-4.5zM3.4 12.1l8.6 4.5 8.6-4.5M3.4 16.2l8.6 4.5 8.6-4.5"/></svg>Protocols</button>
+    <button class="nav" id="nav-lights" data-action="panel" data-panel="lights-panel"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.3 17.2c0-2.4-3.2-3.7-3.2-7.5a5.9 5.9 0 0 1 11.8 0c0 3.8-3.2 5.1-3.2 7.5zM10 20.6h4"/></svg>Lighting</button>
+    <button class="nav" id="settings-action" data-action="panel" data-panel="settings-overlay"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 5.5L10.5 3.0L13.5 3.0L13.7 5.5L15.3 6.2L17.3 4.6L19.4 6.7L17.8 8.6L18.5 10.3L21.0 10.5L21.0 13.5L18.5 13.7L17.8 15.3L19.4 17.3L17.3 19.4L15.3 17.8L13.7 18.5L13.5 21.0L10.5 21.0L10.3 18.5L8.6 17.8L6.7 19.4L4.6 17.3L6.2 15.4L5.5 13.7L3.0 13.5L3.0 10.5L5.5 10.3L6.2 8.6L4.6 6.7L6.7 4.6L8.6 6.2Z"/><circle cx="12" cy="12" r="2.9"/></svg>Settings</button>
+    <button class="nav hidden" id="diagnostics-action" data-action="panel" data-panel="log-overlay"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.4" width="18" height="15.2" rx="2.6"/><path d="M7 9.4l3 2.6-3 2.6M12.6 14.8h4"/></svg>Diagnostics</button>
+    <button class="nav" id="nav-about" data-action="panel" data-panel="about-panel"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.7"/><path d="M12 11.2v5M12 7.7v.1"/></svg>About</button>
     <div class="side-foot"><span id="side-state">Checking service</span></div>
   </nav>
 
@@ -181,6 +181,7 @@
     </div>
     <div id="eq-stage">
       <canvas id="eq-curve" width="1216" height="300"></canvas>
+      <div id="eq-scale" aria-hidden="true"><i>+12</i><i>+6</i><i>0 dB</i><i>−6</i><i>−12</i></div>
       <div id="eq-bands" tabindex="0" role="slider" aria-label="Equalizer bands" aria-valuemin="-12" aria-valuemax="12" aria-valuenow="0"></div>
     </div>
     <div id="eq-readout"><span id="eq-band-label">1 kHz</span><span id="eq-band-value">0.0 dB</span><span id="eq-preamp">Preamp 0.0 dB</span><span class="muted" id="eq-help">◀ ▶ band · ▲ ▼ gain · OK resets band · Back to exit</span></div>

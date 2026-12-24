@@ -5,7 +5,7 @@
   var failedPolls = 0, menuOpen = false, panel = '', zone = 'home', timer, tickTimer, lastResult, pendingControl = null;
   var artwork = -1, ambientFront = 'ambient-a', hideTimer, nowVisible = false;
   var progress = { pos: 0, dur: 0, at: 0, playing: false, visible: false, key: '' };
-  var LOGO = 'assets/airtizen-logo.svg';
+  var LOGO = 'assets/no-cover.svg';
   var style = 'elegant', theme = 'dark', STYLES = ['elegant', 'dual', 'expand', 'bars', 'vinyl', 'vu', 'lyrics'];
 
   function $(id) { return document.getElementById(id); }
@@ -375,6 +375,7 @@
     setClass(document.body, 'light', theme === 'light');
     try { localStorage.setItem('airtizen.theme', theme); } catch (ignore) {}
     pressed('data-theme', theme);
+    if (window.AirTizenEq) window.AirTizenEq.redraw();
   }
   /* Levels flow only while a visualizer is actually on screen. */
   function vizShow() {

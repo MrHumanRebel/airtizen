@@ -976,6 +976,26 @@ class GUI(unittest.TestCase):
         expect(self.ui.locator('#lyrics')).to_be_hidden()
         expect(self.ui.locator('.progress')).to_be_visible()
 
+    def test_graphics_follow_the_theme(self):
+        ink="""() => { const c=document.getElementById('eq-curve'), d=c.getContext('2d').getImageData(600,140,1,20).data;
+            let best=0,at=0; for(let i=0;i<d.length;i+=4) if(d[i+3]>best){best=d[i+3];at=d[i];} return best>150?at:-1; }"""
+        self.open_panel('#nav-eq'); self.ui.wait_for_timeout(300); self.assertGreater(self.ui.evaluate(ink),200) # white line on the dark panel
+        self.ui.evaluate("AirTizenEq.setBand(16,1)")
+        self.open_panel('#settings-action'); self.ui.locator('#theme-light').click()
+        self.ui.wait_for_timeout(300); self.assertIn(self.ui.evaluate(ink),range(60)) # dark on the light one, without touching the EQ
+        self.assertEqual(self.ui.evaluate("getComputedStyle(document.getElementById('clock')).color"),'rgb(29, 29, 31)')
+        self.ui.locator('#theme-dark').click()
+        for button in self.ui.locator('button.nav').all(): self.assertEqual(button.locator('svg.ico').count(),1)
+        cover=self.ui.locator('#cover-art')
+        self.assertEqual(cover.get_attribute('src'),'assets/no-cover.svg')
+        self.assertEqual(cover.evaluate('e => e.naturalWidth'),720)
+        # Dual Colour: with every band at the same level the wave is full in the middle and ends on the line.
+        top=self.ui.evaluate("""() => new Promise(done => { AirTizenViz.setStyle('dual'); AirTizenViz.show(true); let n=0;
+            const t=setInterval(() => { AirTizenViz.levels('m'.repeat(32)); n++;
+              const c=document.getElementById('viz'), x=c.getContext('2d'), rows=p => { const d=x.getImageData(p,0,1,c.height).data; let k=0; for(let i=3;i<d.length;i+=4) if(d[i]>20) k++; return k; };
+              const r=[rows(1),rows(100),rows(205),rows(310),rows(408)]; if(r[2]<=15 && n<400) return; /* a busy computer draws later */ clearInterval(t); AirTizenViz.show(false); AirTizenViz.setStyle('elegant'); done(r); },30); })""")
+        self.assertTrue(min(top[1:4])>15,top); self.assertTrue(max(top[0],top[4])<8,top)
+
     def test_analog_vu_fits_now_playing(self):
         """Analog VU: the cover above an amplifier front with two meters."""
         with urllib.request.urlopen('http://127.0.0.1:45110/status') as response:

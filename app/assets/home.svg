@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" width="1920" height="1080">
+  <defs>
+    <radialGradient id="a" gradientUnits="userSpaceOnUse" cx="860" cy="200" r="620"><stop offset="0" stop-color="#5b8cff" stop-opacity=".17"/><stop offset="1" stop-color="#5b8cff" stop-opacity="0"/></radialGradient>
+    <radialGradient id="b" gradientUnits="userSpaceOnUse" cx="1120" cy="380" r="640"><stop offset="0" stop-color="#a86bff" stop-opacity=".12"/><stop offset="1" stop-color="#a86bff" stop-opacity="0"/></radialGradient>
+  </defs>
+  <path fill="url(#a)" d="M0 0h1920v1080H0z"/><path fill="url(#b)" d="M0 0h1920v1080H0z"/>
+  <g fill="none" stroke="#8d9cc4" stroke-width="1.5"><circle cx="960" cy="264" r="150" stroke-opacity="0.300"/><circle cx="960" cy="264" r="242" stroke-opacity="0.229"/><circle cx="960" cy="264" r="334" stroke-opacity="0.175"/><circle cx="960" cy="264" r="426" stroke-opacity="0.133"/><circle cx="960" cy="264" r="518" stroke-opacity="0.102"/><circle cx="960" cy="264" r="610" stroke-opacity="0.078"/><circle cx="960" cy="264" r="702" stroke-opacity="0.059"/><circle cx="960" cy="264" r="794" stroke-opacity="0.045"/><circle cx="960" cy="264" r="886" stroke-opacity="0.035"/><circle cx="960" cy="264" r="978" stroke-opacity="0.026"/><circle cx="960" cy="264" r="1070" stroke-opacity="0.020"/><circle cx="960" cy="264" r="1162" stroke-opacity="0.015"/><circle cx="960" cy="264" r="1254" stroke-opacity="0.012"/><circle cx="960" cy="264" r="1346" stroke-opacity="0.009"/></g>
+</svg>

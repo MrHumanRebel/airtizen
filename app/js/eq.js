@@ -17,6 +17,7 @@
     ['Late Night', [[20, -4], [60, -2], [200, 0], [2000, 1], [6000, 0], [20000, -2]]]
   ];
   /* Parametric: the user's own points, [type, Hz, gain tenths, Q hundredths], 32 at most. */
+  var GRID = [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000];
   var TYPES = ['Peak', 'Low shelf', 'High shelf', 'Low pass', 'High pass'], POINTS = 32, point = 0, coarse = true;
   var state = { enabled: false, gains: [], preset: 'Flat', headroom: true, loudness: true, boost: 0, custom: null, mode: 'graphic', points: [] }; /* custom: the user's own curve, kept when a preset is chosen */
   var dragging = false, selected = 15, bandEls = [], ctx, drawPending = false, sendTimer, lastSent = '', inFlight = false, queued = false;
@@ -159,25 +160,31 @@
   }
   function y(dbValue) { var v = MID - dbValue * PX_PER_DB; return v < 2 ? 2 : v > CURVE_H - 2 ? CURVE_H - 2 : v; }
   function draw() {
-    var list, x, f, gradient, points = [], k;
+    var list, x, f, gradient, points = [], k, ink = /(^| )light( |$)/.test(document.body.className) ? '29,29,31,' : '255,255,255,';
     drawPending = false;
     if (!ctx) return;
     ctx.clearRect(0, 0, CURVE_W, CURVE_H);
-    ctx.strokeStyle = 'rgba(255,255,255,0.12)'; ctx.lineWidth = 1;
-    for (k = -12; k <= 12; k += 6) { ctx.beginPath(); ctx.moveTo(0, y(k) + 0.5); ctx.lineTo(CURVE_W, y(k) + 0.5); ctx.stroke(); }
+    for (k = -12; k <= 12; k += 6) { ctx.fillStyle = 'rgba(' + ink + (k ? '0.07)' : '0.22)'); ctx.fillRect(0, y(k), CURVE_W, 1); }
+    if (parametric()) {
+      ctx.font = '13px Helvetica, Arial, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      for (k = 0; k < GRID.length; k++) {
+        x = Math.round(xOf(GRID[k])); ctx.fillStyle = 'rgba(' + ink + '0.07)'; ctx.fillRect(x, 18, 1, 258);
+        ctx.fillStyle = 'rgba(' + ink + '0.5)'; ctx.fillText(GRID[k] < 1000 ? GRID[k] : GRID[k] / 1000 + 'k', x, 290);
+      }
+    }
     list = parametric() ? peqList() : coefficients();
     for (x = 0; x <= CURVE_W; x += 4) {
       f = 20 * Math.pow(1000, (x - BAND_W / 2) / (BAND_W * (BANDS - 1)));
       points.push(y(response(list, Math.max(10, Math.min(f, RATE * 0.49)))));
     }
     gradient = ctx.createLinearGradient(0, 0, 0, CURVE_H);
-    gradient.addColorStop(0, 'rgba(156,196,255,0.38)'); gradient.addColorStop(1, 'rgba(185,147,255,0.04)');
+    gradient.addColorStop(0, 'rgba(100,190,255,0.6)'); gradient.addColorStop(0.5, 'rgba(100,190,255,0.1)'); gradient.addColorStop(1, 'rgba(100,190,255,0.6)');
     ctx.beginPath(); ctx.moveTo(0, MID);
     for (k = 0; k < points.length; k++) ctx.lineTo(k * 4, points[k]);
     ctx.lineTo(CURVE_W, MID); ctx.closePath(); ctx.fillStyle = gradient; ctx.fill();
     ctx.beginPath();
     for (k = 0; k < points.length; k++) { if (k) ctx.lineTo(k * 4, points[k]); else ctx.moveTo(0, points[0]); }
-    ctx.strokeStyle = 'rgba(255,255,255,0.92)'; ctx.lineWidth = 3; ctx.stroke();
+    ctx.strokeStyle = 'rgba(' + ink + '0.92)'; ctx.lineWidth = 2.5; ctx.stroke();
     if (!parametric()) return;
     /* The points on the curve, numbered; the chosen one solid. */
     ctx.font = '600 15px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -186,7 +193,7 @@
       f = y(response(list, Math.min(state.points[k][1], RATE * 0.45)));
       ctx.beginPath(); ctx.arc(x, f, k === point ? 15 : 12, 0, 2 * Math.PI);
       ctx.fillStyle = k === point ? '#fff' : 'rgba(30,30,34,0.92)'; ctx.fill();
-      ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.stroke();
+      ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(' + ink + '0.9)'; ctx.stroke();
       ctx.fillStyle = k === point ? '#111' : '#fff'; ctx.fillText(String(k + 1), x, f + 1);
     }
   }
@@ -386,6 +393,7 @@
     /* Receiver (re)started: native state may be fresh, so always resend. */
     resend: function () { lastSent = ''; send(true); },
     csv: csv,
+    redraw: requestDraw, /* the curve takes the theme's ink */
     onChange: null
   };
 })(window);
