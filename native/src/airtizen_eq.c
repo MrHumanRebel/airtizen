@@ -13,6 +13,7 @@ typedef struct { double b0, b1, b2, a1, a2; } biquad;
 static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
 /* Requested settings (HTTP thread) and the copy used by the audio thread. */
 static int g_enabled, g_preamp, g_gains[AIRTIZEN_EQ_BANDS], g_match, g_loudness, g_boost;
+static int g_mode, g_point_count, g_points[AIRTIZEN_EQ_POINTS][4];
 static unsigned g_version = 1, g_track;
 static double g_norm_db;
 
@@ -21,9 +22,10 @@ static unsigned s_version, s_rate;
 static int s_active;
 static double s_preamp;
 static unsigned s_count;
-static unsigned char s_band[AIRTIZEN_EQ_BANDS];
-static biquad s_filter[AIRTIZEN_EQ_BANDS];
-static double s_z[AIRTIZEN_EQ_BANDS][2][2];
+/* Up to 32 filters: graphic bands (0..31) or parametric points (32..63). */
+static unsigned char s_band[AIRTIZEN_EQ_POINTS];
+static biquad s_filter[AIRTIZEN_EQ_POINTS];
+static double s_z[AIRTIZEN_EQ_POINTS][2][2];
 static uint32_t s_seed = 0x1234567u;
 static double s_boost = 1.0; /* volume boost before the limiter, linear */
 static double s_match = 1.0; /* EQ loudness compensation, linear */
@@ -98,6 +100,38 @@ int airtizen_eq_set_csv(const char *csv) {
     return airtizen_eq_set(values[0], values[1], values + 2);
 }
 
+int airtizen_eq_set_peq(const char *csv) {
+    int values[2 + AIRTIZEN_EQ_POINTS * 4], i;
+    unsigned count = 0;
+    const char *cursor = csv;
+    if (!csv) return -1;
+    while (*cursor) {
+        char *end; long value;
+        if (count == sizeof(values) / sizeof(values[0])) return -1;
+        if (*cursor != '-' && (*cursor < '0' || *cursor > '9')) return -1;
+        value = strtol(cursor, &end, 10);
+        if (end == cursor || value < -1000 || value > 22000) return -1;
+        values[count++] = (int)value;
+        cursor = end;
+        if (*cursor == ',') { ++cursor; if (!*cursor) return -1; }
+        else if (*cursor) return -1;
+    }
+    if (count < 2 || (values[0] != 0 && values[0] != 1) || values[1] < 0 || values[1] > AIRTIZEN_EQ_POINTS || count != 2u + (unsigned)values[1] * 4u) return -1;
+    for (i = 0; i < values[1]; ++i) {
+        const int *p = values + 2 + i * 4;
+        if (p[0] < 0 || p[0] > 4 || p[1] < 10 || p[1] > 22000 || p[2] < -240 || p[2] > 120 || p[3] < 10 || p[3] > 2000) return -1;
+    }
+    pthread_mutex_lock(&g_lock);
+    g_mode = values[0]; g_point_count = values[1];
+    for (i = 0; i < values[1]; ++i) memcpy(g_points[i], values + 2 + i * 4, sizeof(g_points[i]));
+    ++g_version;
+    pthread_mutex_unlock(&g_lock);
+    return 0;
+}
+
+/* A point that changes nothing: a peak or shelf at 0 dB. */
+static int point_flat(const int *p) { return p[0] <= 2 && p[2] == 0; }
+
 void airtizen_eq_set_level(int match, int loudness) {
     pthread_mutex_lock(&g_lock);
     g_match = match ? 1 : 0; g_loudness = loudness ? 1 : 0; ++g_version;
@@ -121,7 +155,8 @@ int airtizen_eq_active(void) {
     active = g_loudness || g_boost;
     if (g_enabled && !active) {
         active = g_preamp != 0;
-        for (i = 0; i < AIRTIZEN_EQ_BANDS && !active; ++i) active = g_gains[i] != 0;
+        if (g_mode) for (i = 0; i < (unsigned)g_point_count && !active; ++i) active = !point_flat(g_points[i]);
+        else for (i = 0; i < AIRTIZEN_EQ_BANDS && !active; ++i) active = g_gains[i] != 0;
     }
     pthread_mutex_unlock(&g_lock);
     return active;
@@ -130,9 +165,26 @@ int airtizen_eq_active(void) {
 void airtizen_eq_reset(void) {
     int zero[AIRTIZEN_EQ_BANDS];
     memset(zero, 0, sizeof(zero));
-    pthread_mutex_lock(&g_lock); g_boost = 0; pthread_mutex_unlock(&g_lock);
+    pthread_mutex_lock(&g_lock); g_boost = 0; g_mode = 0; g_point_count = 0; pthread_mutex_unlock(&g_lock);
     airtizen_eq_set_level(0, 0);
     airtizen_eq_set(0, 0, zero);
+}
+
+/* RBJ cookbook filters: peak, low/high shelf (slope as Q), low/high pass. */
+static void design(biquad *f, int type, double fc, double db, double q, double rate) {
+    double a = pow(10.0, db / 40.0), w, cw, alpha, sa, b0, b1, b2, a0, a1, a2;
+    if (fc > rate * 0.45) fc = rate * 0.45;
+    w = 2.0 * M_PI * fc / rate; cw = cos(w); alpha = sin(w) / (2.0 * q); sa = 2.0 * sqrt(a) * alpha;
+    switch (type) {
+    case 1: b0 = a * ((a + 1) - (a - 1) * cw + sa); b1 = 2 * a * ((a - 1) - (a + 1) * cw); b2 = a * ((a + 1) - (a - 1) * cw - sa);
+            a0 = (a + 1) + (a - 1) * cw + sa; a1 = -2 * ((a - 1) + (a + 1) * cw); a2 = (a + 1) + (a - 1) * cw - sa; break;
+    case 2: b0 = a * ((a + 1) + (a - 1) * cw + sa); b1 = -2 * a * ((a - 1) + (a + 1) * cw); b2 = a * ((a + 1) + (a - 1) * cw - sa);
+            a0 = (a + 1) - (a - 1) * cw + sa; a1 = 2 * ((a - 1) - (a + 1) * cw); a2 = (a + 1) - (a - 1) * cw - sa; break;
+    case 3: b0 = (1 - cw) / 2; b1 = 1 - cw; b2 = b0; a0 = 1 + alpha; a1 = -2 * cw; a2 = 1 - alpha; break;
+    case 4: b0 = (1 + cw) / 2; b1 = -(1 + cw); b2 = b0; a0 = 1 + alpha; a1 = -2 * cw; a2 = 1 - alpha; break;
+    default: b0 = 1 + alpha * a; b1 = -2 * cw; b2 = 1 - alpha * a; a0 = 1 + alpha / a; a1 = -2 * cw; a2 = 1 - alpha / a; break;
+    }
+    f->b0 = b0 / a0; f->b1 = b1 / a0; f->b2 = b2 / a0; f->a1 = a1 / a0; f->a2 = a2 / a0;
 }
 
 /* RBJ peaking filter with constant Q matched to the 32-band spacing. */
@@ -209,16 +261,25 @@ static double compensation(double rate) {
 }
 
 static void reload(unsigned rate) {
-    int enabled, preamp, gains[AIRTIZEN_EQ_BANDS], any = 0, match, loudness, boost;
+    int enabled, preamp, gains[AIRTIZEN_EQ_BANDS], any = 0, match, loudness, boost, mode, points[AIRTIZEN_EQ_POINTS][4], point_count;
     double solved[AIRTIZEN_EQ_BANDS];
     unsigned i, version, count = 0;
     pthread_mutex_lock(&g_lock);
     enabled = g_enabled; preamp = g_preamp; version = g_version; match = g_match; loudness = g_loudness; boost = g_boost;
     memcpy(gains, g_gains, sizeof(gains));
+    mode = g_mode; point_count = g_point_count; memcpy(points, g_points, sizeof(points));
     pthread_mutex_unlock(&g_lock);
     s_active = 0;
     for (i = 0; i < AIRTIZEN_EQ_BANDS; ++i) any |= gains[i] != 0;
-    if (enabled) {
+    if (enabled && mode) {
+        for (i = 0; i < (unsigned)point_count; ++i) {
+            if (point_flat(points[i])) continue;
+            design(&s_filter[count], points[i][0], points[i][1], points[i][2] / 10.0, points[i][3] / 100.0, (double)rate);
+            if (s_band[count] != AIRTIZEN_EQ_BANDS + i) memset(s_z[count], 0, sizeof(s_z[count]));
+            s_band[count++] = (unsigned char)(AIRTIZEN_EQ_BANDS + i);
+        }
+        s_active = count || preamp;
+    } else if (enabled) {
         if (any) solve(gains, (double)rate, solved);
         for (i = 0; any && i < AIRTIZEN_EQ_BANDS; ++i) {
             if (fabs(solved[i]) < 0.005) continue;

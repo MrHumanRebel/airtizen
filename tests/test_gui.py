@@ -217,6 +217,21 @@ class GUI(unittest.TestCase):
         self.assertEqual(phone.evaluate('document.documentElement.scrollWidth'),390)  # nothing wider than the phone
         expect(phone.locator('#geq-band')).to_contain_text('Hz')
         phone.screenshot(path='/tmp/claude-1000/-home-g14-airtizen/d68fa318-bcff-4820-95a3-ae07006c6ac2/scratchpad/phone-eq.png')
+        # Parametric: the phone shows the TV's point editor in place of the graphic bands.
+        phone.locator('#controls .row[aria-label="Mode: Graphic"]').click()
+        expect(self.ui.locator('#eq-mode')).to_have_text('Mode: Parametric')
+        expect(phone.locator('#controls h3',has_text='Parametric EQ')).to_be_visible()
+        expect(phone.locator('#geq')).to_have_count(0)
+        phone.locator('#controls .row[aria-label="Add point"]').click()
+        expect(self.ui.locator('#peq-point-value')).to_have_text('Point: 1 of 1')
+        expect(phone.locator('#controls .row.stepper',has_text='Frequency')).to_contain_text('1.00 kHz')
+        expect(phone.locator('#controls .row.stepper',has_text='Gain')).to_contain_text('0.0 dB')
+        expect(phone.locator('#controls .row.stepper',has_text='Q1.')).to_contain_text('1.41')
+        phone.locator('#controls .row.stepper',has_text='Gain').locator('button[aria-label="More gain"]').click()
+        expect(self.ui.locator('#peq-gain-value')).to_have_text('Gain: +0.5 dB')
+        self.assertEqual(phone.evaluate('document.documentElement.scrollWidth'),390)
+        phone.screenshot(path='/tmp/claude-1000/-home-g14-airtizen/d68fa318-bcff-4820-95a3-ae07006c6ac2/scratchpad/phone-peq.png')
+        self.ui.evaluate('AirTizenEq.peq("peq-remove"); AirTizenEq.toggleMode()')
         phone.locator('#close').click()
         # Choices show a check mark; the TV's selection follows a tap.
         phone.locator('#tile-settings-overlay').click()
@@ -476,7 +491,7 @@ class GUI(unittest.TestCase):
         self.page.keyboard.press('Enter')
         self.assertTrue(self.ui.locator('#eq-panel').is_visible())
         self.assertFalse(self.ui.locator('#settings-overlay').is_visible())
-        for _ in range(7): self.page.keyboard.press('ArrowRight')
+        for _ in range(8): self.page.keyboard.press('ArrowRight')
         self.assertEqual(self.focused(),'eq-bands')
         for selector in ('#eq-panel','#eq-stage','#eq-readout'):
             box=self.ui.locator(selector).bounding_box()
@@ -598,6 +613,71 @@ class GUI(unittest.TestCase):
             self.page.wait_for_timeout(50)
         self.assertEqual(sent[-1],expected)
         self.page.evaluate("localStorage.removeItem('airtizen.eq')")
+        flat=urllib.request.Request('http://127.0.0.1:45110/eq/0,0'+',0'*32,method='POST',headers={'X-AirTizen-Control':'1'})
+        urllib.request.urlopen(flat,timeout=3).close()
+
+    def test_parametric_eq_points_reach_receiver(self):
+        """Parametric EQ: only the points the user adds (up to 32), on the curve, saved and sent to the receiver."""
+        origin='http://127.0.0.1:'+str(self.server.server_port)
+        sent=[]; answers=[]
+        def proxy(route):
+            response=route.fetch(headers=dict(route.request.headers,origin='null'))
+            if route.request.url.endswith('/peq'): sent.append(route.request.post_data); answers.append(response.status)
+            route.fulfill(response=response,headers=dict(response.headers,**{'access-control-allow-origin':origin}))
+        self.page.route('http://127.0.0.1:45110/**',proxy)
+        self.page.goto(origin+'/index.html')
+        expect(self.page.get_by_role('heading',name='Receiver test mode')).to_be_visible()
+        self.page.locator('#menu-button').click();self.page.locator('#nav-eq').click()
+        self.page.locator('#eq-mode').click()
+        expect(self.page.locator('#eq-mode')).to_have_text('Mode: Parametric')
+        expect(self.page.locator('#eq-bands')).to_be_hidden()
+        expect(self.page.locator('#peq-point-value')).to_have_text('Point: none')
+        expect(self.page.locator('#peq-remove')).to_be_disabled()
+        expect(self.page.locator('#eq-preset')).to_be_disabled()
+        self.page.locator('#peq-add').click()
+        expect(self.page.locator('#peq-point-value')).to_have_text('Point: 1 of 1')
+        expect(self.page.locator('#peq-freq-value')).to_have_text('Frequency: 1.00 kHz')
+        expect(self.page.locator('#eq-band-value')).to_have_text('1.00 kHz · step 1/3 oct')
+        for _ in range(6): self.page.locator('#peq-gain-up').click()
+        self.page.locator('#peq-freq-up').click()
+        expect(self.page.locator('#peq-freq-value')).to_contain_text('1.26 kHz')
+        self.page.locator('#peq-freq-value').click()  # fine steps
+        expect(self.page.locator('#eq-band-value')).to_have_text('1.26 kHz · step 1/24 oct')
+        self.page.locator('#peq-add').click()  # in the widest gap: between 20 Hz and 1.26 kHz
+        expect(self.page.locator('#peq-point-value')).to_have_text('Point: 1 of 2')
+        expect(self.page.locator('#peq-freq-value')).to_contain_text('159 Hz')
+        self.page.locator('#peq-type').click()
+        expect(self.page.locator('#peq-type')).to_have_text('Type: Low shelf')
+        expect(self.page.locator('#peq-q-value')).to_have_text('Q: 0.71')
+        for _ in range(4): self.page.locator('#peq-gain-down').click()
+        expect(self.page.locator('#peq-gain-value')).to_have_text('Gain: -2.0 dB')
+        expected='1,2,1,159,-20,71,0,1260,30,141'
+        self.assertEqual(self.page.evaluate('AirTizenEq.peqCsv()'),expected)
+        for _ in range(60):
+            if sent and sent[-1]==expected: break
+            self.page.wait_for_timeout(50)
+        self.assertEqual((sent[-1],answers[-1]),(expected,200))  # the receiver took it
+        # A pass filter has no gain.
+        self.page.locator('#peq-point-up').click()
+        for _ in range(3): self.page.locator('#peq-type').click()
+        expect(self.page.locator('#peq-type')).to_have_text('Type: Low pass')
+        expect(self.page.locator('#peq-gain-up')).to_be_disabled()
+        for selector in ('#eq-panel','#eq-stage','#peq-editor','#peq-q-up'):
+            box=self.page.locator(selector).bounding_box()
+            self.assertGreaterEqual(box['x'],0);self.assertLessEqual(box['x']+box['width'],1920);self.assertLessEqual(box['y']+box['height'],1080)
+        self.page.screenshot(path='/tmp/claude-1000/-home-g14-airtizen/d68fa318-bcff-4820-95a3-ae07006c6ac2/scratchpad/peq.png')
+        for _ in range(40): self.page.evaluate('AirTizenEq.peq("peq-add")')
+        self.assertEqual(self.page.evaluate('AirTizenEq.state().points.length'),32)
+        expect(self.page.locator('#peq-add')).to_be_disabled()
+        self.page.reload()
+        expect(self.page.get_by_role('heading',name='Receiver test mode')).to_be_visible()
+        self.assertEqual((self.page.evaluate('AirTizenEq.state().mode'),len(self.page.evaluate('AirTizenEq.state().points'))),('parametric',32))
+        for _ in range(60):
+            if sent and sent[-1].startswith('1,32,'): break
+            self.page.wait_for_timeout(50)
+        self.assertEqual(answers[-1],200)
+        self.page.evaluate("localStorage.removeItem('airtizen.eq')")
+        urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:45110/peq',data=b'0,0',method='POST',headers={'X-AirTizen-Control':'1'}),timeout=3).close()
         flat=urllib.request.Request('http://127.0.0.1:45110/eq/0,0'+',0'*32,method='POST',headers={'X-AirTizen-Control':'1'})
         urllib.request.urlopen(flat,timeout=3).close()
 

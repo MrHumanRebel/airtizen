@@ -151,10 +151,11 @@
   </section>
 
   <section id="eq-panel" class="panel wide hidden" role="dialog" aria-labelledby="eq-title">
-    <div class="panel-head"><h2 id="eq-title">Equalizer</h2><span class="muted">32-band graphic EQ · 64-bit processing · bit-perfect with EQ and Loudness off</span></div>
+    <div class="panel-head"><h2 id="eq-title">Equalizer</h2><span class="muted" id="eq-sub">32-band graphic EQ · 64-bit processing · bit-perfect with EQ and Loudness off</span></div>
     <div class="toolbar">
       <button id="eq-toggle" data-action="eq-toggle" aria-pressed="false">EQ: Off</button>
       <button id="eq-preset" data-action="eq-preset">Preset: Flat</button>
+      <button id="eq-mode" data-action="eq-mode">Mode: Graphic</button>
       <button id="eq-loudness" data-action="eq-loudness">Loudness: Auto</button>
       <button id="transition-toggle" data-action="transition">Track change: Off</button>
       <button id="eq-boost" data-action="eq-boost">Volume boost: Off</button>
@@ -165,7 +166,29 @@
       <canvas id="eq-curve" width="1216" height="300"></canvas>
       <div id="eq-bands" tabindex="0" role="slider" aria-label="Equalizer bands" aria-valuemin="-12" aria-valuemax="12" aria-valuenow="0"></div>
     </div>
-    <div id="eq-readout"><span id="eq-band-label">1 kHz</span><span id="eq-band-value">0.0 dB</span><span id="eq-preamp">Preamp 0.0 dB</span><span class="muted">◀ ▶ band · ▲ ▼ gain · OK resets band · Back to exit</span></div>
+    <div id="eq-readout"><span id="eq-band-label">1 kHz</span><span id="eq-band-value">0.0 dB</span><span id="eq-preamp">Preamp 0.0 dB</span><span class="muted" id="eq-help">◀ ▶ band · ▲ ▼ gain · OK resets band · Back to exit</span></div>
+    <div id="peq-editor" class="hidden">
+      <h3 class="peq-head">Parametric EQ</h3>
+      <div class="toolbar">
+        <button id="peq-point-down" data-action="peq-point-down" data-tune="peq-point" aria-label="Previous point">−</button>
+        <button id="peq-point-value" data-tune="peq-point">Point: none</button>
+        <button id="peq-point-up" data-action="peq-point-up" data-tune="peq-point" aria-label="Next point">+</button>
+        <button id="peq-type" data-action="peq-type">Type: Peak</button>
+        <button id="peq-add" data-action="peq-add">Add point</button>
+        <button id="peq-remove" data-action="peq-remove">Remove point</button>
+      </div>
+      <div class="toolbar">
+        <button id="peq-freq-down" data-action="peq-freq-down" data-tune="peq-freq" aria-label="Lower frequency">−</button>
+        <button id="peq-freq-value" data-action="peq-step" data-tune="peq-freq">Frequency: —</button>
+        <button id="peq-freq-up" data-action="peq-freq-up" data-tune="peq-freq" aria-label="Higher frequency">+</button>
+        <button id="peq-gain-down" data-action="peq-gain-down" data-tune="peq-gain" aria-label="Less gain">−</button>
+        <button id="peq-gain-value" data-action="peq-gain-zero" data-tune="peq-gain">Gain: —</button>
+        <button id="peq-gain-up" data-action="peq-gain-up" data-tune="peq-gain" aria-label="More gain">+</button>
+        <button id="peq-q-down" data-action="peq-q-down" data-tune="peq-q" aria-label="Wider">−</button>
+        <button id="peq-q-value" data-action="peq-q-reset" data-tune="peq-q">Q: —</button>
+        <button id="peq-q-up" data-action="peq-q-up" data-tune="peq-q" aria-label="Narrower">+</button>
+      </div>
+    </div>
   </section>
 
   <section id="settings-overlay" class="panel wide hidden" role="dialog" aria-labelledby="settings-title">

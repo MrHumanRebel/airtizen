@@ -187,7 +187,7 @@ class Runtime(unittest.TestCase):
             code,body,headers=call(45111,'/status',headers=remote)
             self.assertEqual((code,json.loads(body)['service']),(200,'running'))
             self.assertNotIn('Access-Control-Allow-Origin',headers)
-            for path,method in (('/eq/1','POST'),('/stop','POST'),('/phone/pending','GET'),('/phone/page','POST'),('/phone/tls','POST'),('/snapcast/1','POST'),('/logging/1','POST'),('/mqtt','GET')):
+            for path,method in (('/eq/1','POST'),('/stop','POST'),('/phone/pending','GET'),('/phone/page','POST'),('/phone/tls','POST'),('/snapcast/1','POST'),('/logging/1','POST'),('/mqtt','GET'),('/peq','POST')):
                 self.assertEqual(call(45111,path,method,remote)[0],404,path)
             self.assertEqual(call(45111,'/phone/ui',headers=remote)[0],503)
             self.assertEqual(call(45110,'/phone/ui','POST',control,b'{"panels":[]}')[0],200)
@@ -204,6 +204,10 @@ class Runtime(unittest.TestCase):
             except ConnectionResetError: too_big=413  # the receiver may answer and close before the body is sent
             self.assertEqual(too_big,413)
             self.assertEqual(call(45110,'/status','POST',control,b'x')[0],413)
+            self.assertEqual(call(45110,'/peq','POST',None,b'1,0')[0],403)
+            self.assertEqual(call(45110,'/peq','POST',control,b'1,1,0,1000,60')[0],400)
+            self.assertTrue(json.loads(call(45110,'/peq','POST',control,b'1,1,0,1000,60,141')[1])['ok'])
+            self.assertEqual(call(45110,'/peq','POST',control,b'0,0')[0],200)
             # The plain interface itself is on loopback only.
             self.assertEqual(urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:45112/status',headers=remote),timeout=3).status,200)
         finally:

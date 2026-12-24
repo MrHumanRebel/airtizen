@@ -513,3 +513,19 @@ body.menu-open #shell *, body.menu-open #shell *:before, body.menu-open #shell *
 .style-lyrics.lyrics-on #track-title { margin-top:0; font-size:28px; font-weight:600; letter-spacing:0; line-height:1.25; max-height:70px; }
 .style-lyrics.lyrics-on #track-artist { margin-top:4px; font-size:24px; color:rgba(255,255,255,.62); }
 .style-lyrics.lyrics-on #np-controls { margin-top:18px; -webkit-transform:scale(.6); transform:scale(.6); -webkit-transform-origin:0 0; transform-origin:0 0; }
+
+/* Parametric EQ: the points on the curve, edited with the rows below it. */
+.peq-head { position:absolute; left:-9999px; }
+#peq-editor .toolbar { margin-top:18px; }
+#peq-editor [data-tune]:not([data-action]) { opacity:1; }
+#peq-editor button { padding-left:20px; padding-right:20px; }
+#peq-point-value { min-width:190px; }
+#peq-freq-value { min-width:250px; }
+#peq-gain-value { min-width:170px; }
+#peq-q-value { min-width:120px; }
+#peq-freq-down, #peq-gain-down, #peq-q-down, #peq-point-down, #peq-type { margin-left:22px; }
+#peq-editor .toolbar > :first-child { margin-left:0; }
+.peq #eq-readout { margin-top:24px; }
+.peq #eq-band-label { min-width:0; margin-right:18px; }
+.peq #eq-band-value { min-width:0; margin-right:28px; }
+.peq #eq-help { display:none; }

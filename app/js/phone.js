@@ -73,7 +73,7 @@
       panels.push({ id: PANELS[k], title: head ? head.textContent : 'Now playing', controls: items });
     }
     var eq = global.AirTizenEq && global.AirTizenEq.state();
-    return JSON.stringify({ panels: panels, eq: eq ? { enabled: eq.enabled, preset: eq.preset, gains: eq.gains } : null });
+    return JSON.stringify({ panels: panels, eq: eq ? { enabled: eq.enabled, preset: eq.preset, gains: eq.gains, mode: eq.mode } : null });
   }
   function press(id) {
     var band = /^eq\.(\d{1,2})\.(\d{1,3})$/.exec(id), dot = id.lastIndexOf('.'), root = $(id.slice(0, dot)), list, el;

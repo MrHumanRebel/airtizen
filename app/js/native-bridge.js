@@ -217,6 +217,11 @@
   NativeBridge.prototype.mqtt = function(settings, cb){
     xhrJson(settings === null ? 'GET' : 'POST', '/mqtt', settings, function(res){ if (cb) cb(res || {ok:false}); });
   };
+  /* Parametric points in the body: up to 32 do not fit in a path. */
+  NativeBridge.prototype.peq = function(settings, cb){
+    if (!/^[01],\d{1,2}(,-?\d{1,5})*$/.test(settings)) { if (cb) cb({ok:false,error:'invalid peq settings'}); return; }
+    xhrJson('POST', '/peq', settings, function(res){ if (cb) cb(res || {ok:false}); });
+  };
   NativeBridge.prototype.gapless = function(on, cb){
     xhrJson('POST', '/gapless/' + (on ? '1' : '0'), null, function(res){ if (cb) cb(res || {ok:false}); });
   };

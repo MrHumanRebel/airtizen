@@ -19,6 +19,14 @@ int airtizen_eq_set(int enabled, int preamp_tenths, const int gains_tenths[AIRTI
  * boost: 0..120 tenths of a dB added before the limiter.
  * Trailing fields that are left out are off. */
 int airtizen_eq_set_csv(const char *csv);
+/* Parametric mode: "mode,n,(type,hz,gain,q) * n", integers.
+ * mode 0: the 32-band graphic EQ above; mode 1: these n (0..32) filters in
+ * order, in place of the bands. type: 0 peak, 1 low shelf, 2 high shelf,
+ * 3 low pass, 4 high pass (RBJ cookbook). hz 10..22000, gain in tenths of a
+ * dB -240..120 (peak and shelves), q in hundredths 10..2000 (0.1..20; for a
+ * shelf its slope Q). Returns 0, or -1 for anything outside these ranges. */
+#define AIRTIZEN_EQ_POINTS 32
+int airtizen_eq_set_peq(const char *csv);
 /* Level options; see airtizen_eq_set_csv. */
 void airtizen_eq_set_level(int match, int loudness);
 /* A new track starts: its loudness is measured afresh. */

@@ -789,6 +789,8 @@
     else if (name === 'clear') { window.AirTizenBridge.clearLog(); text('full-log', 'Local log cleared. Service logs are retained.'); }
     else if (name === 'eq-toggle' && eq) eq.toggle();
     else if (name === 'eq-preset' && eq) eq.nextPreset();
+    else if (name === 'eq-mode' && eq) eq.toggleMode();
+    else if (/^peq-/.test(name) && eq) eq.peq(name);
     else if (name === 'eq-headroom' && eq) eq.toggleHeadroom();
     else if (name === 'eq-loudness' && eq) eq.toggleLoudness();
     else if (name === 'eq-boost' && eq) eq.nextBoost();

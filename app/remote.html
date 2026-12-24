@@ -222,7 +222,7 @@
       pill.appendChild(b);
     });
     row.appendChild(pill);
-    if (parts.down && parts.down.disabled) row.className += ' off';
+    if ((!parts.down || parts.down.disabled) && (!parts.up || parts.up.disabled)) row.className += ' off'; /* only when neither way is open */
     return row;
   }
   function summary(id) {
@@ -322,7 +322,7 @@
       c = controls[k];
       if (!cur || cur.section !== (c.section || '')) { cur = { section: c.section || '', box: el('div', 'group') }; out.push(cur); steps = null; }
       if (/^(down|value|up)$/.test(c.kind)) {
-        if (!steps) { steps = {}; cur.box.appendChild(el('div')); }
+        if (!steps || steps[c.kind]) { steps = {}; cur.box.appendChild(el('div')); } /* the next stepper starts */
         steps[c.kind] = c; cur.box.replaceChild(stepperRow(steps, cur.section || title), cur.box.lastChild);
         continue;
       }
@@ -355,13 +355,22 @@
     shown = key; box.innerHTML = '';
     if (!p || !p.controls.length) { box.appendChild(el('p', 'empty', p ? 'Nothing to set here from the phone.' : 'Open AirTizen on the TV once to load its controls.')); return; }
     if (openId === 'eq-panel') {
-      /* The switch and preset above the curve, the rest below it. */
-      group = el('div', 'group'); list = groups(p.controls.slice(0, 2), '')[0].box; while (list.firstChild) group.appendChild(list.firstChild);
-      box.appendChild(group); box.appendChild(el('h3', '', 'Graphic EQ'));
-      /* Built once and kept: a TV update must not replace it under a sliding finger. */
-      if (!geqBox) buildGeq(); box.appendChild(geqBox); paintGeq();
+      /* The switch, preset and mode above the curve, the rest below it. */
+      group = el('div', 'group'); list = groups(p.controls.slice(0, 3), '')[0].box; while (list.firstChild) group.appendChild(list.firstChild);
+      box.appendChild(group);
+      list = p.controls.slice(3);
+      if (ui.eq && ui.eq.mode === 'parametric') {
+        /* Parametric: the TV's point editor first, then the sound options. */
+        parts = groups(list.filter(function (c) { return c.section === 'Parametric EQ'; }), '');
+        if (parts[0]) { box.appendChild(el('h3', '', 'Parametric EQ')); box.appendChild(parts[0].box); }
+        list = list.filter(function (c) { return c.section !== 'Parametric EQ'; });
+      } else {
+        box.appendChild(el('h3', '', 'Graphic EQ'));
+        /* Built once and kept: a TV update must not replace it under a sliding finger. */
+        if (!geqBox) buildGeq(); box.appendChild(geqBox); paintGeq();
+      }
       box.appendChild(el('h3', '', 'Sound'));
-      parts = groups(p.controls.slice(2), '');
+      parts = groups(list, '');
     } else parts = groups(p.controls, $('panel-title').textContent);
     for (k = 0; k < parts.length; k++) {
       if (parts[k].section) box.appendChild(el('h3', '', parts[k].section));

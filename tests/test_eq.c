@@ -180,5 +180,56 @@ int main(void) {
     airtizen_eq_reset();
     assert(!airtizen_eq_active());
     puts("graphic EQ ok");
+
+    /* Parametric EQ: only the user's points, in place of the 32 bands. */
+    {
+        static const char *on = "1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0";
+        static const char *bands = "1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,120,0,0,0"; /* +12 dB at 13.6 kHz */
+        int points;
+        airtizen_eq_reset();
+        assert(airtizen_eq_set_peq("1,0") == 0 && airtizen_eq_set_csv(bands) == 0);
+        assert(!airtizen_eq_active()); /* no points: bit-exact, the bands are not used */
+        sine(1000, 4000); airtizen_eq_process(buffer, FRAMES, 2, RATE, 1.0f);
+        assert(!memcmp(buffer, original, sizeof(buffer)));
+        assert(airtizen_eq_set_peq("1,1,0,1000,0,141") == 0 && !airtizen_eq_active()); /* a 0 dB peak changes nothing */
+        assert(airtizen_eq_set_peq("1,1,0,1000,60,141") == 0 && airtizen_eq_active());
+        measured = gain_db(1000, on); printf("PEQ peak 1 kHz +6 dB Q 1.41: %.3f dB\n", measured); assert(fabs(measured - 6.0) < 0.1);
+        measured = gain_db(8000, on); assert(fabs(measured) < 0.3);
+        measured = gain_db(13600, bands); assert(fabs(measured) < 0.3); /* the bands stay out while PEQ is chosen */
+        assert(airtizen_eq_set_peq("1,2,1,100,60,71,2,10000,-60,71") == 0);
+        measured = gain_db(30, on); printf("PEQ low shelf 30 Hz: %.3f dB\n", measured); assert(fabs(measured - 6.0) < 0.3);
+        measured = gain_db(18000, on); printf("PEQ high shelf 18 kHz: %.3f dB\n", measured); assert(fabs(measured + 6.0) < 0.3);
+        measured = gain_db(1000, on); assert(fabs(measured) < 0.5);
+        assert(airtizen_eq_set_peq("1,1,4,80,0,71") == 0 && airtizen_eq_active()); /* high pass: no gain needed */
+        measured = gain_db(20, on); printf("PEQ high pass 80 Hz at 20 Hz: %.2f dB\n", measured); assert(measured < -20.0);
+        measured = gain_db(1000, on); assert(fabs(measured) < 0.1);
+        assert(airtizen_eq_set_peq("1,1,3,5000,0,71") == 0);
+        measured = gain_db(15000, on); assert(measured < -15.0);
+        /* Back to the graphic EQ: the points stay kept but unused. */
+        assert(airtizen_eq_set_peq("0,1,3,5000,0,71") == 0);
+        measured = gain_db(15000, on); assert(fabs(measured) < 0.01);
+        /* 32 points at most, every field in range, the count matching. */
+        {
+            static char big[2048]; size_t o = (size_t)snprintf(big, sizeof(big), "1,32");
+            for (points = 0; points < 32; ++points) o += (size_t)snprintf(big + o, sizeof(big) - o, ",0,%d,-10,100", 30 + points * 500);
+            assert(airtizen_eq_set_peq(big) == 0);
+            big[2] = '3'; big[3] = '3'; /* "1,33" */
+            assert(airtizen_eq_set_peq(big) != 0);
+        }
+        assert(airtizen_eq_set_peq("") != 0);
+        assert(airtizen_eq_set_peq("2,0") != 0);
+        assert(airtizen_eq_set_peq("1,1,0,1000,60") != 0);
+        assert(airtizen_eq_set_peq("1,1,5,1000,60,141") != 0);
+        assert(airtizen_eq_set_peq("1,1,0,9,60,141") != 0);
+        assert(airtizen_eq_set_peq("1,1,0,22001,60,141") != 0);
+        assert(airtizen_eq_set_peq("1,1,0,1000,121,141") != 0);
+        assert(airtizen_eq_set_peq("1,1,0,1000,-241,141") != 0);
+        assert(airtizen_eq_set_peq("1,1,0,1000,60,9") != 0);
+        assert(airtizen_eq_set_peq("1,1,0,1000,60,2001") != 0);
+        assert(airtizen_eq_set_peq("1,1,0,1000,60,141,") != 0);
+        airtizen_eq_reset();
+        assert(!airtizen_eq_active());
+        puts("parametric EQ ok");
+    }
     return 0;
 }

@@ -93,7 +93,7 @@ static void handle_client(int fd, int lan) {
     char req[4096], method[16], path[256], version[16], expected_host[64];
     char *end, *line, *next;
     size_t used = 0;
-    int dlna = 0, gapless = 0, mqtt = 0, logging = 0, eq_settings = 0, output = 0, lights = 0, wled = 0, snapcast = 0, control = 0, control_seen=0, query_auth=0, host = 0, origin = 0, length_seen = 0, discovery_profile;
+    int dlna = 0, gapless = 0, mqtt = 0, peq = 0, logging = 0, eq_settings = 0, output = 0, lights = 0, wled = 0, snapcast = 0, control = 0, control_seen=0, query_auth=0, host = 0, origin = 0, length_seen = 0, discovery_profile;
     int playback_report=0;unsigned report_generation=0;double report_position=0,report_duration=0;int report_ready=0,report_failed=0,report_ended=0;
     int photo=0,photo_report=0,photo_failed=0;unsigned photo_generation=0;
     int artwork=0;unsigned artwork_version=0;
@@ -141,7 +141,7 @@ static void handle_client(int fd, int lan) {
             respond(fd,"404 Not Found","{\"ok\":false,\"error\":\"not_found\"}");return;
         }
     }
-    else if(!strcmp(method,"POST"))body_limit=!strcmp(path,"/phone/page")?65536:!strcmp(path,"/phone/tls")?8192:!strcmp(path,"/phone/ui")?32768:!strcmp(path,"/mqtt")?512:0;
+    else if(!strcmp(method,"POST"))body_limit=!strcmp(path,"/phone/page")?65536:!strcmp(path,"/phone/tls")?8192:!strcmp(path,"/phone/ui")?32768:!strcmp(path,"/mqtt")?512:!strcmp(path,"/peq")?2048:0;
     if(g_token[0] && !lan){
         char *auth=strstr(path,"?token=");if(!auth)auth=strstr(path,"&token=");
         if(auth){query_auth=token_equal(auth+7);*auth=0;}
@@ -228,11 +228,12 @@ static void handle_client(int fd, int lan) {
     remote_command = !strncmp(path, "/remote/", 8);
     phone = !strncmp(path, "/phone/", 7);
     mqtt = !strcmp(path, "/mqtt");
+    peq = !strcmp(path, "/peq");
     rename = !strncmp(path, "/name/", 6);
-    if (!output && !lights && !wled && !snapcast && !phone && !mqtt && !remote_command && !rename && !share_hls && !eq_settings && !logging && !dlna && !gapless && !photo && !photo_report && !artwork && !playback_report && !media_init && !media_segment && !audio_state && !audio_variant && !audio_init && !audio_segment && !hls_manifest && !hls_init && !hls_segment && !discovery_profile && strcmp(path, "/status") && strcmp(path, "/start") && strcmp(path, "/stop")) {
+    if (!output && !lights && !wled && !snapcast && !phone && !mqtt && !peq && !remote_command && !rename && !share_hls && !eq_settings && !logging && !dlna && !gapless && !photo && !photo_report && !artwork && !playback_report && !media_init && !media_segment && !audio_state && !audio_variant && !audio_init && !audio_segment && !hls_manifest && !hls_init && !hls_segment && !discovery_profile && strcmp(path, "/status") && strcmp(path, "/start") && strcmp(path, "/stop")) {
         respond(fd, "404 Not Found", "{\"ok\":false,\"error\":\"not_found\"}"); return;
     }
-    if (phone || mqtt) {
+    if (phone || mqtt || peq) {
         char out[1024];
         if (content_length > 0) {
             size_t have = used - (size_t)(end + 4 - req);
@@ -244,6 +245,16 @@ static void handle_client(int fd, int lan) {
                 if (wait_socket(fd, 0) || (n = recv(fd, body + have, (size_t)content_length - have, 0)) <= 0) { free(body); respond(fd, "408 Request Timeout", "{\"ok\":false}"); return; }
                 have += (size_t)n;
             }
+            body[content_length] = 0;
+        }
+        if (peq) {
+            /* Parametric EQ points: up to 32 do not fit in a path. */
+            if (!control) respond(fd, "403 Forbidden", "{\"ok\":false,\"error\":\"control_header_required\"}");
+            else if (strcmp(method, "POST")) respond(fd, "405 Method Not Allowed", "{\"ok\":false}");
+            else if (!body || airtizen_eq_set_peq(body)) respond(fd, "400 Bad Request", "{\"ok\":false,\"error\":\"invalid_peq\"}");
+            else respond(fd, "200 OK", airtizen_eq_active() ? "{\"ok\":true,\"eq\":\"active\"}" : "{\"ok\":true,\"eq\":\"bypass\"}");
+            free(body);
+            return;
         }
         if (mqtt) {
             /* MQTT settings in the body (the password stays out of the path and the logs). */
