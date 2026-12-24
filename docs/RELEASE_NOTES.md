@@ -1,7 +1,8 @@
-AirTizen 2.5.10
+AirTizen 2.6.0
 
-- Dolby Digital: three packings (AC-3, AC-3 in MP4, E-AC-3) are tried until the TV's player plays one; the one that works is remembered.
-- AirTizen Remote: grouped controls with check marks and steppers, nothing wider than the screen, taps no longer lost.
-- Graphic EQ on the phone: tap a band, slide up or down, double-tap for 0 dB; arrows and −/+ for fine steps.
+- Phone remote over HTTPS with a local certificate; several phones can share one code.
+- Lyrics style with time-synced lyrics from LRCLIB; parametric EQ with up to 32 points.
+- Dolby/DTS: front and subwoofer delay, rear and sub polarity, and pink noise or sine test signals per speaker.
+- Track change: Off, Gapless or Fade. The menu is reordered, with Phone remote second.
 
 Installation: see the README.
