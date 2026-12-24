@@ -157,7 +157,10 @@ static int bitstream_sink(const int16_t *dry, const int16_t *front, size_t frame
 static int g_bitstream_on;
 /* external_gain < 0: AirPlay audio at the sender's volume; else another
  * source (Snapcast) at its own volume. */
-static void audio_in(pcm_data_struct *data, const char *name, float external_gain) {
+static void audio_in_route(pcm_data_struct *data, const char *name, float external_gain, int route);
+static void audio_in(pcm_data_struct *data, const char *name, float external_gain) { audio_in_route(data, name, external_gain, -1); }
+/* route >= 0: a test signal for these channels, past EQ and loudness. */
+static void audio_in_route(pcm_data_struct *data, const char *name, float external_gain, int route) {
     int rc, bits;
     int16_t scaled[4096];
     size_t offset = 0, length;
@@ -179,7 +182,13 @@ static void audio_in(pcm_data_struct *data, const char *name, float external_gai
     length = (size_t)data->data_len;
     /* Common case (EQ off, full sender volume): hand the decoder's PCM to the
      * output queue directly, without the intermediate copy. */
-    if (!bits && gain == 1.0f && !airtizen_eq_active()) {
+    if (!bits && route >= 0) {
+        /* PCM test: left and right as chosen; the rears and subwoofer exist only in the bitstream. */
+        int16_t *pcm = (int16_t *)data->data; size_t i, frames = length / 4;
+        for (i = 0; data->channels == 2 && i < frames; ++i) { if (!(route & 1)) pcm[i * 2] = 0; if (!(route & 2)) pcm[i * 2 + 1] = 0; }
+        if (write_all(data->data, data->data, length)) { pthread_mutex_unlock(&g_audio_lock); fail("audio_write_failed"); return; }
+        offset = length;
+    } else if (!bits && gain == 1.0f && !airtizen_eq_active()) {
         if (write_all(data->data, data->data, length)) { pthread_mutex_unlock(&g_audio_lock); fail("audio_write_failed"); return; }
         offset = length;
     }
@@ -189,7 +198,8 @@ static void audio_in(pcm_data_struct *data, const char *name, float external_gai
         bytes -= bytes % (2 * data->channels);
         memcpy(scaled, (const unsigned char *)data->data + offset, bytes);
         /* Graphic EQ; flat/disabled settings keep the exact legacy gain path. */
-        airtizen_eq_process(scaled, bytes / (2 * data->channels), data->channels, data->sample_rate, gain);
+        if (route < 0) airtizen_eq_process(scaled, bytes / (2 * data->channels), data->channels, data->sample_rate, gain);
+        airtizen_bitstream_route(route > 0 ? route : 0);
         rc = bits ? airtizen_bitstream_process(scaled, (const int16_t *)((const unsigned char *)data->data + offset), bytes / (2 * data->channels), data->channels, data->sample_rate, bitstream_sink, NULL)
                   : write_all(scaled, (const unsigned char *)data->data + offset, bytes);
         if (rc) { pthread_mutex_unlock(&g_audio_lock); fail(bits ? "bitstream_failed" : "audio_write_failed"); return; }
@@ -228,6 +238,18 @@ int airtizen_core_feed(const int16_t *pcm, size_t frames, int channels, int rate
     data.data = (unsigned short *)pcm; data.data_len = (int)(frames * (size_t)channels * 2);
     data.channels = (uint16_t)channels; data.bits_per_sample = 16; data.sample_rate = (uint32_t)rate;
     audio_in(&data, name, gain < 0 ? 0 : gain > 1 ? 1 : gain);
+    return 0;
+}
+int airtizen_core_feed_test(const int16_t *pcm, size_t frames, int channels) {
+    pcm_data_struct data;
+    pthread_mutex_lock(&g_lock);
+    if (g_sessions) { pthread_mutex_unlock(&g_lock); return -1; }
+    snprintf(g_state.codec, sizeof(g_state.codec), "Test signal");
+    pthread_mutex_unlock(&g_lock);
+    memset(&data, 0, sizeof(data));
+    data.data = (unsigned short *)pcm; data.data_len = (int)(frames * 4);
+    data.channels = 2; data.bits_per_sample = 16; data.sample_rate = 48000;
+    audio_in_route(&data, "Test signal", 1.0f, channels);
     return 0;
 }
 void airtizen_core_feed_end(void) {

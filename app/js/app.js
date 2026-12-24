@@ -66,6 +66,7 @@
   }
   function closePanel() {
     if (panel) visible($(panel), false);
+    if (panel === 'codec-panel' && testSignal !== 'off') { testSignal = 'off'; sendTest(); } /* no noise left playing behind the menu */
     setDiagnostics(false);
     eachLight(function (L) { L.panel(false); });
     var navs = document.querySelectorAll('#sidebar .nav'), i;
@@ -197,6 +198,7 @@
     text('rear-polarity', 'Rear polarity: ' + (rearInvert ? 'Inverted' : 'Normal')); $('rear-polarity').setAttribute('aria-pressed', rearInvert ? 'true' : 'false');
     text('sub-polarity', 'Sub polarity: ' + (subInvert ? 'Inverted' : 'Normal')); $('sub-polarity').setAttribute('aria-pressed', subInvert ? 'true' : 'false');
     text('crossover-value', 'Crossover: ' + crossover + ' Hz');
+    renderTest();
     var stream = window.AirTizenAudioStream;
     text('codec-state', codec === 'pcm' ? 'Output: PCM stereo, as the TV plays it.' : 'Output: ' + CODEC_NAMES[codec] + ' ' + channels + ' (music only)' +
       (stream && !stream.supported(codec) ? '. This TV\'s media player does not report ' + CODEC_NAMES[codec] + ' support, so music may stay silent.' : '.'));
@@ -216,6 +218,35 @@
     codec = value; channels = layout;
     try { localStorage.setItem('airtizen.output', outputName()); } catch (ignore) {}
     renderCodec(); sendOutput();
+    if (testSignal !== 'off') sendTest(); /* the speakers there are changed */
+  }
+  /* Test signals for setting up the speakers (receiver-generated, -20 dBFS RMS,
+   * no EQ): one speaker or any together, through the time alignment. */
+  var TEST_HZ = [20, 25, 32, 40, 50, 63, 80, 100, 125, 160, 200, 250, 315, 400, 500, 630, 800, 1000, 1250, 1600, 2000, 2500, 3150, 4000, 5000, 6300, 8000, 10000, 12500, 16000, 20000];
+  var testSignal = 'off', testHz = 100, testChannels = 3, testSentAt = 0;
+  function testSpeakers() { return codec === 'pcm' ? 3 : channels === '4.1' ? 31 : 7; }
+  function sendTest() {
+    var on = testChannels & testSpeakers();
+    testSentAt = Date.now();
+    if (window.AirTizenBridge && window.AirTizenBridge.testSignal) window.AirTizenBridge.testSignal(testSignal !== 'off' && on ? testSignal : 'off', testHz, on || 1);
+    renderTest();
+  }
+  function renderTest() {
+    var all = document.querySelectorAll('[data-test-channel]'), i, bit, can = testSpeakers();
+    pressed('data-test', testSignal);
+    for (i = 0; i < all.length; i++) {
+      bit = Number(all[i].getAttribute('data-test-channel'));
+      all[i].disabled = !(can & bit); all[i].setAttribute('aria-pressed', can & bit & testChannels ? 'true' : 'false');
+    }
+    text('test-fl', codec === 'pcm' ? 'Left' : 'Front left'); text('test-fr', codec === 'pcm' ? 'Right' : 'Front right');
+    text('test-hz-value', 'Frequency: ' + (testHz < 1000 ? testHz + ' Hz' : testHz / 1000 + ' kHz'));
+    $('test-hz-down').disabled = testSignal !== 'sine' || testHz <= TEST_HZ[0];
+    $('test-hz-up').disabled = testSignal !== 'sine' || testHz >= TEST_HZ[TEST_HZ.length - 1];
+    $('test-hz-value').disabled = testSignal !== 'sine';
+  }
+  function stepTestHz(sign) {
+    var k = TEST_HZ.indexOf(testHz) + sign;
+    testHz = TEST_HZ[Math.max(0, Math.min(TEST_HZ.length - 1, k))]; sendTest();
   }
   function confirmTwice(el, name) {
     var label = name === 'reset-settings' ? 'Reset all settings' : 'Clear and delete all logs', k, key, keys = [];
@@ -680,6 +711,8 @@
     var playing = s.audio === 'playing' || s.audio === 'host_stub', name = res.receiverName || 'AirTizen TV';
     if (playing) burnWake();
     if (res.audio && typeof res.audio.gapless === 'boolean' && res.audio.gapless !== gapless) { gaplessSent = null; sendGapless(null); }
+    /* Stopped by the receiver (AirPlay took the output, or 10 minutes passed). */
+    if (res.audio && res.audio.test && res.audio.test.signal === 'off' && testSignal !== 'off' && Date.now() - testSentAt > 2000) { testSignal = 'off'; renderTest(); }
     running = res.ok && res.service === 'running';
     lastResult = res;
     if (running && !wasRunning && window.AirTizenEq) window.AirTizenEq.resend();
@@ -729,7 +762,7 @@
     if (!nowVisible && document.activeElement && hasClass(document.activeElement, 'tbtn')) $('menu-button').focus();
     showVolume(res.audio || {});
     keepAwake(!!s.connected || video || !!(window.AirTizenShare && window.AirTizenShare.isActive()));
-    if (panel === 'settings-overlay' && document.activeElement !== $('receiver-name-input') && !renameEdited) $('receiver-name-input').value = res.receiverName || 'AirTizen TV';
+    if (panel === 'receiver-panel' && document.activeElement !== $('receiver-name-input') && !renameEdited) $('receiver-name-input').value = res.receiverName || 'AirTizen TV';
     trackKey = key;
     var share = window.AirTizenShare && window.AirTizenShare.isActive && window.AirTizenShare.isActive();
     setClass(document.body, 'fx-paused', !!(video || share || !hasClass($('photo-overlay'), 'hidden')));
@@ -834,6 +867,10 @@
     else if (name === 'fit') setFit(el.getAttribute('data-fit'));
     else if (name === 'codec') setCodec(el.getAttribute('data-codec'), channels, el);
     else if (name === 'channels') setCodec(codec, el.getAttribute('data-channels'));
+    else if (name === 'test-signal') { testSignal = el.getAttribute('data-test'); sendTest(); }
+    else if (name === 'test-hz-down' || name === 'test-hz-up') stepTestHz(name === 'test-hz-up' ? 1 : -1);
+    else if (/^test-(fl|fr|sub|rl|rr)$/.test(name)) { testChannels ^= Number(el.getAttribute('data-test-channel')); sendTest(); }
+    else if (name === 'test-all') { testChannels = testSpeakers(); sendTest(); }
     else if (name === 'delay-down' || name === 'delay-up') stepDelay(name === 'delay-up' ? 1 : -1);
     else if (name === 'delay-unit') { delayUnit = delayUnit === 'ms' ? 'm' : delayUnit === 'm' ? 'fine' : 'ms'; saveTuning(); }
     else if (name === 'front-down' || name === 'front-up') { frontDelay = stepUs(frontDelay, name === 'front-up' ? 1 : -1, 20000); saveTuning(); }

@@ -8,6 +8,7 @@
 #include "airtizen_core.h"
 #include "airtizen_mqtt.h"
 #include "airtizen_tls.h"
+#include "airtizen_testsignal.h"
 #include "airtizen_json.h"
 #include "airtizen_phone.h"
 #include "airtizen_mdns.h"
@@ -93,7 +94,7 @@ static void handle_client(int fd, int lan) {
     char req[4096], method[16], path[256], version[16], expected_host[64];
     char *end, *line, *next;
     size_t used = 0;
-    int dlna = 0, gapless = 0, mqtt = 0, peq = 0, logging = 0, eq_settings = 0, output = 0, lights = 0, wled = 0, snapcast = 0, control = 0, control_seen=0, query_auth=0, host = 0, origin = 0, length_seen = 0, discovery_profile;
+    int dlna = 0, gapless = 0, mqtt = 0, peq = 0, test_signal = 0, logging = 0, eq_settings = 0, output = 0, lights = 0, wled = 0, snapcast = 0, control = 0, control_seen=0, query_auth=0, host = 0, origin = 0, length_seen = 0, discovery_profile;
     int playback_report=0;unsigned report_generation=0;double report_position=0,report_duration=0;int report_ready=0,report_failed=0,report_ended=0;
     int photo=0,photo_report=0,photo_failed=0;unsigned photo_generation=0;
     int artwork=0;unsigned artwork_version=0;
@@ -229,8 +230,9 @@ static void handle_client(int fd, int lan) {
     phone = !strncmp(path, "/phone/", 7);
     mqtt = !strcmp(path, "/mqtt");
     peq = !strcmp(path, "/peq");
+    test_signal = !strncmp(path, "/test/", 6);
     rename = !strncmp(path, "/name/", 6);
-    if (!output && !lights && !wled && !snapcast && !phone && !mqtt && !peq && !remote_command && !rename && !share_hls && !eq_settings && !logging && !dlna && !gapless && !photo && !photo_report && !artwork && !playback_report && !media_init && !media_segment && !audio_state && !audio_variant && !audio_init && !audio_segment && !hls_manifest && !hls_init && !hls_segment && !discovery_profile && strcmp(path, "/status") && strcmp(path, "/start") && strcmp(path, "/stop")) {
+    if (!output && !lights && !wled && !snapcast && !phone && !mqtt && !peq && !test_signal && !remote_command && !rename && !share_hls && !eq_settings && !logging && !dlna && !gapless && !photo && !photo_report && !artwork && !playback_report && !media_init && !media_segment && !audio_state && !audio_variant && !audio_init && !audio_segment && !hls_manifest && !hls_init && !hls_segment && !discovery_profile && strcmp(path, "/status") && strcmp(path, "/start") && strcmp(path, "/stop")) {
         respond(fd, "404 Not Found", "{\"ok\":false,\"error\":\"not_found\"}"); return;
     }
     if (phone || mqtt || peq) {
@@ -409,6 +411,15 @@ static void handle_client(int fd, int lan) {
         name[out] = 0;
         if (bad || path[in] || airtizen_runtime_rename(name)) { respond(fd, "400 Bad Request", "{\"ok\":false,\"error\":\"invalid_name\"}"); return; }
         respond(fd, "200 OK", airtizen_runtime_status_json()); return;
+    }
+    if (!strcmp(method, "POST") && test_signal) {
+        /* /test/<off|pink|sine>/<Hz>/<channels> */
+        char name[8]; int hz, channels, used = 0, signal = -1; char out[128];
+        if (!control) { respond(fd, "403 Forbidden", "{\"ok\":false,\"error\":\"control_header_required\"}"); return; }
+        if (sscanf(path + 6, "%7[a-z]/%d/%d%n", name, &hz, &channels, &used) == 3 && !path[6 + used])
+            signal = !strcmp(name, "off") ? AIRTIZEN_TEST_OFF : !strcmp(name, "pink") ? AIRTIZEN_TEST_PINK : !strcmp(name, "sine") ? AIRTIZEN_TEST_SINE : -1;
+        if (signal < 0 || airtizen_test_signal(signal, hz, channels)) { respond(fd, "400 Bad Request", "{\"ok\":false,\"error\":\"invalid_test_signal\"}"); return; }
+        airtizen_test_signal_json(out, sizeof(out)); respond(fd, "200 OK", out); return;
     }
     if (!strcmp(method, "POST") && gapless) {
         if (!control) { respond(fd, "403 Forbidden", "{\"ok\":false,\"error\":\"control_header_required\"}"); return; }

@@ -366,9 +366,26 @@ static int encode(airtizen_bitstream_sink sink, void *opaque) {
 static int16_t pcm16(double v) { v = floor(v * 32768.0 + 0.5); return (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v); }
 
 /* The six channels of one 48 kHz stereo sample: fronts, centre (silent), LFE, rears. */
+static int s_route;
+void airtizen_bitstream_route(int channels) { s_route = channels; }
 static void mix(float l, float r, size_t i) {
-    double lfe = run(&s_lfe[1], run(&s_lfe[0], 0.5 * (l + r))); /* 4th-order Linkwitz-Riley at the crossover */
+    double lfe;
     unsigned at = s_delay_pos;
+    if (s_route) {
+        /* Test signal: straight to the chosen channels, through each one's delay and polarity. */
+        double v = l;
+        lfe = run(&s_lfe[1], run(&s_lfe[0], s_route & 4 ? v : 0.0));
+        s_front_line[0][at] = s_route & 1 ? l : 0.0f; s_front_line[1][at] = s_route & 2 ? l : 0.0f;
+        s_sub_line[at] = (float)(lfe * 0.1);
+        s_delay[0][at] = s_route & 8 ? 2.0f * l : 0.0f; s_delay[1][at] = s_route & 16 ? 2.0f * l : 0.0f; /* read back at half level */
+        s_buf[0][i] = s_front_line[0][(at + DELAY_MAX - s_front_d) % DELAY_MAX]; s_buf[1][i] = s_front_line[1][(at + DELAY_MAX - s_front_d) % DELAY_MAX]; s_buf[2][i] = 0;
+        s_buf[3][i] = s_sub_sign * s_sub_line[(at + DELAY_MAX - s_sub_d) % DELAY_MAX];
+        s_buf[4][i] = s_four ? s_rear_sign * 0.5f * s_delay[0][(at + DELAY_MAX - s_delay_l) % DELAY_MAX] : 0;
+        s_buf[5][i] = s_four ? s_rear_sign * 0.5f * s_delay[1][(at + DELAY_MAX - s_delay_r) % DELAY_MAX] : 0;
+        s_delay_pos = (at + 1) % DELAY_MAX;
+        return;
+    }
+    lfe = run(&s_lfe[1], run(&s_lfe[0], 0.5 * (l + r))); /* 4th-order Linkwitz-Riley at the crossover */
     /* Time alignment: every channel through its own delay line (0 = straight through). */
     s_front_line[0][at] = l; s_front_line[1][at] = r;
     /* -20 dB: the decoder adds 10 dB to LFE, and its bass management already

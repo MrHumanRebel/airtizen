@@ -99,6 +99,7 @@ add_library(airtizen_core STATIC
   src/airtizen_dlna.c
   src/airtizen_snapcast.c
   src/airtizen_mqtt.c
+  src/airtizen_testsignal.c
   src/airtizen_tls.c
   src/airtizen_phone.c
   src/airtizen_apple_challenge.c
@@ -222,6 +223,10 @@ if(BUILD_TESTING AND NOT AIRTIZEN_BUILD_TIZEN_SERVICE AND NOT AIRTIZEN_BUILD_NAC
   target_link_libraries(airtizen_snapcast_test PRIVATE Threads::Threads m PkgConfig::AIRTIZEN_AVCODEC)
   target_compile_options(airtizen_snapcast_test PRIVATE -UNDEBUG)
   add_test(NAME snapcast_client COMMAND airtizen_snapcast_test)
+  add_executable(airtizen_testsignal_test ../tests/test_testsignal.c src/airtizen_testsignal.c)
+  target_link_libraries(airtizen_testsignal_test PRIVATE Threads::Threads m)
+  target_compile_options(airtizen_testsignal_test PRIVATE -UNDEBUG)
+  add_test(NAME test_signals COMMAND airtizen_testsignal_test)
   add_executable(airtizen_mqtt_test ../tests/test_mqtt.c)
   target_link_libraries(airtizen_mqtt_test PRIVATE Threads::Threads)
   target_compile_options(airtizen_mqtt_test PRIVATE -UNDEBUG)

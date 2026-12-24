@@ -79,20 +79,21 @@
   <nav id="sidebar" aria-label="AirTizen menu" aria-hidden="true">
     <div class="side-brand"><img src="assets/airtizen-logo.svg" alt="" class="logo"><span>AirTizen</span></div>
     <button class="nav" id="nav-home" data-action="home"><i class="ico ico-home"></i>Home</button>
+    <button class="nav" id="nav-phone" data-action="panel" data-panel="phone-panel"><i class="ico ico-phone"></i>Phone remote</button>
     <button class="nav" id="nav-eq" data-action="panel" data-panel="eq-panel"><i class="ico ico-eq"></i>Equalizer</button>
+    <button class="nav" id="nav-codec" data-action="panel" data-panel="codec-panel"><i class="ico ico-codec"></i>Audio output</button>
     <button class="nav" id="nav-receiver" data-action="panel" data-panel="receiver-panel"><i class="ico ico-receiver"></i>Receiver</button>
     <button class="nav" id="nav-protocols" data-action="panel" data-panel="protocols-panel"><i class="ico ico-protocols"></i>Protocols</button>
-    <button class="nav" id="nav-codec" data-action="panel" data-panel="codec-panel"><i class="ico ico-codec"></i>Audio codec</button>
     <button class="nav" id="nav-lights" data-action="panel" data-panel="lights-panel"><i class="ico ico-light"></i>Lighting</button>
-    <button class="nav" id="nav-phone" data-action="panel" data-panel="phone-panel"><i class="ico ico-phone"></i>Phone remote</button>
     <button class="nav" id="settings-action" data-action="panel" data-panel="settings-overlay"><i class="ico ico-settings"></i>Settings</button>
     <button class="nav hidden" id="diagnostics-action" data-action="panel" data-panel="log-overlay"><i class="ico ico-dev"></i>Diagnostics</button>
     <button class="nav" id="nav-about" data-action="panel" data-panel="about-panel"><i class="ico ico-about"></i>About</button>
     <div class="side-foot"><span id="side-state">Checking service</span></div>
   </nav>
 
-  <section id="receiver-panel" class="panel hidden" role="dialog" aria-labelledby="receiver-title">
+  <section id="receiver-panel" class="panel wide hidden" role="dialog" aria-labelledby="receiver-title">
     <h2 id="receiver-title">Receiver</h2>
+    <div class="cols"><div>
     <div class="rows">
       <div class="row"><span>AirPlay name</span><b id="info-name">AirTizen TV</b></div>
       <div class="row"><span>Service</span><b id="info-service">—</b></div>
@@ -101,6 +102,22 @@
     </div>
     <button id="receiver-action" data-action="start">Start receiver</button>
     <p class="muted">Only one sender plays at a time. A new device takes over and the previous one is disconnected.</p>
+    <div class="field"><label for="receiver-name-input">AirPlay name</label><input id="receiver-name-input" type="text" maxlength="48" autocomplete="off" spellcheck="false"><button id="rename-action" data-action="rename">Save name</button></div>
+    <p id="rename-note" class="muted">Letters, numbers, spaces and symbols; no dots. Your devices see the new name after a few seconds.</p>
+    </div><div>
+    <h3>Playback</h3>
+    <div class="choices">
+      <button id="transition-toggle" data-action="transition">Track change: Off</button>
+    </div>
+    <p class="muted">Gapless: no silence between tracks of an album; the next track follows without a break.</p>
+    <h3>iPad screen fit</h3>
+    <div class="choices">
+      <button id="fit-zoom" data-action="fit" data-fit="zoom" aria-pressed="true">Fill (crop)</button>
+      <button id="fit-stretch" data-action="fit" data-fit="stretch" aria-pressed="false">Stretch</button>
+      <button id="fit-original" data-action="fit" data-fit="original" aria-pressed="false">Original</button>
+    </div>
+    <p class="muted">The green button changes this while mirroring.</p>
+    </div></div>
   </section>
 
   <section id="protocols-panel" class="panel wide hidden" role="dialog" aria-labelledby="protocols-title">
@@ -157,7 +174,6 @@
       <button id="eq-preset" data-action="eq-preset">Preset: Flat</button>
       <button id="eq-mode" data-action="eq-mode">Mode: Graphic</button>
       <button id="eq-loudness" data-action="eq-loudness">Loudness: Auto</button>
-      <button id="transition-toggle" data-action="transition">Track change: Off</button>
       <button id="eq-boost" data-action="eq-boost">Volume boost: Off</button>
       <button id="eq-headroom" data-action="eq-headroom">Level match: On</button>
       <button id="eq-reset" data-action="eq-reset">Reset</button>
@@ -212,13 +228,6 @@
       <button id="meter-toggle" data-action="meter" aria-pressed="false">Output meter</button>
       <button id="burnin-toggle" data-action="burnin" aria-pressed="false">Burn-in protection: Off</button>
     </div>
-    <h3>iPad screen fit</h3>
-    <div class="choices">
-      <button id="fit-zoom" data-action="fit" data-fit="zoom" aria-pressed="true">Fill (crop)</button>
-      <button id="fit-stretch" data-action="fit" data-fit="stretch" aria-pressed="false">Stretch</button>
-      <button id="fit-original" data-action="fit" data-fit="original" aria-pressed="false">Original</button>
-    </div>
-    <p class="muted">The green button changes this while mirroring.</p>
     </div><div>
     <h3>Developer</h3>
     <button id="developer-toggle" data-action="developer" aria-pressed="false">Developer mode: Off</button>
@@ -226,8 +235,6 @@
     <button id="open-diagnostics" data-action="panel" data-panel="log-overlay" class="hidden">Open diagnostics</button>
     <button id="discovery-toggle" data-action="discovery" class="hidden">Discovery profile: Native</button>
     <p id="discovery-note" class="muted hidden">UxPlay test copies discovery metadata for compatibility testing. It does not add the advertised codecs or protocols. Switching disconnects active streams; reopen the iPhone AirPlay picker.</p>
-    <div class="field"><label for="receiver-name-input">AirPlay name</label><input id="receiver-name-input" type="text" maxlength="48" autocomplete="off" spellcheck="false"><button id="rename-action" data-action="rename">Save name</button></div>
-    <p id="rename-note" class="muted">Letters, numbers, spaces and symbols; no dots. Your devices see the new name after a few seconds.</p>
     <h3>Reset</h3>
     <div class="choices">
       <button id="reset-settings" data-action="reset-settings">Reset all settings</button>
@@ -244,7 +251,7 @@
   </section>
 
   <section id="codec-panel" class="panel wide hidden" role="dialog" aria-labelledby="codec-title">
-    <h2 id="codec-title">Audio codec</h2>
+    <h2 id="codec-title">Audio output</h2>
     <p class="muted">For a Dolby Digital or DTS decoder on the TV's optical or HDMI ARC output, for example a Logitech Z906. Music only: screen mirroring, video and photos stay as they are.</p>
     <h3>Codec</h3>
     <div class="choices">
@@ -280,6 +287,24 @@
       <button id="crossover-up" data-action="crossover-up" data-tune="crossover" aria-label="Higher crossover" disabled>+</button>
       <button id="sub-polarity" data-action="sub-polarity" aria-pressed="false" disabled>Sub polarity: Normal</button>
     </div>
+    <h3>Test signal</h3>
+    <div class="choices">
+      <button id="test-off" data-action="test-signal" data-test="off" aria-pressed="true">Off</button>
+      <button id="test-pink" data-action="test-signal" data-test="pink" aria-pressed="false">Pink noise</button>
+      <button id="test-sine" data-action="test-signal" data-test="sine" aria-pressed="false">Sine</button>
+      <button id="test-hz-down" data-action="test-hz-down" data-tune="test-hz" aria-label="Lower frequency">−</button>
+      <button id="test-hz-value" data-tune="test-hz">Frequency: 100 Hz</button>
+      <button id="test-hz-up" data-action="test-hz-up" data-tune="test-hz" aria-label="Higher frequency">+</button>
+    </div>
+    <div class="choices">
+      <button id="test-fl" data-action="test-fl" data-test-channel="1" aria-pressed="true">Front left</button>
+      <button id="test-fr" data-action="test-fr" data-test-channel="2" aria-pressed="true">Front right</button>
+      <button id="test-sub" data-action="test-sub" data-test-channel="4" aria-pressed="false">Subwoofer</button>
+      <button id="test-rl" data-action="test-rl" data-test-channel="8" aria-pressed="false">Rear left</button>
+      <button id="test-rr" data-action="test-rr" data-test-channel="16" aria-pressed="false">Rear right</button>
+      <button id="test-all" data-action="test-all">All speakers</button>
+    </div>
+    <p id="test-note" class="muted">−20 dBFS RMS, without EQ: turn the volume down before you start. Each speaker on its own for level and distance, or two together (front and subwoofer at the crossover frequency) to hear when they are in phase: the bass is fullest. It stops when you leave this menu, after 10 minutes, or when AirPlay plays.</p>
     <p id="codec-state" class="muted">Output: PCM stereo, as the TV plays it.</p>
     <p class="muted">On the TV: Sound Output to Optical or HDMI ARC, Digital Output Audio Format to Dolby Digital (DTS for DTS) or Auto. The TV's media player sends the bitstream on; the decoder's Dolby or DTS light shows when it works. Music then plays about half a second later. 4.1 adds rear ambience from the stereo difference; the right rear plays 3 ms after the left. Time alignment: delay the speakers nearer to you so every sound arrives together; the rear delay counts from the fronts (Front 3 ms and Rear 4 ms: the rears play 7 ms late). Polarity turns the rears or the subwoofer upside down, for the setting where the bass is fullest at your seat.</p>
   </section>

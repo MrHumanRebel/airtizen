@@ -222,6 +222,10 @@
     if (!/^[01],\d{1,2}(,-?\d{1,5})*$/.test(settings)) { if (cb) cb({ok:false,error:'invalid peq settings'}); return; }
     xhrJson('POST', '/peq', settings, function(res){ if (cb) cb(res || {ok:false}); });
   };
+  NativeBridge.prototype.testSignal = function(signal, hz, channels, cb){
+    if (!/^(off|pink|sine)$/.test(signal) || !(hz >= 20 && hz <= 20000) || !(channels >= 1 && channels <= 31)) { if (cb) cb({ok:false}); return; }
+    xhrJson('POST', '/test/' + signal + '/' + Math.round(hz) + '/' + Math.round(channels), null, function(res){ if (cb) cb(res || {ok:false}); });
+  };
   NativeBridge.prototype.gapless = function(on, cb){
     xhrJson('POST', '/gapless/' + (on ? '1' : '0'), null, function(res){ if (cb) cb(res || {ok:false}); });
   };

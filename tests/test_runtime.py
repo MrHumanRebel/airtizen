@@ -348,6 +348,12 @@ class Runtime(unittest.TestCase):
         audio = http('/status')[1]['audio']
         self.assertEqual((audio['rearDelayUs'], audio['frontDelayUs'], audio['subDelayUs'], audio['rearInverted'], audio['subInverted']), (4000, 3000, 1500, True, True))
         self.assertEqual(http('/output/ac3-4.1/20500/80/0/0/0', 'POST', control)[0], 200)
+        self.assertEqual(http('/test/pink/100/3', 'POST')[0], 403)
+        for invalid in ('/test/white/100/3', '/test/sine/19/3', '/test/sine/20001/3', '/test/sine/100/0', '/test/sine/100/32', '/test/sine/100', '/test/sine/100/3/1'):
+            self.assertEqual(http(invalid, 'POST', control)[0], 400, invalid)
+        self.assertEqual(http('/test/sine/1000/5', 'POST', control), (200, {'signal': 'sine', 'hz': 1000, 'channels': 5}))
+        self.assertEqual(http('/status')[1]['audio']['test'], {'signal': 'sine', 'hz': 1000, 'channels': 5})
+        self.assertEqual(http('/test/off/1000/5', 'POST', control)[1]['signal'], 'off')
         for invalid in ('/output/ac3-4.1/40001/80', '/output/ac3-4.1/0/30', '/output/ac3-4.1/0', '/output/ac3-4.1/0/80/1',
                         '/output/ac3-4.1/0/80/20001/0/0', '/output/ac3-4.1/0/80/0/20001/0', '/output/ac3-4.1/0/80/0/0/4', '/output/ac3-4.1/0/80/0/0', '/output/ac3-4.1/0/80/0/0/0/0'):
             self.assertEqual(http(invalid, 'POST', control)[0], 400)

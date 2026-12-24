@@ -170,13 +170,47 @@ class GUI(unittest.TestCase):
             if (a['frontDelayUs'], a['subDelayUs'], a['rearInverted'], a['subInverted']) == want: break
             time.sleep(.1)
         self.assertEqual((a['frontDelayUs'], a['subDelayUs'], a['rearInverted'], a['subInverted']), want)
+        # Test signals: one speaker or several together, through the receiver.
+        test = lambda: audio()['test']
+        self.ui.locator('#test-pink').click()
+        expect(self.ui.locator('#test-pink')).to_have_attribute('aria-pressed', 'true')
+        expect(self.ui.locator('#test-hz-up')).to_be_disabled()  # the frequency is for the sine
+        for _ in range(30):
+            if test() == {'signal': 'pink', 'hz': 100, 'channels': 3}: break
+            time.sleep(.1)
+        self.assertEqual(test(), {'signal': 'pink', 'hz': 100, 'channels': 3})
+        self.ui.locator('#test-fr').click(); self.ui.locator('#test-sub').click()  # front left and sub: phase by ear
+        self.ui.locator('#test-sine').click(); self.ui.locator('#test-hz-down').click()
+        expect(self.ui.locator('#test-hz-value')).to_have_text('Frequency: 80 Hz')
+        for _ in range(30):
+            if test() == {'signal': 'sine', 'hz': 80, 'channels': 5}: break
+            time.sleep(.1)
+        self.assertEqual(test(), {'signal': 'sine', 'hz': 80, 'channels': 5})
+        self.ui.locator('#test-all').click()
+        expect(self.ui.locator('#test-rr')).to_have_attribute('aria-pressed', 'true')
+        for _ in range(30):
+            if test()['channels'] == 31: break
+            time.sleep(.1)
+        self.assertEqual(test()['channels'], 31)
         self.ui.locator('#channels-21').click()  # 2.1: the rears' settings are off, front and sub stay
+        expect(self.ui.locator('#test-rl')).to_be_disabled()
+        for _ in range(30):
+            if test()['channels'] == 7: break
+            time.sleep(.1)
+        self.assertEqual(test()['channels'], 7)
         expect(self.ui.locator('#rear-polarity')).to_be_disabled(); expect(self.ui.locator('#sub-polarity')).to_be_enabled()
         self.ui.locator('#channels-41').click()
         for el in self.ui.locator('#codec-panel button:visible').all():
             box = el.bounding_box(); self.assertLessEqual(box['y'] + box['height'], 1080)
         self.ui.locator('#codec-pcm').click()
         expect(self.ui.locator('#channels-41')).to_be_disabled()
+        expect(self.ui.locator('#test-sub')).to_be_disabled(); expect(self.ui.locator('#test-fl')).to_have_text('Left')
+        self.page.keyboard.press('Escape'); self.page.keyboard.press('Escape')  # closing the menu stops it
+        for _ in range(30):
+            if test()['signal'] == 'off': break
+            time.sleep(.1)
+        self.assertEqual(test()['signal'], 'off')
+        self.open_panel('#nav-codec')
         for _ in range(30):
             if status() == 'pcm': break
             time.sleep(.1)
@@ -263,7 +297,7 @@ class GUI(unittest.TestCase):
         expect(self.ui.locator('#theme-dark')).to_have_attribute('aria-pressed','true')
         phone.locator('#close').click()
         phone.locator('#tile-codec-panel').click()
-        expect(phone.locator('#controls .row.stepper')).to_have_count(4)  # front, sub and rear delay, crossover: − and +
+        expect(phone.locator('#controls .row.stepper')).to_have_count(5)  # front, sub and rear delay, crossover, test frequency: − and +
         expect(phone.locator('#controls .row[aria-label^="Sub polarity"]')).to_have_count(1)
         phone.screenshot(path='/tmp/claude-1000/-home-g14-airtizen/d68fa318-bcff-4820-95a3-ae07006c6ac2/scratchpad/phone-codec.png')
         phone.locator('#close').click()
@@ -295,7 +329,7 @@ class GUI(unittest.TestCase):
         self.ui.locator('#burnin-toggle').click()
         self.assertEqual(self.ui.evaluate("document.getElementById('shell').style.transform"),'')
         # Gapless: the receiver keeps queued audio and the Dolby stream across a FLUSH.
-        self.open_panel('#nav-eq')
+        self.open_panel('#nav-receiver')
         expect(self.ui.locator('#transition-toggle')).to_have_text('Track change: Off')
         self.ui.locator('#transition-toggle').click()
         expect(self.ui.locator('#transition-toggle')).to_have_text('Track change: Gapless')
@@ -507,12 +541,12 @@ class GUI(unittest.TestCase):
         self.assertEqual(self.focused(),'style-elegant')
         self.page.keyboard.press('Escape')
         self.assertEqual(self.focused(),'settings-action')
-        for _ in range(6): self.page.keyboard.press('ArrowUp')
+        for _ in range(5): self.page.keyboard.press('ArrowUp')
         self.assertEqual(self.focused(),'nav-eq')
         self.page.keyboard.press('Enter')
         self.assertTrue(self.ui.locator('#eq-panel').is_visible())
         self.assertFalse(self.ui.locator('#settings-overlay').is_visible())
-        for _ in range(8): self.page.keyboard.press('ArrowRight')
+        for _ in range(7): self.page.keyboard.press('ArrowRight')
         self.assertEqual(self.focused(),'eq-bands')
         for selector in ('#eq-panel','#eq-stage','#eq-readout'):
             box=self.ui.locator(selector).bounding_box()
@@ -539,7 +573,7 @@ class GUI(unittest.TestCase):
         self.ui.wait_for_timeout(700)
         self.assertEqual(self.focused(),'nav-home')
         self.page.mouse.move(210,270)
-        self.assertEqual(self.focused(),'nav-eq')
+        self.assertEqual(self.focused(),'nav-phone')
 
     def test_pointer_hover_follows_remote_focus(self):
         self.ui.locator('#menu-button').click()
@@ -1019,7 +1053,7 @@ class GUI(unittest.TestCase):
         self.page.goto(origin+'/index.html')
         expect(self.page.get_by_role('heading',name='Receiver test mode')).to_be_visible()
         try:
-            self.page.locator('#menu-button').click();self.page.locator('#settings-action').click()
+            self.page.locator('#menu-button').click();self.page.locator('#nav-receiver').click()
             field=self.page.locator('#receiver-name-input')
             expect(field).to_have_value(re.compile('.+'))
             field.fill('Bad.Name');self.page.locator('#rename-action').click()

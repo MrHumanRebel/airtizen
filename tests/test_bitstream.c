@@ -130,6 +130,25 @@ int main(int argc, char **argv) {
         assert(first[4] == 144 + 192);               /* 3 + 4 ms */
         assert(first[5] == 144 + 192 + 144);         /* the right rear 3 ms after the left */
         assert(sign[0] == 1 && sign[3] == -1 && sign[4] == -1); /* rear and sub inverted */
+        /* A test signal to front left and subwoofer only, through the same delays and polarity. */
+        for (c = 0; c < 6; ++c) first[c] = -1;
+        airtizen_bitstream_test_clear(); airtizen_bitstream_route(1 | 4);
+        for (n = 0; n < 2000; ++n) {
+            airtizen_bitstream_test_mix(n ? 0.0f : 0.5f, n ? 0.0f : 0.5f, out);
+            for (c = 0; c < 6; ++c) if (first[c] < 0 && out[c] != 0.0f) { first[c] = n; sign[c] = out[c] > 0 ? 1 : -1; }
+            if (n == 144) assert(fabsf(out[0] - 0.5f) < 1e-6f); /* the fronts' test level is the signal itself */
+        }
+        assert(first[0] == 144 && first[1] == -1 && first[3] == 48 && sign[3] == -1 && first[4] == -1 && first[5] == -1);
+        airtizen_bitstream_route(8 | 16);
+        for (c = 0; c < 6; ++c) first[c] = -1;
+        airtizen_bitstream_test_clear();
+        for (n = 0; n < 2000; ++n) {
+            airtizen_bitstream_test_mix(n ? 0.0f : 0.5f, 0.0f, out);
+            for (c = 0; c < 6; ++c) if (first[c] < 0 && out[c] != 0.0f) { first[c] = n; sign[c] = out[c] > 0 ? 1 : -1; }
+            if (n == 336) assert(fabsf(out[4] + 0.5f) < 1e-6f); /* rears at the same level, inverted */
+        }
+        assert(first[0] == -1 && first[3] == -1 && first[4] == 336 && first[5] == 480);
+        airtizen_bitstream_route(0);
         assert(!airtizen_bitstream_align(0, 0, 0) && !airtizen_bitstream_tune(12000, 120));
     }
     puts("bitstream: AC-3 and DTS fMP4 streams, rates and resampler passed");

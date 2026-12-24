@@ -29,6 +29,9 @@ void airtizen_core_logs_json(char *out, size_t capacity);
  * as AirPlay audio; gain 0..1 replaces the sender volume. -1 while an AirPlay
  * sender is connected (it keeps the output). */
 int airtizen_core_feed(const int16_t *pcm, size_t frames, int channels, int rate, float gain, const char *name, const char *codec);
+/* A test signal (airtizen_testsignal): 48 kHz stereo, no EQ, loudness or
+ * volume; channels as airtizen_test_signal. -1 while AirPlay has the output. */
+int airtizen_core_feed_test(const int16_t *pcm, size_t frames, int channels);
 /* The other source stopped: output idle, unless AirPlay has it. */
 void airtizen_core_feed_end(void);
 /* Append an already redacted operational diagnostic to the bounded log. */
