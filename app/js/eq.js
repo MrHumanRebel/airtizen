@@ -16,7 +16,7 @@
     ['Electronic', [[20, 6], [60, 5], [200, 1], [800, -1], [2500, 1], [8000, 4], [20000, 4]]],
     ['Late Night', [[20, -4], [60, -2], [200, 0], [2000, 1], [6000, 0], [20000, -2]]]
   ];
-  var state = { enabled: false, gains: [], preset: 'Flat', headroom: true, loudness: true, boost: 0 };
+  var state = { enabled: false, gains: [], preset: 'Flat', headroom: true, loudness: true, boost: 0, custom: null }; /* custom: the user's own curve, kept when a preset is chosen */
   var dragging = false, selected = 15, bandEls = [], ctx, drawPending = false, sendTimer, lastSent = '', inFlight = false, queued = false;
   var i;
   for (i = 0; i < BANDS; i++) state.gains.push(0);
@@ -44,6 +44,8 @@
     state.enabled = !!saved.enabled; state.headroom = saved.headroom !== false; state.loudness = saved.loudness !== false;
     state.boost = saved.boost === 60 || saved.boost === 100 ? saved.boost : 0; /* off unless chosen: no boost into the limiter by default */
     state.preset = typeof saved.preset === 'string' ? saved.preset.slice(0, 24) : 'Custom';
+    if (saved.custom instanceof Array && saved.custom.length === BANDS) { state.custom = []; for (k = 0; k < BANDS; k++) state.custom.push(clamp(saved.custom[k])); }
+    else if (state.preset === 'Custom') state.custom = state.gains.slice();
   }
   function save() {
     try { global.localStorage.setItem(KEY, JSON.stringify(state)); } catch (ignore) {}
@@ -63,7 +65,7 @@
     });
   }
   function schedule() { clearTimeout(sendTimer); sendTimer = setTimeout(function () { send(false); }, 120); }
-  function changed() { save(); schedule(); render(); }
+  function changed() { if (state.preset === 'Custom') state.custom = state.gains.slice(); save(); schedule(); render(); }
 
   function presetGains(points) {
     var out = [], k, j, f, lf, a, b, t;
@@ -244,12 +246,14 @@
       if (tenths === state.gains[band] && state.enabled) { render(); return; }
       state.gains[band] = tenths; state.preset = 'Custom'; state.enabled = true; changed();
     },
+    /* Flat, the presets, then the user's own curve (if any) again. */
     nextPreset: function () {
-      var index = 0, k;
+      var index = 0, k, count = PRESETS.length + (state.custom ? 1 : 0);
       for (k = 0; k < PRESETS.length; k++) if (PRESETS[k][0] === state.preset) index = k + 1;
-      index = index % PRESETS.length;
-      state.preset = PRESETS[index][0]; state.gains = presetGains(PRESETS[index][1]);
-      state.enabled = index !== 0 || state.enabled;
+      if (state.preset === 'Custom') index = PRESETS.length + 1;
+      index = index % count;
+      if (index === PRESETS.length) { state.preset = 'Custom'; state.gains = state.custom.slice(); state.enabled = true; }
+      else { state.preset = PRESETS[index][0]; state.gains = presetGains(PRESETS[index][1]); state.enabled = index !== 0 || state.enabled; }
       changed();
     },
     toggleHeadroom: function () { state.headroom = !state.headroom; changed(); },

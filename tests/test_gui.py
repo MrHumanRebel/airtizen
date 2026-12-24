@@ -173,7 +173,7 @@ class GUI(unittest.TestCase):
         self.page.screenshot(path='/tmp/claude-1000/-home-g14-airtizen/d68fa318-bcff-4820-95a3-ae07006c6ac2/scratchpad/phone-panel.png')
         phone=self.context.new_page(); phone.set_viewport_size({'width':390,'height':844})
         phone.goto('http://127.0.0.1:45111/phone#'+token)
-        expect(phone.locator('#tv')).to_have_class('live')
+        expect(phone.locator('#tv')).to_have_class(re.compile(r'\blive\b'))
         self.assertNotIn(token,phone.url)  # the fragment is dropped from the address bar
         phone.screenshot(path='/tmp/claude-1000/-home-g14-airtizen/d68fa318-bcff-4820-95a3-ae07006c6ac2/scratchpad/phone.png')
         phone.locator('#tile-eq-panel').click()
@@ -486,6 +486,13 @@ class GUI(unittest.TestCase):
         expect(self.page.locator('#eq-preset')).to_have_text('Preset: Custom')
         saved=json.loads(self.page.evaluate("localStorage.getItem('airtizen.eq')"))
         self.assertTrue(saved['enabled']);self.assertEqual(len(saved['gains']),32);self.assertEqual(saved['gains'][19],10)
+        # Choosing a preset never loses the user's own curve: it comes round again as Custom.
+        self.page.locator('#eq-preset').click()
+        expect(self.page.locator('#eq-preset')).to_have_text('Preset: Flat')
+        for _ in range(9): self.page.locator('#eq-preset').click()
+        expect(self.page.locator('#eq-preset')).to_have_text('Preset: Custom')
+        self.assertEqual(self.page.evaluate('AirTizenEq.state().gains[19]'),10)
+        self.assertEqual(json.loads(self.page.evaluate("localStorage.getItem('airtizen.eq')"))['custom'][19],10)
         expected=self.page.evaluate('AirTizenEq.csv()')
         for _ in range(40):
             if sent and sent[-1]==expected: break
