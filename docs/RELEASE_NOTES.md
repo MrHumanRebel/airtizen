@@ -1,7 +1,8 @@
-AirTizen 3.0.1
+AirTizen 3.0.2
 
-- Phone remote certificate fixed: it was expired from the start, so iPhones did not trust it. It now lasts 20 years and is replaced by itself when it expires.
-- On the iPhone, once: delete the old "AirTizen local CA" profile, install the new one from the address under Phone remote on the TV, and turn it on in Certificate Trust Settings.
-- Align speakers: clearer help when the browser blocks the microphone.
+- AutoEq and REW import: the phone remote loads a headphone or room correction file into the parametric EQ (Equalizer).
+- Backup: the phone remote saves every setting to a file and restores it after a reinstall (Settings, Backup).
+- New look: a redrawn Analog VU amplifier and record, new menu icons, home screen and equalizer. Progress and VU needles move smoothly.
+- Fixed: the clock and the equalizer curve were invisible in the light theme.
 
 Installation: see the README.
