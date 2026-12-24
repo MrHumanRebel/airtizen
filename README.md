@@ -212,7 +212,9 @@ AirTizen then appears under **Apps**. You can move it to the home bar.
 
 **DLNA (Android, Windows):** keep AirTizen open; it appears as a media renderer under the receiver's name. On Windows: right-click a video or music file → **Cast to Device**. On Android: choose AirTizen as the renderer in BubbleUPnP or a similar app. The phone or PC must be on the same network. Pause, seek and stop work from the sender; volume is set with the TV remote.
 
-**Snapcast multiroom:** **Receiver → Snapcast multiroom: On**. The server is found automatically; enter its address (for example 192.168.1.10) if it is not. The server's codec must be `flac` (the default) or `pcm` with `sampleformat = 48000:16:2`. To line this TV up with the other rooms, set its latency in Snapweb or Home Assistant (a positive value plays earlier). An AirPlay sender takes over while it plays.
+**Snapcast multiroom:** **Protocols → Snapcast multiroom: On**. The server is found automatically; enter its address (for example 192.168.1.10) if it is not. The server's codec must be `flac` (the default) or `pcm` with `sampleformat = 48000:16:2`. To line this TV up with the other rooms, set its latency in Snapweb or Home Assistant (a positive value plays earlier). An AirPlay sender takes over while it plays.
+
+**Protocols:** **Menu → Protocols** turns DLNA / UPnP, Snapcast and the phone remote on or off one by one. A protocol that is off is not started, so it uses no memory or network. AirPlay is the receiver itself: stop it in **Receiver**.
 
 **AirTizen Remote:** **Menu → Phone remote → Phone remote: On**, then scan the QR code with the phone's camera. The phone must be on the same network. It presses the same buttons as the TV remote, so every setting stays in sync. **New code** disconnects phones that scanned the old one; **Off** closes the phone port's access.
 

@@ -183,9 +183,33 @@ class GUI(unittest.TestCase):
         self.ui.locator('#phone-toggle').click()
         expect(self.ui.locator('#phone-toggle')).to_have_text('Phone remote: Off')
 
+    def test_protocols_panel_turns_dlna_off_and_on(self):
+        """Protocols: each protocol has its own switch; DLNA off reaches the receiver, AirPlay stays on."""
+        self.open_panel('#nav-protocols')
+        expect(self.ui.locator('#proto-airplay')).to_have_text('On')
+        expect(self.ui.locator('#dlna-toggle')).to_have_text('DLNA / UPnP: On')
+        self.ui.locator('#dlna-toggle').click()
+        expect(self.ui.locator('#dlna-toggle')).to_have_text('DLNA / UPnP: Off')
+        expect(self.ui.locator('#dlna-toggle')).to_have_attribute('aria-pressed','false')
+        with urllib.request.urlopen('http://127.0.0.1:45110/status') as response:
+            status=json.loads(response.read())
+        self.assertEqual(status['protocols']['dlna'],{'enabled':False,'running':False})
+        self.assertEqual(status['service'],'running')
+        self.ui.locator('#proto-phone').click()
+        expect(self.ui.locator('#proto-phone')).to_have_text('Phone remote: On')
+        self.ui.locator('#proto-phone').click()
+        expect(self.ui.locator('#proto-phone')).to_have_text('Phone remote: Off')
+        for selector in ('#dlna-toggle','#snapcast-toggle','#snapcast-save','#proto-phone'):
+            box=self.ui.locator(selector).bounding_box(); self.assertLessEqual(box['y']+box['height'],1080,selector)
+        self.page.screenshot(path='/tmp/claude-1000/-home-g14-airtizen/d68fa318-bcff-4820-95a3-ae07006c6ac2/scratchpad/protocols.png')
+        self.ui.locator('#dlna-toggle').click()
+        expect(self.ui.locator('#dlna-toggle')).to_have_text('DLNA / UPnP: On')
+        with urllib.request.urlopen('http://127.0.0.1:45110/status') as response:
+            self.assertEqual(json.loads(response.read())['protocols']['dlna'],{'enabled':True,'running':True})
 
-        """Receiver panel: Snapcast on asks the receiver to look for a server, or to connect to the one entered."""
-        self.open_panel('#nav-receiver')
+    def test_snapcast_toggle_and_server(self):
+        """Protocols panel: Snapcast on asks the receiver to look for a server, or to connect to the one entered."""
+        self.open_panel('#nav-protocols')
         expect(self.ui.locator('#snapcast-state')).to_have_text('Off')
         self.ui.locator('#snapcast-toggle').click()
         expect(self.ui.locator('#snapcast-toggle')).to_have_text('Snapcast multiroom: On')
@@ -324,14 +348,14 @@ class GUI(unittest.TestCase):
         self.page.keyboard.press('Enter')
         expect(self.ui.locator('#sidebar')).to_have_attribute('aria-hidden','false')
         self.assertEqual(self.focused(),'nav-home')
-        for _ in range(6): self.page.keyboard.press('ArrowDown')
+        for _ in range(7): self.page.keyboard.press('ArrowDown')
         self.assertEqual(self.focused(),'settings-action')
         self.page.keyboard.press('ArrowRight')
         self.assertTrue(self.ui.locator('#settings-overlay').is_visible())
         self.assertEqual(self.focused(),'style-elegant')
         self.page.keyboard.press('Escape')
         self.assertEqual(self.focused(),'settings-action')
-        for _ in range(5): self.page.keyboard.press('ArrowUp')
+        for _ in range(6): self.page.keyboard.press('ArrowUp')
         self.assertEqual(self.focused(),'nav-eq')
         self.page.keyboard.press('Enter')
         self.assertTrue(self.ui.locator('#eq-panel').is_visible())
@@ -370,7 +394,7 @@ class GUI(unittest.TestCase):
         self.ui.locator('#nav-receiver').hover()
         self.assertEqual(self.focused(),'nav-receiver')
         self.page.keyboard.press('ArrowDown')
-        self.assertEqual(self.focused(),'nav-codec')
+        self.assertEqual(self.focused(),'nav-protocols')
         self.ui.locator('#nav-eq').click()
         self.ui.locator('#eq-reset').hover()
         self.assertEqual(self.focused(),'eq-reset')

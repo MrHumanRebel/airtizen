@@ -152,6 +152,8 @@ button.nav:focus { outline:none; background:#fff; color:#1d1d1f; box-shadow:0 10
 .ico-dev:after { left:8px; top:11px; width:7px; height:7px; border-right:3px solid currentColor; border-bottom:3px solid currentColor; -webkit-transform:rotate(-45deg); transform:rotate(-45deg); }
 .ico-codec:before { left:3px; top:7px; width:24px; height:16px; border:3px solid currentColor; border-radius:4px; box-sizing:border-box; }
 .ico-codec:after { left:9px; top:12px; width:12px; height:6px; border-left:3px solid currentColor; border-right:3px solid currentColor; box-sizing:border-box; }
+.ico-protocols:before { left:3px; top:5px; width:24px; height:20px; border-top:3px solid currentColor; border-bottom:3px solid currentColor; box-sizing:border-box; }
+.ico-protocols:after { left:3px; top:13px; width:24px; height:3px; background:currentColor; }
 .ico-phone:before { left:8px; top:2px; width:14px; height:24px; border:3px solid currentColor; border-radius:4px; box-sizing:border-box; }
 .ico-phone:after { left:13px; top:20px; width:4px; height:2px; background:currentColor; border-radius:1px; }
 .ico-light:before { left:7px; top:2px; width:16px; height:18px; border:3px solid currentColor; border-radius:50% 50% 40% 40%; box-sizing:border-box; }
@@ -467,3 +469,12 @@ body.menu-open #shell *, body.menu-open #shell *:before, body.menu-open #shell *
 #phone-pair.off #phone-qr { visibility:hidden; }
 #phone-copy { display:table-cell; vertical-align:top; padding-left:48px; }
 #phone-url { display:block; margin:18px 0 26px; font-size:26px; font-weight:600; word-break:break-all; }
+
+/* Protocols */
+.proto { position:relative; min-height:64px; padding:16px 370px 16px 0; border-top:1px solid rgba(255,255,255,.08); }
+.proto-text b { display:block; font-size:26px; font-weight:600; color:#fff; }
+.proto-text span { display:block; margin-top:4px; font-size:20px; line-height:1.4; color:rgba(235,235,245,.6); }
+.proto-text em { font-style:normal; color:#fff; }
+.proto-state { position:absolute; right:0; top:50%; width:340px; margin-top:-16px; line-height:32px; text-align:center; font-size:23px; }
+.panel .proto button:not(.nav) { position:absolute; right:0; top:50%; width:340px; margin:-32px 0 0; }
+#protocols-panel .field { margin:0 0 10px; }

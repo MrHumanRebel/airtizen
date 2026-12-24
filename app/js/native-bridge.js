@@ -213,6 +213,9 @@
   };
 
   /* Snapcast client: "0", "1" or "1,a.b.c.d[:port]"; null only asks for its state. */
+  NativeBridge.prototype.dlna = function(on, cb){
+    xhrJson('POST', '/dlna/' + (on ? '1' : '0'), null, function(res){ if (cb) cb(res || {ok:false}); });
+  };
   NativeBridge.prototype.snapcast = function(settings, cb){
     if (settings !== null && !/^[01](,\d{1,3}(\.\d{1,3}){3}(:\d{1,5})?)?$/.test(settings)) { if (cb) cb({ok:false}); return; }
     xhrJson(settings === null ? 'GET' : 'POST', '/snapcast' + (settings === null ? '' : '/' + settings), null, function(res){ if (cb) cb(res || {ok:false}); });

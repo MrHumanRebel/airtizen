@@ -155,7 +155,9 @@ class Runtime(unittest.TestCase):
             self.assertEqual(call(45111,'/phone/click/eq-panel.4','POST')[0],401)
             self.assertEqual(json.loads(call(45110,'/phone/pending',headers=control)[1]),{'clicks':['eq-panel.3']})
             self.assertEqual(json.loads(call(45110,'/phone/pending',headers=control)[1]),{'clicks':[]})
-            self.assertEqual(call(45110,'/phone/ui','POST',control,b'x'*40000)[0],413)
+            try: too_big=call(45110,'/phone/ui','POST',control,b'x'*40000)[0]
+            except ConnectionResetError: too_big=413  # the receiver may answer and close before the body is sent
+            self.assertEqual(too_big,413)
             self.assertEqual(call(45110,'/status','POST',control,b'x')[0],413)
         finally:
             call(45110,'/phone/token/0','POST',control)
@@ -171,6 +173,30 @@ class Runtime(unittest.TestCase):
             self.assertEqual(http(bad,'POST',control)[0],400,bad)
         code,data=http('/snapcast/0','POST',control)
         self.assertEqual((code,data['state']),(200,'off'))
+
+    def test_dlna_turns_off_and_on(self):
+        """Protocols: DLNA off stops the renderer and frees its port; on starts it again."""
+        def post(path):
+            request=urllib.request.Request('http://127.0.0.1:45110'+path,method='POST',headers={'X-AirTizen-Control':'1'})
+            with urllib.request.urlopen(request,timeout=5) as response: return json.loads(response.read())
+        def listening():
+            for candidate in range(49152,49168):
+                try:
+                    with urllib.request.urlopen(f'http://127.0.0.1:{candidate}/dlna/device.xml',timeout=2): return True
+                except OSError: continue
+            return False
+        with self.assertRaises(urllib.error.HTTPError) as denied:
+            urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:45110/dlna/0',method='POST'),timeout=3)
+        self.assertEqual(denied.exception.code,403)
+        try:
+            off=post('/dlna/0')
+            self.assertEqual(off['protocols']['dlna'],{'enabled':False,'running':False})
+            self.assertEqual(off['service'],'running')  # AirPlay keeps running
+            self.assertFalse(listening())
+        finally:
+            on=post('/dlna/1')
+        self.assertEqual(on['protocols']['dlna'],{'enabled':True,'running':True})
+        self.assertTrue(listening())
 
     def test_dlna_renderer_descriptions_are_xml(self):
         """The DLNA renderer runs beside AirPlay; its descriptions parse as XML."""

@@ -503,6 +503,13 @@
     window.AirTizenBridge.remote(command);
   }
   /* ---------- Snapcast multiroom ---------- */
+  var dlnaOn = true;
+  function dlnaSend() {
+    try { localStorage.setItem('airtizen.dlna', dlnaOn ? '1' : '0'); } catch (ignore) {}
+    text('dlna-toggle', 'DLNA / UPnP: ' + (dlnaOn ? 'On' : 'Off'));
+    $('dlna-toggle').setAttribute('aria-pressed', dlnaOn ? 'true' : 'false');
+    if (window.AirTizenBridge && window.AirTizenBridge.dlna) window.AirTizenBridge.dlna(dlnaOn);
+  }
   var snapcastOn = false, snapcastPolled = 0;
   var SNAP_STATES = { off: 'Off', searching: 'Looking for a server…', none: 'No server found', connecting: 'Connecting…', ready: 'Connected · waiting for music', playing: 'Playing', error: 'Error' };
   function snapcastRender(res) {
@@ -525,7 +532,7 @@
   }
   function snapcastPoll() {
     var now = new Date().getTime();
-    if (!snapcastOn || !window.AirTizenBridge || now - snapcastPolled < (panel === 'receiver-panel' ? 1500 : 5000)) return;
+    if (!snapcastOn || !window.AirTizenBridge || now - snapcastPolled < (panel === 'protocols-panel' ? 1500 : 5000)) return;
     snapcastPolled = now; window.AirTizenBridge.snapcast(null, snapcastRender);
   }
 
@@ -550,6 +557,7 @@
     lastResult = res;
     if (running && !wasRunning && window.AirTizenEq) window.AirTizenEq.resend();
     if (running && !wasRunning) sendOutput(); /* a fresh receiver starts with PCM */
+    if (running && !wasRunning && !dlnaOn) dlnaSend(); /* a fresh receiver starts with DLNA on */
     if (running && !wasRunning && developer && window.AirTizenBridge.logging) window.AirTizenBridge.logging(true); /* a fresh receiver starts with logging off */
     wasRunning = running;
 
@@ -563,6 +571,7 @@
     text('connection-state', chipText); text('side-state', chipText + (s.connected && s.device ? ' · ' + s.device : ''));
     var chipClass = !res.ok ? 'off' : s.connected ? 'live' : running ? 'online' : '';
     if ($('status-chip').className !== chipClass) $('status-chip').className = chipClass;
+    text('proto-airplay', running ? 'On' : 'Stopped');
     text('info-service', !res.ok ? 'Unavailable' : running ? 'Running' : res.service === 'failed' ? 'Failed' : 'Stopped');
     text('info-device', s.connected ? (s.device || 'AirPlay device') : 'None');
     text('info-audio', s.connected ? (quality(s) || s.audio) : '—');
@@ -683,6 +692,7 @@
     else if (name === 'wled-pick' && window.AirTizenWled) window.AirTizenWled.nextLight();
     else if (name === 'phone' && window.AirTizenPhone) window.AirTizenPhone.toggle();
     else if (name === 'phone-new' && window.AirTizenPhone) window.AirTizenPhone.renew();
+    else if (name === 'dlna') { dlnaOn = !dlnaOn; dlnaSend(); }
     else if (name === 'snapcast') { snapcastOn = !snapcastOn; snapcastSend(); }
     else if (name === 'snapcast-save') snapcastSend();
     else if (name === 'fit') setFit(el.getAttribute('data-fit'));
@@ -773,12 +783,15 @@
     if (window.AirTizenPhone) window.AirTizenPhone.start(function (state) {
       text('phone-toggle', 'Phone remote: ' + (state.on ? 'On' : 'Off'));
       $('phone-toggle').setAttribute('aria-pressed', state.on ? 'true' : 'false');
+      text('proto-phone', 'Phone remote: ' + (state.on ? 'On' : 'Off'));
+      $('proto-phone').setAttribute('aria-pressed', state.on ? 'true' : 'false');
       setClass($('phone-pair'), 'off', !state.url);
       text('phone-url', state.url ? state.base : state.on ? 'Starting…' : '');
       text('phone-step', state.error || (state.url ? (state.lan ? 'Scan with the phone camera, or open this address:' : 'The network port for phones could not be opened.') :
         'Control AirTizen from an iPhone or Android phone on the same network: equalizer, output, lighting, receiver and settings.'));
       if (state.url && window.AirTizenQR) window.AirTizenQR.draw($('phone-qr'), state.url);
     });
+    try { if (localStorage.getItem('airtizen.dlna') === '0') { dlnaOn = false; dlnaSend(); } } catch (ignore9) {}
     try { var snap = /^([01])(?:,([\d.:]{7,21}))?$/.exec(localStorage.getItem('airtizen.snapcast') || ''); if (snap) { $('snapcast-host').value = snap[2] || ''; if (snap[1] === '1') { snapcastOn = true; snapcastSend(); } } } catch (ignore8) {}
     try { setFit(localStorage.getItem('airtizen.fit')); } catch (ignore5) { setFit('zoom'); }
     try { var out = /^(ac3|dts)-([24]\.1)$/.exec(localStorage.getItem('airtizen.output') || ''); if (out) { codec = out[1]; channels = out[2]; } out = /^(\d{1,5}),(\d{2,3}),(ms|m)$/.exec(localStorage.getItem('airtizen.output-tuning') || ''); if (out) { rearDelay = Math.min(40000, Number(out[1])); crossover = Math.max(40, Math.min(250, Number(out[2]))); delayUnit = out[3]; } } catch (ignore7) {}

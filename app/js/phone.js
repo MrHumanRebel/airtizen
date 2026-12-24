@@ -5,7 +5,7 @@
   'use strict';
   var BASE = 'http://127.0.0.1:45110';
   /* Panels a phone controls; np-controls is the Now Playing transport. */
-  var PANELS = ['np-controls', 'eq-panel', 'codec-panel', 'lights-panel', 'receiver-panel', 'settings-overlay'];
+  var PANELS = ['np-controls', 'eq-panel', 'codec-panel', 'lights-panel', 'receiver-panel', 'protocols-panel', 'settings-overlay'];
   var SKIP = /^(panel|rename|snapcast-save|phone|phone-new|start|stop)$/;
   var on = false, token = '', sentUi = '', pollTimer = null, retryTimer = null, pageSent = false, onChange = null;
 

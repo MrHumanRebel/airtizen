@@ -26,6 +26,7 @@ static char g_receiver_name[49] = "AirTizen TV";
 /* Each caller owns a separate status buffer; serializing never races a callback. */
 static __thread char g_json[32768];
 
+static int g_dlna_on = 1;
 static int start_locked(const char *name) {
     int rc = 0;
     if (g_started) return 0;
@@ -41,7 +42,7 @@ static int start_locked(const char *name) {
         } else {
             char note[160]; struct in_addr address; g_started = 1;
             /* DLNA is extra: AirPlay keeps running when it cannot start. */
-            if (airtizen_mdns_address(&address) || airtizen_dlna_start(address)) airtizen_core_note("DLNA renderer not started");
+            if (g_dlna_on && (airtizen_mdns_address(&address) || airtizen_dlna_start(address))) airtizen_core_note("DLNA renderer not started");
             snprintf(note, sizeof(note), "Discovery profile=%s model=%s features=%s",
                 airtizen_discovery_profile(), airtizen_discovery_model(), airtizen_discovery_features_txt());
             airtizen_core_note(note);
@@ -69,6 +70,16 @@ int airtizen_runtime_start(const char *device_name) {
     if (!valid_name(name)) { pthread_mutex_unlock(&g_lock); return -1; }
     rc = start_locked(name);
     pthread_mutex_unlock(&g_lock); return rc;
+}
+/* DLNA / UPnP renderer on or off; it follows the receiver while on. */
+int airtizen_runtime_set_dlna(int on) {
+    int rc = 0; struct in_addr address;
+    pthread_mutex_lock(&g_lock);
+    g_dlna_on = on;
+    if (!on) airtizen_dlna_stop();
+    else if (g_started && !airtizen_dlna_port()) rc = airtizen_mdns_address(&address) || airtizen_dlna_start(address) ? -1 : 0;
+    pthread_mutex_unlock(&g_lock);
+    return rc;
 }
 void airtizen_runtime_set_logging(int on) {
     pthread_mutex_lock(&g_lock); airtizen_core_set_logging(on); pthread_mutex_unlock(&g_lock);
@@ -154,7 +165,7 @@ static const char *status_json_locked(int mode) {
         "{\"ok\":true,\"service\":\"%s\",\"receiverName\":%s,"
         "\"discovery\":{\"profile\":\"%s\",\"model\":\"%s\",\"features\":\"%s\",\"implementedFeatures\":\"" AIRTIZEN_NATIVE_FEATURES_TXT "\",\"sourceVersion\":\"" AIRTIZEN_SOURCE_VERSION "\",\"experimental\":%s},"
         "\"capabilities\":{\"audio\":true,\"mirroring\":true,\"videoStreaming\":true,\"photos\":true,\"photoCaching\":true,\"slideshow\":false,\"drm\":false,\"productionReady\":false,\"audioOutput\":\"%s\"},"
-        "\"protocols\":{\"airplay\":{\"enabled\":true,\"state\":\"%s\",\"discoverable\":%s,\"connected\":%s,\"device\":%s,\"lastError\":%s}},"
+        "\"protocols\":{\"airplay\":{\"enabled\":true,\"state\":\"%s\",\"discoverable\":%s,\"connected\":%s,\"device\":%s,\"lastError\":%s},\"dlna\":{\"enabled\":%s,\"running\":%s}},"
         "\"audio\":{\"state\":%s,\"sampleRate\":%u,\"bytesReceived\":%llu,\"volumeDb\":%.2f,\"volumeVersion\":%u,\"loudnessDb\":%.2f,\"gaps\":{\"underruns\":%lu,\"lost\":%lu,\"overflows\":%lu},\"output\":\"%s\",\"bitstream\":%s,\"rearDelayUs\":%d,\"crossoverHz\":%d},\"remote\":{\"available\":%s},"
         "\"video\":{\"available\":%s,\"generation\":%u,\"start\":%llu,\"latest\":%llu,\"width\":%u,\"height\":%u,\"mime\":%s,\"framesReceived\":%llu},"
         "\"nowPlaying\":{\"title\":%s,\"artist\":%s,\"album\":%s,\"artwork\":%u,\"positionSamples\":%u,\"durationSamples\":%u},"
@@ -173,6 +184,7 @@ static const char *status_json_locked(int mode) {
         "host_stub",
 #endif
         airplay, mdns ? "true" : "false", state.connected ? "true" : "false", device, error,
+        g_dlna_on ? "true" : "false", airtizen_dlna_port() ? "true" : "false",
         audio, state.sample_rate, mode == 2 ? 0ULL : (unsigned long long)state.audio_bytes, state.volume_db, state.volume_version, /* Pushed status (mode 2) leaves out values that change all the time: a
          * push follows only real changes. Polls and Diagnostics carry them. */
         mode == 2 ? 0.0 : airtizen_eq_loudness_gain_db(), mode == 2 ? 0UL : state.audio_underruns, mode == 2 ? 0UL : state.audio_lost, mode == 2 ? 0UL : state.audio_overflows, airtizen_bitstream_name(), state.bitstream ? "true" : "false", delay_us, crossover_hz, airtizen_dacp_available() ? "true" : "false",

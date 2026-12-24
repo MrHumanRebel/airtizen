@@ -78,6 +78,7 @@
     <button class="nav" id="nav-home" data-action="home"><i class="ico ico-home"></i>Home</button>
     <button class="nav" id="nav-eq" data-action="panel" data-panel="eq-panel"><i class="ico ico-eq"></i>Equalizer</button>
     <button class="nav" id="nav-receiver" data-action="panel" data-panel="receiver-panel"><i class="ico ico-receiver"></i>Receiver</button>
+    <button class="nav" id="nav-protocols" data-action="panel" data-panel="protocols-panel"><i class="ico ico-protocols"></i>Protocols</button>
     <button class="nav" id="nav-codec" data-action="panel" data-panel="codec-panel"><i class="ico ico-codec"></i>Audio codec</button>
     <button class="nav" id="nav-lights" data-action="panel" data-panel="lights-panel"><i class="ico ico-light"></i>Lighting</button>
     <button class="nav" id="nav-phone" data-action="panel" data-panel="phone-panel"><i class="ico ico-phone"></i>Phone remote</button>
@@ -94,13 +95,31 @@
       <div class="row"><span>Service</span><b id="info-service">—</b></div>
       <div class="row"><span>Sender</span><b id="info-device">None</b></div>
       <div class="row"><span>Audio</span><b id="info-audio">—</b></div>
-      <div class="row"><span>Snapcast</span><b id="snapcast-state">Off</b></div>
     </div>
     <button id="receiver-action" data-action="start">Start receiver</button>
     <p class="muted">Only one sender plays at a time. A new device takes over and the previous one is disconnected.</p>
-    <button id="snapcast-toggle" data-action="snapcast" aria-pressed="false">Snapcast multiroom: Off</button>
+  </section>
+
+  <section id="protocols-panel" class="panel wide hidden" role="dialog" aria-labelledby="protocols-title">
+    <h2 id="protocols-title">Protocols</h2>
+    <p class="muted">A protocol that is off is not started: it uses no memory, network or processor time.</p>
+    <div class="proto">
+      <div class="proto-text"><b>AirPlay</b><span>iPhone, iPad and Mac: music, screen mirroring, video and photos. This is the receiver itself; stop it in Receiver.</span></div>
+      <b class="proto-state" id="proto-airplay">On</b>
+    </div>
+    <div class="proto">
+      <div class="proto-text"><b>DLNA / UPnP</b><span>Android and Windows: Cast to Device, BubbleUPnP and other DLNA apps.</span></div>
+      <button id="dlna-toggle" data-action="dlna" aria-pressed="true">DLNA / UPnP: On</button>
+    </div>
+    <div class="proto">
+      <div class="proto-text"><b>Snapcast multiroom</b><span>Synced audio from a Snapcast server, also from Home Assistant. <em id="snapcast-state">Off</em></span></div>
+      <button id="snapcast-toggle" data-action="snapcast" aria-pressed="false">Snapcast multiroom: Off</button>
+    </div>
     <div class="field"><label for="snapcast-host">Snapcast server (empty: found automatically)</label><input id="snapcast-host" type="text" maxlength="21" placeholder="192.168.1.10" autocomplete="off" spellcheck="false"><button id="snapcast-save" data-action="snapcast-save">Save server</button></div>
-    <p class="muted">Synced multiroom audio from a Snapcast server, also from Home Assistant. Volume and latency of this TV are set there; AirPlay takes priority.</p>
+    <div class="proto">
+      <div class="proto-text"><b>Phone remote</b><span>Control AirTizen from a phone's browser. Pair it in Phone remote.</span></div>
+      <button id="proto-phone" data-action="phone" aria-pressed="false">Phone remote: Off</button>
+    </div>
   </section>
 
   <section id="phone-panel" class="panel wide hidden" role="dialog" aria-labelledby="phone-title">
