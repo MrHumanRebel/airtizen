@@ -47,7 +47,7 @@ Send each coin only on the network listed next to it.
 - **Five Now Playing styles** with music-reactive visualizers, plus Dark and Light appearance.
 - **Equalizer, graphic or parametric** (**Mode** in the Equalizer): a 32-band graphic EQ, 20 Hz–20 kHz, ±12 dB, with presets; or a parametric EQ with only the points you add, up to 32, each a peak, low or high shelf, low pass or high pass, 10 Hz–22 kHz, −24 to +12 dB, Q 0.1–20 (RBJ biquads, in order). Both are on the phone remote too. It processes in 64-bit floating point with dither and is bit-perfect when flat or off. Settings are saved on the TV.
 - **Audio engine:** loudness normalization (BS.1770) before the EQ that only turns loud tracks down, once per track, so dynamics stay intact; level match after the EQ (0 dB line level); a lookahead limiter at −1 dBFS against clipping; an optional volume boost (+6 or +10 dB, off by default).
-- **Dolby Digital and DTS output** (optional, **Audio codec** menu): music goes to a decoder on the TV's optical or HDMI ARC output, for example a Logitech Z906, as a 2.1 or 4.1 AC-3 (448 kb/s) or DTS (1.4 Mb/s) bitstream, played by the TV's own media player, which passes it on. The stereo source is resampled to 48 kHz and upmixed (rear ambience from the stereo difference with an adjustable rear delay in ms or metres, LFE below an adjustable crossover, 40–250 Hz, default 120 Hz). Time alignment for speakers at different distances: front and subwoofer delay 0–20 ms each, the rear delay counted from the fronts, in 1 ms, 0.1 ms or 0.1 m steps, and the rears' and the subwoofer's polarity can be inverted. EQ and volume run before the encoder. Screen mirroring, video and photos stay PCM.
+- **Dolby Digital and DTS output** (optional, **Audio output** menu): music goes to a decoder on the TV's optical or HDMI ARC output, for example a Logitech Z906, as a 2.1 or 4.1 AC-3 (448 kb/s) or DTS (1.4 Mb/s) bitstream, played by the TV's own media player, which passes it on. The stereo source is resampled to 48 kHz and upmixed (rear ambience from the stereo difference with an adjustable rear delay in ms or metres, LFE below an adjustable crossover, 40–250 Hz, default 120 Hz). Time alignment for speakers at different distances: front and subwoofer delay 0–20 ms each, the rear delay counted from the fronts, in 1 ms, 0.1 ms or 0.1 m steps, and the rears' and the subwoofer's polarity can be inverted. A **test signal** (pink noise, or a sine at 20 Hz–20 kHz, −20 dBFS RMS) plays on each speaker on its own or on any together, through the same alignment, to set level, distance and phase by ear or with a meter. EQ and volume run before the encoder. Screen mirroring, video and photos stay PCM.
 - **Output meter** (optional, any style): peak and RMS level of what goes to the TV; red only at 0 dBFS.
 - **Govee light** (optional): a Govee light in the room shows the album's main colours while music plays, over Govee's LAN API. Off by default; when off, its code is not even loaded.
 - **WLED light** (optional): the same album colours on a WLED strip, found by mDNS and driven by WLED's realtime UDP protocol; WLED returns to its own effect two seconds after AirTizen stops. Off by default.
@@ -75,6 +75,8 @@ Seven styles, chosen in **Settings → Style**. The visualizers react to the mus
 | <img src="docs/screenshots/style-expand.jpg" alt="Vinyl Expand style with the record out of its sleeve" width="440"> | <img src="docs/screenshots/style-bars.jpg" alt="Modern Bars style with a bar visualizer" width="440"> |
 | **Vinyl** | **Analog VU** |
 | <img src="docs/screenshots/style-vinyl.jpg" alt="Vinyl style with a ring visualizer around a spinning record" width="440"> | <img src="docs/screenshots/style-vu.jpg" alt="Analog VU style: the cover rising out of an amplifier with two needle meters" width="440"> |
+| **Lyrics** | |
+| <img src="docs/screenshots/style-lyrics.jpg" alt="Lyrics style: synced lyrics beside the cover, the sung line lit word by word" width="440"> | |
 
 ### Home and menus
 
@@ -85,8 +87,12 @@ Dark and Light appearance; the menu blurs the screen behind it.
 | <img src="docs/screenshots/home.jpg" alt="Home screen, dark" width="440"> | <img src="docs/screenshots/home-light.jpg" alt="Home screen, light" width="440"> |
 | **Menu** | **Settings** |
 | <img src="docs/screenshots/menu.jpg" alt="Sidebar menu" width="440"> | <img src="docs/screenshots/settings.jpg" alt="Settings with style and appearance" width="440"> |
-| **Equalizer** | **Receiver** |
-| <img src="docs/screenshots/equalizer.jpg" alt="32-band equalizer" width="440"> | <img src="docs/screenshots/receiver.jpg" alt="Receiver panel" width="440"> |
+| **Phone remote** | **Receiver** |
+| <img src="docs/screenshots/phone-remote.jpg" alt="Phone remote pairing with a QR code" width="440"> | <img src="docs/screenshots/receiver.jpg" alt="Receiver: AirPlay name, track change and iPad screen fit" width="440"> |
+| **Equalizer (graphic)** | **Equalizer (parametric)** |
+| <img src="docs/screenshots/equalizer.jpg" alt="32-band graphic equalizer" width="440"> | <img src="docs/screenshots/equalizer-parametric.jpg" alt="Parametric equalizer with three points" width="440"> |
+| **Audio output** | |
+| <img src="docs/screenshots/audio-output.jpg" alt="Audio output: Dolby Digital 4.1, time alignment, subwoofer and test signal" width="440"> | |
 
 ## Compatibility
 
@@ -206,7 +212,9 @@ AirTizen then appears under **Apps**. You can move it to the home bar.
 
 **Equalizer options:** **Level match** keeps the output as loud as the input whatever the EQ curve; **Loudness** evens out tracks; **Volume boost** adds +6 or +10 dB into the limiter.
 
-**Audio codec:** choose **Dolby Digital** or **DTS** (press OK twice) and **2.1** or **4.1**. On the TV, set Sound Output to Optical or HDMI ARC and Digital Output Audio Format to Dolby Digital (DTS for DTS) or Auto; the decoder's Dolby or DTS light shows when it works. The stream goes to the TV's media player (fragmented MP4 through Media Source Extensions), so music plays about half a second later than with PCM. If the TV's player does not play a format, the menu says so; DTS in particular depends on the model.
+**Audio output:** choose **Dolby Digital** or **DTS** (press OK twice) and **2.1** or **4.1**. On the TV, set Sound Output to Optical or HDMI ARC and Digital Output Audio Format to Dolby Digital (DTS for DTS) or Auto; the decoder's Dolby or DTS light shows when it works. The stream goes to the TV's media player (fragmented MP4 through Media Source Extensions), so music plays about half a second later than with PCM. If the TV's player does not play a format, the menu says so; DTS in particular depends on the model.
+
+**Test signal** (in **Audio output**): turn the volume down first. **Pink noise** for levels; **Sine** with **−/+** in third-octave steps. Choose the speakers, or **All speakers**. To check the subwoofer's phase, play the front left and the subwoofer together at the crossover frequency and flip **Sub polarity** or change **Sub delay**: in phase, the bass is fullest. It stops when you leave the menu, after 10 minutes, or when AirPlay plays. It skips EQ and volume; in PCM, only left and right.
 
 **Govee light:** turn on **LAN Control** for the light in the Govee Home app, then **Lighting → Govee light**. The TV and the light must be on the same network. Brightness and, with several lights, which one to use are set there. The light gets its own colour back when AirTizen closes.
 
