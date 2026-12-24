@@ -227,18 +227,11 @@ Requirements: Linux, GCC/G++, CMake 3.19–3.x, Make, pkg-config, Python 3.12+, 
 ```bash
 python3 -m pip install -r requirements-dev.txt
 ./scripts/build-local.sh
-ctest --test-dir native/build --output-on-failure
-python3 tests/test_release.py
 python3 -m playwright install --with-deps chrome
-export CHROMIUM_CHANNEL=chrome
-python3 tests/test_gui.py
-python3 tests/test_mirror_gui.py
-python3 tests/test_share_gui.py
-python3 tests/test_photo_gui.py
-python3 tests/test_direct_video_gui.py
+CHROMIUM_CHANNEL=chrome python3 scripts/test-all.py
 ```
 
-Run the suites one after another, because they share the receiver's fixed ports. The ARM receiver for the TV is built with `scripts/build-nacl-receiver.sh`, which downloads Samsung's pinned Pepper 47 SDK. See [single-WGT runtime](docs/SINGLE_WGT_RUNTIME.md).
+`scripts/test-all.py` runs every suite in parallel on all cores (about 20 s on 16 cores); `--nacl` also builds and checks the ARM receiver. Each suite gets its own network namespace (`unshare -rn`), so the receiver's fixed ports never collide. Without namespaces it runs them one after another. The ARM receiver for the TV is built with `scripts/build-nacl-receiver.sh`, which downloads Samsung's pinned Pepper 47 SDK. See [single-WGT runtime](docs/SINGLE_WGT_RUNTIME.md).
 
 To run the receiver on a Linux host for development:
 

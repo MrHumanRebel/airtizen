@@ -60,10 +60,10 @@ int main(void) {
     assert(strstr(json, "\"lights\":1") && strstr(json, "\"model\":\"Desk strip\"") && strstr(json, "\"leds\":600")); /* quotes dropped */
     assert(!airtizen_wled_set("2,100,0,ff0000,0000ff"));
     state_is("\"state\":\"showing\"", 20);
-    usleep(4000000); /* colours settle (0.7 s time constant) */
-    n = READ(frames); assert(n > 40 && !READ(bad));
+    /* Colours settle (0.7 s time constant): wait for it, not a fixed time. Only the album colours (red, blue and blends): never green. */
+    for (n = 0; n < 50 && !(READ(frames) > 40 && READ(first_led[1]) < 8 && READ(last_led[1]) < 8 && READ(first_led[0]) + READ(first_led[2]) > 200); ++n) usleep(100000);
+    assert(READ(frames) > 40 && !READ(bad));
     pthread_mutex_lock(&lock);
-    /* Only the album colours (red, blue and blends): never green. */
     assert(first_led[1] < 8 && last_led[1] < 8 && first_led[0] + first_led[2] > 200);
     pthread_mutex_unlock(&lock);
     pthread_mutex_lock(&lock); power = 0; pthread_mutex_unlock(&lock);

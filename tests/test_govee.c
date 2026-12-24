@@ -32,6 +32,8 @@ static void *lamp(void *unused) {
     return NULL;
 }
 static void state_is(const char *want, int tenths) { char json[160] = ""; while (tenths--) { airtizen_govee_json(json, sizeof(json)); if (strstr(json, want)) return; usleep(100000); } fprintf(stderr, "wanted %s, got %s\n", want, json); assert(0); }
+/* Polls instead of sleeping a fixed time: done as soon as it holds. */
+#define UNTIL(cond, tenths) do { int t_ = (tenths); while (!(cond) && t_--) usleep(100000); assert(cond); } while (0)
 #define READ(name) ({ int v_; pthread_mutex_lock(&lock); v_ = name; pthread_mutex_unlock(&lock); v_; })
 int main(void) {
     pthread_t t; int i, n; const char *wrong[] = {"", "3,100,0", "2,100,0", "1,4,0", "1,101,0", "1,100,8", "2,100,0,ff00", "2,100,0,FF0000", "2,100,0,ff0000x", "2,100,0,ff0000,", "2,100,0,111111,111111,111111,111111,111111,111111,111111"};
@@ -39,13 +41,15 @@ int main(void) {
     assert(!g_started); assert(!airtizen_govee_set("0,100,0") && !g_started); /* nothing touches the network while it is off */
     pthread_create(&t, NULL, lamp, NULL); usleep(100000);
     assert(!airtizen_govee_set("1,100,0")); state_is("\"state\":\"ready\",\"lights\":1,\"light\":0,\"model\":\"H619A\"", 40); assert(!READ(frames) && !READ(colorwc));
-    assert(!airtizen_govee_set("2,100,0,ff0000,0000ff")); state_is("showing", 30); usleep(4000000);
-    n = READ(frames); printf("frames in 4 s: %d\n", n); assert(n > 35 && n < 60 && !READ(bad));
-    { int red = 0, blue = 0; pthread_mutex_lock(&lock); for (i = 0; i < ZONES; ++i) { red += last[i * 3] > 240 && last[i * 3 + 2] < 15; blue += last[i * 3 + 2] > 240 && last[i * 3] < 15; } pthread_mutex_unlock(&lock); printf("zones: %d red, %d blue\n", red, blue); assert(red >= 2 && blue >= 2); }
-    assert(!airtizen_govee_set("2,30,0,00ff00")); usleep(5000000); assert(READ(last[1]) >= 74 && READ(last[1]) <= 78 && READ(last[0]) < 3);
-    pthread_mutex_lock(&lock); power = 0; pthread_mutex_unlock(&lock); usleep(3600000); state_is("\"off\"", 10); pthread_mutex_lock(&lock); bad = 0; n = frames; pthread_mutex_unlock(&lock);
+    assert(!airtizen_govee_set("2,100,0,ff0000,0000ff")); state_is("showing", 30);
+    n = READ(frames); usleep(2000000); n = READ(frames) - n; printf("frames in 2 s: %d\n", n); assert(n > 17 && n < 30 && !READ(bad));
+    { int red = 0, blue = 0, tries = 50;
+      for (;;) { red = blue = 0; pthread_mutex_lock(&lock); for (i = 0; i < ZONES; ++i) { red += last[i * 3] > 240 && last[i * 3 + 2] < 15; blue += last[i * 3 + 2] > 240 && last[i * 3] < 15; } pthread_mutex_unlock(&lock); if ((red >= 2 && blue >= 2) || !tries--) break; usleep(100000); }
+      printf("zones: %d red, %d blue\n", red, blue); assert(red >= 2 && blue >= 2); }
+    assert(!airtizen_govee_set("2,30,0,00ff00")); UNTIL(READ(last[1]) >= 74 && READ(last[1]) <= 78 && READ(last[0]) < 3, 60);
+    pthread_mutex_lock(&lock); power = 0; pthread_mutex_unlock(&lock); state_is("\"off\"", 60); pthread_mutex_lock(&lock); bad = 0; n = frames; pthread_mutex_unlock(&lock);
     usleep(1000000); assert(READ(frames) == n && !READ(turned_on)); /* never switched on again by us */
-    pthread_mutex_lock(&lock); power = 1; pthread_mutex_unlock(&lock); usleep(3600000); state_is("showing", 10);
+    pthread_mutex_lock(&lock); power = 1; pthread_mutex_unlock(&lock); state_is("showing", 60);
     assert(!airtizen_govee_set("0,100,0")); state_is("idle", 20); usleep(300000);
     assert(!READ(segments) && READ(colorwc) == 1 && !READ(turned_on) && !READ(bad)); assert(strstr(restored, "\"r\":10,\"g\":20,\"b\":30"));
     n = READ(frames); usleep(500000); assert(READ(frames) == n);

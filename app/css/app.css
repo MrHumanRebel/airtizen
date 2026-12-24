@@ -172,7 +172,7 @@ button.nav:focus { outline:none; background:#fff; color:#1d1d1f; box-shadow:0 10
 .panel p { font-size:23px; line-height:1.5; color:rgba(245,245,247,.86); }
 .muted, .panel .muted { font-size:20px; color:rgba(235,235,245,.55); }
 .panel h3 { margin:30px 0 4px; font-size:18px; font-weight:600; letter-spacing:2px; text-transform:uppercase; color:rgba(235,235,245,.55); }
-#settings-overlay { width:1432px; }
+#settings-overlay { width:1432px; padding-top:40px; padding-bottom:40px; } /* room for Developer mode rows on 1080 */
 /* Settings in two columns: everything fits on screen without scrolling. */
 .cols { display:-webkit-flex; display:flex; }
 .cols > div { -webkit-flex:1; flex:1; min-width:0; }

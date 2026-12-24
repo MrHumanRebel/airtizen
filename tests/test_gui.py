@@ -53,8 +53,15 @@ class GUI(unittest.TestCase):
         self.ui.get_by_role('heading',name='Receiver test mode').wait_for()
 
     def tearDown(self):
+        # Route handlers still in flight must not fail on the closed page.
+        for page in self.context.pages: page.unroute_all(behavior='ignoreErrors')
+        self.context.unroute_all(behavior='ignoreErrors')
         self.assertEqual(self.errors,[])
         self.context.close()
+
+    def settle(self):
+        self.ui.evaluate("document.activeElement && document.activeElement.blur && document.activeElement.blur()")
+        self.ui.wait_for_timeout(350)  # the focus zoom and panel entrance last at most .32 s
 
     def open_panel(self, nav):
         if self.ui.locator('#sidebar').get_attribute('aria-hidden')=='true':
@@ -296,8 +303,9 @@ class GUI(unittest.TestCase):
             self.open_panel('#settings-action')
             self.ui.get_by_role('button',name='Discovery profile: UxPlay test').click()
             expect(self.ui.get_by_role('button',name='Discovery profile: Native')).to_be_visible()
+            self.settle()  # layout, not the focus zoom or an animation still running on a loaded CPU
             for button in self.ui.locator('#settings-overlay button:visible').all():
-                box=button.bounding_box();self.assertGreaterEqual(box['y'],0);self.assertLessEqual(box['y']+box['height'],1080)
+                box=button.bounding_box();self.assertGreaterEqual(box['y'],0);self.assertLessEqual(box['y']+box['height'],1080,button.get_attribute('id'))
         finally:
             request=urllib.request.Request('http://127.0.0.1:45110/discovery/native',method='POST',headers={'X-AirTizen-Control':'1'})
             urllib.request.urlopen(request,timeout=3).close()
