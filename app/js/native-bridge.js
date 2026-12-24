@@ -212,6 +212,12 @@
     xhrJson(settings === null ? 'GET' : 'POST', path + (settings === null ? '' : '/' + settings), null, function(res){ if (cb) cb(res || {ok:false}); });
   };
 
+  /* Snapcast client: "0", "1" or "1,a.b.c.d[:port]"; null only asks for its state. */
+  NativeBridge.prototype.snapcast = function(settings, cb){
+    if (settings !== null && !/^[01](,\d{1,3}(\.\d{1,3}){3}(:\d{1,5})?)?$/.test(settings)) { if (cb) cb({ok:false}); return; }
+    xhrJson(settings === null ? 'GET' : 'POST', '/snapcast' + (settings === null ? '' : '/' + settings), null, function(res){ if (cb) cb(res || {ok:false}); });
+  };
+
   /* Full status (with the native log ring) only while diagnostics are open;
    * regular polls use the small "lite" document. A result younger than
    * 150 ms is shared by every caller (UI and video controller). */

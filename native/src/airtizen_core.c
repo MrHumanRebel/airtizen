@@ -147,17 +147,18 @@ static int bitstream_sink(const int16_t *dry, const int16_t *front, size_t frame
     return 0;
 }
 static int g_bitstream_on;
-static void cb_audio_process(void *cls, pcm_data_struct *data, const char *name, const char *id) {
+/* external_gain < 0: AirPlay audio at the sender's volume; else another
+ * source (Snapcast) at its own volume. */
+static void audio_in(pcm_data_struct *data, const char *name, float external_gain) {
     int rc, bits;
     int16_t scaled[4096];
     size_t offset = 0, length;
     float gain;
-    (void)cls; (void)id;
     if (!data || !data->data || data->data_len <= 0) return;
     if (data->bits_per_sample != 16 || data->channels < 1 || data->channels > 2 ||
         data->sample_rate < 8000 || data->sample_rate > 192000 ||
         data->data_len % (2 * data->channels)) { fail("invalid_pcm_format"); return; }
-    pthread_mutex_lock(&g_lock); gain = g_gain;
+    pthread_mutex_lock(&g_lock); gain = external_gain >= 0 ? external_gain : g_gain;
     /* Music only: mirroring audio (AAC-ELD) stays PCM, in sync with its picture. */
     bits = airtizen_bitstream_wanted() && strcmp(g_state.codec, "AAC-ELD") && (data->sample_rate == 44100 || data->sample_rate == 48000);
     pthread_mutex_unlock(&g_lock);
@@ -205,6 +206,28 @@ static void cb_audio_process(void *cls, pcm_data_struct *data, const char *name,
 #endif
     g_state.last_error[0] = 0;
     pthread_mutex_unlock(&g_lock);
+}
+static void cb_audio_process(void *cls, pcm_data_struct *data, const char *name, const char *id) {
+    (void)cls; (void)id; audio_in(data, name, -1);
+}
+int airtizen_core_feed(const int16_t *pcm, size_t frames, int channels, int rate, float gain, const char *name, const char *codec) {
+    pcm_data_struct data;
+    pthread_mutex_lock(&g_lock);
+    if (g_sessions) { pthread_mutex_unlock(&g_lock); return -1; } /* an AirPlay sender has the output */
+    snprintf(g_state.codec, sizeof(g_state.codec), "%s", codec);
+    pthread_mutex_unlock(&g_lock);
+    memset(&data, 0, sizeof(data));
+    data.data = (unsigned short *)pcm; data.data_len = (int)(frames * (size_t)channels * 2);
+    data.channels = (uint16_t)channels; data.bits_per_sample = 16; data.sample_rate = (uint32_t)rate;
+    audio_in(&data, name, gain < 0 ? 0 : gain > 1 ? 1 : gain);
+    return 0;
+}
+void airtizen_core_feed_end(void) {
+    int idle;
+    pthread_mutex_lock(&g_lock); idle = !g_sessions; pthread_mutex_unlock(&g_lock);
+    if (!idle) return;
+    cb_audio_flush(NULL, NULL, NULL, NULL);
+    pthread_mutex_lock(&g_lock); g_state.connected = 0; g_state.device[0] = 0; pthread_mutex_unlock(&g_lock);
 }
 static void cb_video_process(void *cls, h264_decode_struct *data, const char *name, const char *id) {
     int result;

@@ -4,6 +4,7 @@
 #include "airtizen_bitstream.h"
 #include "airtizen_govee.h"
 #include "airtizen_wled.h"
+#include "airtizen_snapcast.h"
 #include "airtizen_hls.h"
 #include "airtizen_dacp.h"
 #include "airtizen_video.h"
@@ -83,7 +84,7 @@ static void handle_client(int fd) {
     char req[4096], method[16], path[256], version[16], expected_host[64];
     char *end, *line, *next;
     size_t used = 0;
-    int logging = 0, eq_settings = 0, output = 0, lights = 0, wled = 0, control = 0, control_seen=0, query_auth=0, host = 0, origin = 0, length_seen = 0, discovery_profile;
+    int logging = 0, eq_settings = 0, output = 0, lights = 0, wled = 0, snapcast = 0, control = 0, control_seen=0, query_auth=0, host = 0, origin = 0, length_seen = 0, discovery_profile;
     int playback_report=0;unsigned report_generation=0;double report_position=0,report_duration=0;int report_ready=0,report_failed=0,report_ended=0;
     int photo=0,photo_report=0,photo_failed=0;unsigned photo_generation=0;
     int artwork=0;unsigned artwork_version=0;
@@ -184,12 +185,13 @@ static void handle_client(int fd) {
     output = !strncmp(path, "/output/", 8);
     lights = !strcmp(path, "/lights") || !strncmp(path, "/lights/", 8);
     wled = !strcmp(path, "/wled") || !strncmp(path, "/wled/", 6);
+    snapcast = !strcmp(path, "/snapcast") || !strncmp(path, "/snapcast/", 10);
     logging = !strcmp(path, "/logging/0") || !strcmp(path, "/logging/1");
     status_lite = !strcmp(path, "/status?lite=1");
     if (status_lite) path[7] = 0;
     remote_command = !strncmp(path, "/remote/", 8);
     rename = !strncmp(path, "/name/", 6);
-    if (!output && !lights && !wled && !remote_command && !rename && !share_hls && !eq_settings && !logging && !photo && !photo_report && !artwork && !playback_report && !media_init && !media_segment && !audio_state && !audio_init && !audio_segment && !hls_manifest && !hls_init && !hls_segment && !discovery_profile && strcmp(path, "/status") && strcmp(path, "/start") && strcmp(path, "/stop")) {
+    if (!output && !lights && !wled && !snapcast && !remote_command && !rename && !share_hls && !eq_settings && !logging && !photo && !photo_report && !artwork && !playback_report && !media_init && !media_segment && !audio_state && !audio_init && !audio_segment && !hls_manifest && !hls_init && !hls_segment && !discovery_profile && strcmp(path, "/status") && strcmp(path, "/start") && strcmp(path, "/stop")) {
         respond(fd, "404 Not Found", "{\"ok\":false,\"error\":\"not_found\"}"); return;
     }
     if(!strcmp(method,"GET") && photo){
@@ -275,6 +277,14 @@ static void handle_client(int fd) {
             if (airtizen_wled_set(path + 6)) { respond(fd, "400 Bad Request", "{\"ok\":false,\"error\":\"invalid_lights\"}"); return; }
         }
         airtizen_wled_json(state, sizeof(state)); respond(fd, "200 OK", state); return;
+    }
+    if (snapcast && (!strcmp(method, "POST") ? path[9] == '/' : !strcmp(method, "GET") && !path[9])) {
+        char state[320];
+        if (path[9]) {
+            if (!control) { respond(fd, "403 Forbidden", "{\"ok\":false,\"error\":\"control_header_required\"}"); return; }
+            if (airtizen_snapcast_set(path + 10)) { respond(fd, "400 Bad Request", "{\"ok\":false,\"error\":\"invalid_snapcast\"}"); return; }
+        }
+        airtizen_snapcast_json(state, sizeof(state)); respond(fd, "200 OK", state); return;
     }
     if (!strcmp(method, "POST") && remote_command) {
         /* TV remote: drive the sender's playback (DACP). */

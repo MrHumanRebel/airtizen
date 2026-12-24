@@ -93,9 +93,13 @@
       <div class="row"><span>Service</span><b id="info-service">—</b></div>
       <div class="row"><span>Sender</span><b id="info-device">None</b></div>
       <div class="row"><span>Audio</span><b id="info-audio">—</b></div>
+      <div class="row"><span>Snapcast</span><b id="snapcast-state">Off</b></div>
     </div>
     <button id="receiver-action" data-action="start">Start receiver</button>
     <p class="muted">Only one sender plays at a time. A new device takes over and the previous one is disconnected.</p>
+    <button id="snapcast-toggle" data-action="snapcast" aria-pressed="false">Snapcast multiroom: Off</button>
+    <div class="field"><label for="snapcast-host">Snapcast server (empty: found automatically)</label><input id="snapcast-host" type="text" maxlength="21" placeholder="192.168.1.10" autocomplete="off" spellcheck="false"><button id="snapcast-save" data-action="snapcast-save">Save server</button></div>
+    <p class="muted">Synced multiroom audio from a Snapcast server, also from Home Assistant. Volume and latency of this TV are set there; AirPlay takes priority.</p>
   </section>
 
   <section id="eq-panel" class="panel wide hidden" role="dialog" aria-labelledby="eq-title">

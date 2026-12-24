@@ -459,10 +459,10 @@
   function quality(s) {
     var codec = s.codec || '', rate = Number(s.rate) || 0, parts = [];
     if (!codec || codec === '—') return '';
-    parts.push(codec === 'ALAC' ? 'ALAC' : 'AAC');
+    parts.push(codec === 'ALAC' || /^Snapcast/.test(codec) ? codec : 'AAC');
     if (rate) parts.push((rate / 1000).toFixed(rate % 1000 ? 1 : 0) + ' kHz');
     parts.push('16-bit');
-    if (codec === 'ALAC') parts.push('Lossless');
+    if (codec === 'ALAC' || /^Snapcast/.test(codec)) parts.push('Lossless');
     if (s.output && s.output !== 'pcm') parts.push(CODEC_NAMES[s.output.split('-')[0]] + ' ' + s.output.split('-')[1]);
     return parts.join(' · ');
   }
@@ -502,6 +502,33 @@
     }
     window.AirTizenBridge.remote(command);
   }
+  /* ---------- Snapcast multiroom ---------- */
+  var snapcastOn = false, snapcastPolled = 0;
+  var SNAP_STATES = { off: 'Off', searching: 'Looking for a server…', none: 'No server found', connecting: 'Connecting…', ready: 'Connected · waiting for music', playing: 'Playing', error: 'Error' };
+  function snapcastRender(res) {
+    if (!res || !res.ok) return;
+    /* The receiver restarted without the setting: send it again. */
+    if (res.state === 'off' && snapcastOn) { snapcastSend(); return; }
+    var line = SNAP_STATES[res.state] || res.state;
+    if (res.server && /^(connecting|ready|playing)$/.test(res.state)) line += ' · ' + res.server;
+    if (res.state === 'error' && res.error) line += ': ' + res.error;
+    text('snapcast-state', line);
+  }
+  function snapcastSend() {
+    var host = ($('snapcast-host').value || '').replace(/\s+/g, ''), setting = (snapcastOn ? '1' : '0') + (host ? ',' + host : '');
+    if (host && !/^\d{1,3}(\.\d{1,3}){3}(:\d{1,5})?$/.test(host)) { text('snapcast-state', 'Server address: 192.168.1.10 or 192.168.1.10:1704, or empty'); return; }
+    try { localStorage.setItem('airtizen.snapcast', setting); } catch (ignore) {}
+    text('snapcast-toggle', 'Snapcast multiroom: ' + (snapcastOn ? 'On' : 'Off'));
+    $('snapcast-toggle').setAttribute('aria-pressed', snapcastOn ? 'true' : 'false');
+    snapcastPolled = new Date().getTime();
+    if (window.AirTizenBridge) window.AirTizenBridge.snapcast(setting, snapcastRender);
+  }
+  function snapcastPoll() {
+    var now = new Date().getTime();
+    if (!snapcastOn || !window.AirTizenBridge || now - snapcastPolled < (panel === 'receiver-panel' ? 1500 : 5000)) return;
+    snapcastPolled = now; window.AirTizenBridge.snapcast(null, snapcastRender);
+  }
+
   function rename() {
     var input = $('receiver-name-input'), name = input.value.replace(/^\s+|\s+$/g, '');
     if (!window.AirTizenValidName || !window.AirTizenValidName(name)) { text('rename-note', 'Use 1–48 letters, numbers, spaces or symbols, without dots.'); return; }
@@ -539,6 +566,7 @@
     text('info-service', !res.ok ? 'Unavailable' : running ? 'Running' : res.service === 'failed' ? 'Failed' : 'Stopped');
     text('info-device', s.connected ? (s.device || 'AirPlay device') : 'None');
     text('info-audio', s.connected ? (quality(s) || s.audio) : '—');
+    snapcastPoll();
     text('capability-note', !res.ok ? 'Waiting for the receiver…' : caps.mirroring ? (caps.photos ? 'Music · Screen mirroring · Video · Photos' : 'Screen mirroring and audio') : 'Audio receiver');
     if (caps.audioOutput === 'host_stub') text('capability-note', 'Host test mode · Audio output is silent; video uses the browser decoder.');
 
@@ -653,6 +681,8 @@
     else if (name === 'wled') { if (window.AirTizenWled) window.AirTizenWled.toggle(); else loadLights('wled'); }
     else if (name === 'wled-brightness' && window.AirTizenWled) window.AirTizenWled.nextBrightness();
     else if (name === 'wled-pick' && window.AirTizenWled) window.AirTizenWled.nextLight();
+    else if (name === 'snapcast') { snapcastOn = !snapcastOn; snapcastSend(); }
+    else if (name === 'snapcast-save') snapcastSend();
     else if (name === 'fit') setFit(el.getAttribute('data-fit'));
     else if (name === 'codec') setCodec(el.getAttribute('data-codec'), channels, el);
     else if (name === 'channels') setCodec(codec, el.getAttribute('data-channels'));
@@ -738,6 +768,7 @@
     grain();
     setDeveloper(developer); updateClock();
     try { if ((localStorage.getItem('airtizen.lights') || '').charAt(0) === '1' || (localStorage.getItem('airtizen.wled') || '').charAt(0) === '1') loadLights(false); } catch (ignore6) {}
+    try { var snap = /^([01])(?:,([\d.:]{7,21}))?$/.exec(localStorage.getItem('airtizen.snapcast') || ''); if (snap) { $('snapcast-host').value = snap[2] || ''; if (snap[1] === '1') { snapcastOn = true; snapcastSend(); } } } catch (ignore8) {}
     try { setFit(localStorage.getItem('airtizen.fit')); } catch (ignore5) { setFit('zoom'); }
     try { var out = /^(ac3|dts)-([24]\.1)$/.exec(localStorage.getItem('airtizen.output') || ''); if (out) { codec = out[1]; channels = out[2]; } out = /^(\d{1,5}),(\d{2,3}),(ms|m)$/.exec(localStorage.getItem('airtizen.output-tuning') || ''); if (out) { rearDelay = Math.min(40000, Number(out[1])); crossover = Math.max(40, Math.min(250, Number(out[2]))); delayUnit = out[3]; } } catch (ignore7) {}
     renderCodec();

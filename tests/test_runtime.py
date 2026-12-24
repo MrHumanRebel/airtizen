@@ -121,6 +121,17 @@ class Runtime(unittest.TestCase):
         if cls.process.returncode != 0:
             raise AssertionError(f'Runtime exited with {cls.process.returncode}')
 
+    def test_snapcast_route(self):
+        """Snapcast starts off; changing it needs the control header and a valid setting."""
+        control={'X-AirTizen-Control':'1'}
+        code,data=http('/snapcast')
+        self.assertEqual((code,data['state']),(200,'off'))
+        self.assertEqual(http('/snapcast/1','POST')[0],403)
+        for bad in ('/snapcast/2','/snapcast/1,host.example','/snapcast/1,10.0.0.1:0','/snapcast/1,10.0.0.1:70000','/snapcast/1,999.1.1.1'):
+            self.assertEqual(http(bad,'POST',control)[0],400,bad)
+        code,data=http('/snapcast/0','POST',control)
+        self.assertEqual((code,data['state']),(200,'off'))
+
     def test_dlna_renderer_descriptions_are_xml(self):
         """The DLNA renderer runs beside AirPlay; its descriptions parse as XML."""
         import xml.etree.ElementTree as ET

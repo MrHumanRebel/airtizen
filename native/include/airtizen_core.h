@@ -25,6 +25,12 @@ void airtizen_core_snapshot(airtizen_core_state *out);
 void airtizen_core_set_logging(int on);
 /* JSON array of bounded recent logs. Caller owns the supplied buffer. */
 void airtizen_core_logs_json(char *out, size_t capacity);
+/* 16-bit PCM from another source (Snapcast) through EQ, DSP and the output,
+ * as AirPlay audio; gain 0..1 replaces the sender volume. -1 while an AirPlay
+ * sender is connected (it keeps the output). */
+int airtizen_core_feed(const int16_t *pcm, size_t frames, int channels, int rate, float gain, const char *name, const char *codec);
+/* The other source stopped: output idle, unless AirPlay has it. */
+void airtizen_core_feed_end(void);
 /* Append an already redacted operational diagnostic to the bounded log. */
 void airtizen_core_note(const char *message);
 #ifdef __cplusplus

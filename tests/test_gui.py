@@ -143,6 +143,26 @@ class GUI(unittest.TestCase):
             time.sleep(.1)
         self.assertEqual(status(), 'pcm')
 
+    def test_snapcast_toggle_and_server(self):
+        """Receiver panel: Snapcast on asks the receiver to look for a server, or to connect to the one entered."""
+        self.open_panel('#nav-receiver')
+        expect(self.ui.locator('#snapcast-state')).to_have_text('Off')
+        self.ui.locator('#snapcast-toggle').click()
+        expect(self.ui.locator('#snapcast-toggle')).to_have_text('Snapcast multiroom: On')
+        expect(self.ui.locator('#snapcast-state')).to_have_text(re.compile('Looking for a server|No server found'))
+        self.ui.locator('#snapcast-host').fill('kitchen.local')
+        self.ui.locator('#snapcast-save').click()
+        expect(self.ui.locator('#snapcast-state')).to_contain_text('Server address')
+        self.ui.locator('#snapcast-host').fill('127.0.0.1:1')
+        self.ui.locator('#snapcast-save').click()
+        expect(self.ui.locator('#snapcast-state')).to_have_text(re.compile('Connecting|Error'))
+        for selector in ('#snapcast-toggle','#snapcast-host','#snapcast-save'):
+            box=self.ui.locator(selector).bounding_box(); self.assertLessEqual(box['y']+box['height'],1080,selector)
+        self.ui.locator('#snapcast-toggle').click()
+        expect(self.ui.locator('#snapcast-toggle')).to_have_text('Snapcast multiroom: Off')
+        with urllib.request.urlopen('http://127.0.0.1:45110/snapcast') as response:
+            self.assertEqual(json.load(response)['state'],'off')
+
     def test_govee_code_loads_only_when_turned_on(self):
         self.assertFalse(self.ui.evaluate("!!window.AirTizenLights || !!document.querySelector('script[src*=lights]')"))
         self.open_panel('#nav-lights')
