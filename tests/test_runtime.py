@@ -152,8 +152,11 @@ class Runtime(unittest.TestCase):
             self.assertEqual(call(45111,'/phone/ui',headers=remote)[1],b'{"panels":[]}')
             self.assertEqual(call(45111,'/phone/click/eq-panel.3','POST',remote)[0],200)
             self.assertEqual(call(45111,'/phone/click/eq-panel.x','POST',remote)[0],400)
+            for bad in ('eq.3.','eq.3.1.2','eq..3','eq.3.1234','eq.1234'):
+                self.assertEqual(call(45111,'/phone/click/'+bad,'POST',remote)[0],400,bad)
+            self.assertEqual(call(45111,'/phone/click/eq.31.240','POST',remote)[0],200)
             self.assertEqual(call(45111,'/phone/click/eq-panel.4','POST')[0],401)
-            self.assertEqual(json.loads(call(45110,'/phone/pending',headers=control)[1]),{'clicks':['eq-panel.3']})
+            self.assertEqual(json.loads(call(45110,'/phone/pending',headers=control)[1]),{'clicks':['eq-panel.3','eq.31.240']})
             self.assertEqual(json.loads(call(45110,'/phone/pending',headers=control)[1]),{'clicks':[]})
             try: too_big=call(45110,'/phone/ui','POST',control,b'x'*40000)[0]
             except ConnectionResetError: too_big=413  # the receiver may answer and close before the body is sent

@@ -237,6 +237,13 @@
       return false;
     },
     toggle: function () { state.enabled = !state.enabled; changed(); },
+    /* One band from the phone remote, in tenths of a dB (0.5 dB steps). */
+    setBand: function (band, tenths) {
+      if (!(band >= 0 && band < BANDS)) return;
+      selected = band; tenths = clamp(Math.round(tenths / STEP) * STEP);
+      if (tenths === state.gains[band] && state.enabled) { render(); return; }
+      state.gains[band] = tenths; state.preset = 'Custom'; state.enabled = true; changed();
+    },
     nextPreset: function () {
       var index = 0, k;
       for (k = 0; k < PRESETS.length; k++) if (PRESETS[k][0] === state.preset) index = k + 1;

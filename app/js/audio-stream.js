@@ -70,7 +70,15 @@
     /* Start half a second behind the newest fragment: low delay, no underrun. */
     next = Math.max(state.start, state.latest - 1);
     step('opening ' + type);
-    media = new global.MediaSource(); url = global.URL.createObjectURL(media); audio.src = url;
+    media = new global.MediaSource(); url = global.URL.createObjectURL(media);
+    /* Chromium 47 opens a MediaSource only once the element loads: never with preload none. */
+    audio.preload = 'auto'; audio.src = url; audio.load();
+    setTimeout(function () {
+      if (stopped || token !== epoch || source) return;
+      step('source not open after 3 s, starting playback to open it');
+      play();
+      setTimeout(function () { if (!stopped && token === epoch && !source) failed(name + ' player never opened (' + describe() + ')', 1500); }, 3000);
+    }, 3000);
     media.addEventListener('sourceopen', function () {
       if (stopped || token !== epoch || source) return;
       step('source open');

@@ -4,7 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define CLICKS 16
+#define CLICKS 64 /* one EQ sweep across all 32 bands between two TV polls */
 static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
 static char g_token[33], *g_page, *g_ui, g_clicks[CLICKS][40];
 static size_t g_page_size, g_ui_size;
@@ -52,8 +52,15 @@ int airtizen_phone_click(const char *id) {
     const char *dot = id ? strchr(id, '.') : NULL, *p; size_t len;
     if (!dot || dot == id || !dot[1] || (len = strlen(id)) >= sizeof(g_clicks[0])) return -1;
     for (p = id; p < dot; ++p) if (!((*p >= 'a' && *p <= 'z') || *p == '-')) return -1;
-    for (p = dot + 1; *p; ++p) if (*p < '0' || *p > '9') return -1;
-    if (strlen(dot + 1) > 3) return -1;
+    /* <panel>.<index>, or eq.<band>.<gain>: one or two numbers of up to 3 digits. */
+    {
+        int digits = 0, fields = 1;
+        for (p = dot + 1; *p; ++p) {
+            if (*p == '.' && digits && fields == 1) { fields = 2; digits = 0; continue; }
+            if (*p < '0' || *p > '9' || ++digits > 3) return -1;
+        }
+        if (!digits) return -1;
+    }
     pthread_mutex_lock(&g_lock);
     if (g_click_count == CLICKS) { pthread_mutex_unlock(&g_lock); return -1; }
     memcpy(g_clicks[g_click_count++], id, len + 1);

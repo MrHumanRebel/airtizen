@@ -2,69 +2,121 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="theme-color" content="#0b0b0d">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#000000">
 <title>AirTizen Remote</title>
 <style>
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
-  html, body { margin:0; background:#0b0b0d; color:#f5f5f7; font:16px -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif; }
-  body { padding:calc(env(safe-area-inset-top) + 18px) 18px calc(env(safe-area-inset-bottom) + 24px); max-width:560px; margin:0 auto; }
-  header { display:flex; align-items:center; justify-content:space-between; margin-bottom:18px; }
-  h1 { font-size:22px; font-weight:600; margin:0; letter-spacing:-.2px; }
-  #tv { font-size:13px; color:rgba(235,235,245,.6); display:flex; align-items:center; gap:6px; }
-  #tv i { width:8px; height:8px; border-radius:50%; background:#636366; display:inline-block; }
-  #tv.live i { background:#30d158; }
-  .card { background:#1c1c1e; border-radius:20px; padding:16px; }
-  #now { display:flex; gap:14px; align-items:center; margin-bottom:16px; }
-  #art { width:72px; height:72px; border-radius:12px; background:#2c2c2e center/cover; flex:none; }
-  #now .meta { min-width:0; flex:1; }
-  #title { font-size:17px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  #artist { font-size:14px; color:rgba(235,235,245,.6); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:2px; }
-  #transport { display:flex; gap:10px; margin-top:10px; }
-  #transport button { flex:1; min-width:0; height:40px; border-radius:20px; padding:0 8px; font-size:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  #tiles { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:12px; }
-  .tile { min-width:0; background:#1c1c1e; border:0; color:inherit; text-align:left; border-radius:20px; padding:16px; min-height:112px; display:flex; flex-direction:column; justify-content:space-between; font:inherit; cursor:pointer; }
-  .tile:active { background:#2c2c2e; }
-  .tile svg { width:28px; height:28px; stroke:#0a84ff; fill:none; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
-  .tile b { display:block; font-size:16px; font-weight:600; margin-top:12px; }
-  .tile span { display:block; font-size:13px; color:rgba(235,235,245,.6); margin-top:3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  button { background:#2c2c2e; color:#f5f5f7; border:0; font:inherit; font-size:15px; border-radius:14px; padding:12px 16px; cursor:pointer; }
-  button[aria-pressed="true"] { background:#0a84ff; color:#fff; }
-  #sheet { position:fixed; inset:0; background:rgba(0,0,0,.5); display:none; align-items:flex-end; justify-content:center; }
-  #sheet.open { display:flex; }
-  #panel { background:#1c1c1e; width:100%; max-width:560px; max-height:82vh; overflow:auto; border-radius:22px 22px 0 0; padding:18px 18px calc(env(safe-area-inset-bottom) + 24px); }
-  #panel h2 { font-size:20px; margin:4px 0 14px; display:flex; justify-content:space-between; align-items:center; }
-  #panel h2 button { font-size:14px; padding:8px 14px; }
-  #controls { display:flex; flex-wrap:wrap; gap:10px; }
-  #controls button { flex:1 1 calc(50% - 10px); text-align:left; }
-  .rows div { display:flex; justify-content:space-between; padding:10px 0; border-bottom:1px solid rgba(255,255,255,.08); font-size:15px; }
-  .rows span { color:rgba(235,235,245,.6); }
-  #message { margin:40px 8px; text-align:center; color:rgba(235,235,245,.7); line-height:1.5; display:none; }
+  html, body { margin:0; min-height:100%; background:#000; color:#f5f5f7; font:17px -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif; -webkit-font-smoothing:antialiased; }
+  body { padding:calc(env(safe-area-inset-top) + 14px) 16px calc(env(safe-area-inset-bottom) + 28px); }
+  #backdrop { position:fixed; left:-15%; top:-15%; width:130%; height:70%; background:#000 center/cover; filter:blur(60px) saturate(1.4); opacity:.55; transition:background-image .6s; z-index:-1; }
+  #backdrop:after { content:''; position:absolute; inset:0; background:linear-gradient(rgba(0,0,0,0), #000 92%); }
+  main { max-width:520px; margin:0 auto; }
+  header { display:flex; align-items:center; justify-content:space-between; height:32px; margin-bottom:18px; }
+  header b { font-size:15px; font-weight:600; letter-spacing:.2px; color:rgba(235,235,245,.75); }
+  #tv { display:flex; align-items:center; gap:7px; font-size:14px; color:rgba(235,235,245,.6); }
+  #tv i { width:7px; height:7px; border-radius:50%; background:#636366; }
+  #tv.live i { background:#30d158; box-shadow:0 0 8px rgba(48,209,88,.7); }
+  #art { width:min(100%, 340px); aspect-ratio:1; margin:0 auto; border-radius:14px; background:#1c1c1e center/cover; box-shadow:0 24px 60px rgba(0,0,0,.55); position:relative; overflow:hidden; }
+  #art:empty:before { content:''; position:absolute; inset:34%; border-radius:50%; border:2px solid rgba(255,255,255,.14); }
+  #meta { margin:22px 4px 0; min-height:58px; }
+  #title { font-size:22px; font-weight:600; letter-spacing:-.3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #artist { font-size:17px; color:rgba(235,235,245,.6); margin-top:3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #quality { font-size:12px; font-weight:600; letter-spacing:.6px; text-transform:uppercase; color:rgba(235,235,245,.45); margin-top:8px; min-height:15px; }
+  #transport { display:flex; align-items:center; justify-content:center; gap:44px; margin:18px 0 30px; }
+  #transport button { width:56px; height:56px; padding:0; border:0; border-radius:50%; background:none; color:inherit; display:flex; align-items:center; justify-content:center; }
+  #transport button:active { background:rgba(255,255,255,.12); }
+  #transport button.main { width:76px; height:76px; background:#f5f5f7; }
+  #transport button.main:active { background:#d1d1d6; }
+  #transport svg { width:30px; height:30px; fill:#f5f5f7; }
+  #transport .main svg { width:34px; height:34px; fill:#000; }
+  h3 { margin:26px 16px 8px; font-size:13px; font-weight:400; letter-spacing:.4px; text-transform:uppercase; color:rgba(235,235,245,.55); }
+  .group { background:rgba(44,44,46,.72); -webkit-backdrop-filter:blur(20px); backdrop-filter:blur(20px); border-radius:12px; overflow:hidden; }
+  .row { display:flex; align-items:center; width:100%; min-height:48px; padding:0 16px; gap:13px; background:none; border:0; border-radius:0; color:inherit; font:inherit; text-align:left; position:relative; cursor:pointer; }
+  .row + .row:before { content:''; position:absolute; top:0; right:0; left:16px; height:1px; background:rgba(84,84,88,.55); transform:scaleY(.5); }
+  .group.icons .row + .row:before { left:58px; }
+  .row:active { background:rgba(255,255,255,.08); }
+  .row .ico { width:30px; height:30px; flex:none; border-radius:7px; display:flex; align-items:center; justify-content:center; }
+  .row .ico svg { width:19px; height:19px; stroke:#fff; fill:none; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+  .row .name { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .row .value { flex:none; max-width:55%; color:rgba(235,235,245,.6); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .row .chev { flex:none; width:8px; height:13px; border:solid rgba(235,235,245,.3); border-width:2.5px 2.5px 0 0; transform:rotate(45deg) scale(.75); margin-left:-4px; }
+  .row.action .name { color:#0a84ff; }
+  .row.danger .name { color:#ff453a; }
+  .switch { flex:none; width:51px; height:31px; border-radius:16px; background:rgba(120,120,128,.32); position:relative; transition:background .2s; }
+  .switch:after { content:''; position:absolute; top:2px; left:2px; width:27px; height:27px; border-radius:50%; background:#fff; box-shadow:0 3px 8px rgba(0,0,0,.25); transition:transform .2s; }
+  .row[aria-pressed="true"] .switch { background:#30d158; }
+  .row[aria-pressed="true"] .switch:after { transform:translateX(20px); }
+  #sheet { position:fixed; inset:0; background:rgba(0,0,0,0); visibility:hidden; transition:background .25s, visibility 0s .25s; z-index:5; }
+  #sheet.open { background:rgba(0,0,0,.45); visibility:visible; transition:background .25s; }
+  #panel { position:absolute; left:0; right:0; bottom:0; max-width:560px; margin:0 auto; max-height:90vh; overflow:auto; -webkit-overflow-scrolling:touch; background:#1c1c1e; border-radius:14px 14px 0 0;
+    padding:8px 16px calc(env(safe-area-inset-bottom) + 28px); transform:translateY(100%); transition:transform .3s cubic-bezier(.2,.9,.25,1); }
+  #sheet.open #panel { transform:none; }
+  #grab { width:36px; height:5px; border-radius:3px; background:rgba(235,235,245,.3); margin:0 auto 8px; }
+  #panel-head { display:flex; align-items:center; justify-content:space-between; margin:4px 0 14px; }
+  #panel-head h2 { margin:0; font-size:20px; font-weight:700; }
+  #close { background:none; border:0; color:#0a84ff; font:600 17px -apple-system, BlinkMacSystemFont, sans-serif; padding:6px 0; }
+  #controls .group { background:#2c2c2e; }
+  #controls h3:first-child { margin-top:4px; }
+  #geq-box { background:#2c2c2e; border-radius:12px; padding:14px 12px 10px; margin-bottom:4px; }
+  #geq-read { display:flex; justify-content:space-between; font-size:15px; color:rgba(235,235,245,.6); margin:0 4px 10px; font-variant-numeric:tabular-nums; }
+  #geq-read b { color:#f5f5f7; font-weight:600; }
+  #geq { position:relative; height:230px; touch-action:none; display:flex; gap:2px; }
+  #geq .grid { position:absolute; left:0; right:0; height:1px; background:rgba(235,235,245,.12); pointer-events:none; }
+  #geq .grid.zero { background:rgba(235,235,245,.3); }
+  #geq .band { flex:1; position:relative; border-radius:2px; }
+  #geq .band i { position:absolute; left:0; right:0; border-radius:2px; background:linear-gradient(#64d2ff, #0a84ff); }
+  #geq .band.down i { background:linear-gradient(#0a84ff, #5e5ce6); }
+  #geq .band.sel i { background:#fff; }
+  #geq.off .band i { background:rgba(235,235,245,.35); }
+  #geq-freq { display:flex; justify-content:space-between; font-size:11px; color:rgba(235,235,245,.45); margin:8px 2px 0; }
+  #message { margin:30vh 24px 0; text-align:center; color:rgba(235,235,245,.7); line-height:1.5; display:none; }
 </style>
 </head>
 <body>
-<header><h1>AirTizen Remote</h1><div id="tv"><i></i><span id="tv-name">Connecting…</span></div></header>
-<p id="message"></p>
-<div id="main">
-  <div id="now" class="card"><div id="art"></div><div class="meta"><div id="title">Nothing playing</div><div id="artist"></div><div id="transport"></div></div></div>
-  <div id="tiles"></div>
-</div>
-<div id="sheet"><div id="panel"><h2><span id="panel-title"></span><button id="close">Done</button></h2><div id="controls"></div></div></div>
+<div id="backdrop"></div>
+<main>
+  <header><b>AirTizen</b><div id="tv"><i></i><span id="tv-name">Connecting…</span></div></header>
+  <p id="message"></p>
+  <div id="main">
+    <div id="art"></div>
+    <div id="meta"><div id="title">Nothing playing</div><div id="artist"></div><div id="quality"></div></div>
+    <div id="transport"></div>
+    <h3>Sound</h3><div class="group icons" id="group-sound"></div>
+    <h3>TV</h3><div class="group icons" id="group-tv"></div>
+  </div>
+</main>
+<div id="sheet"><div id="panel"><div id="grab"></div><div id="panel-head"><h2 id="panel-title"></h2><button id="close">Done</button></div><div id="controls"></div></div></div>
 <script>
 (function () {
   'use strict';
-  var KEY = 'airtizen.remote.token', token = '', ui = null, status = null, openId = null, artVersion = -1;
-  var TILES = [
-    ['eq-panel', 'Equalizer', '<path d="M5 20V10M5 6V4M12 20v-4M12 12V4M19 20v-8M19 8V4M3 10h4M10 12h4M17 8h4"/>'],
-    ['codec-panel', 'Output', '<rect x="3" y="7" width="18" height="10" rx="2"/><path d="M7 12h.01M11 12h2M17 12h.01"/>'],
-    ['lights-panel', 'Lighting', '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.8.8 1 1.5 1 2.5h6c0-1 .2-1.7 1-2.5A6 6 0 0 0 12 3z"/>'],
-    ['receiver-panel', 'Receiver', '<path d="M5 17a9 9 0 1 1 14 0M8.5 14a5 5 0 1 1 7 0M12 13l4 7H8z"/>'],
-    ['protocols-panel', 'Protocols', '<path d="M4 7h16M4 12h16M4 17h16"/>'],
-    ['settings-overlay', 'Settings', '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>'],
-    ['diagnostics', 'Diagnostics', '<path d="M3 12h4l3-7 4 14 3-7h4"/>']];
+  var KEY = 'airtizen.remote.token', BANDS = 32, LIMIT = 120;
+  var token = '', ui = null, status = null, openId = null, artVersion = -1, gains = [], eqOn = false, selected = 15, eqHold = 0, dirty = {}, flushTimer = null;
+  var ICONS = {
+    'eq-panel': ['#ff375f', '<path d="M5 20V10M5 6V4M12 20v-4M12 12V4M19 20v-8M19 8V4M3 10h4M10 12h4M17 8h4"/>'],
+    'codec-panel': ['#ff9f0a', '<path d="M4 9v6M8 6v12M12 3v18M16 7v10M20 10v4"/>'],
+    'lights-panel': ['#ffd60a', '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.8.8 1 1.5 1 2.5h6c0-1 .2-1.7 1-2.5A6 6 0 0 0 12 3z"/>'],
+    'receiver-panel': ['#0a84ff', '<path d="M5 17a9 9 0 1 1 14 0M8.5 14a5 5 0 1 1 7 0M12 13l4 7H8z"/>'],
+    'protocols-panel': ['#5e5ce6', '<path d="M4 7h16M4 12h16M4 17h16"/>'],
+    'settings-overlay': ['#8e8e93', '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>'],
+    'diagnostics': ['#30d158', '<path d="M3 12h4l3-7 4 14 3-7h4"/>']
+  };
+  var GROUPS = { 'group-sound': [['eq-panel', 'Equalizer'], ['codec-panel', 'Output']], 'group-tv': [['lights-panel', 'Lighting'], ['receiver-panel', 'Receiver'], ['protocols-panel', 'Protocols'], ['settings-overlay', 'Settings'], ['diagnostics', 'Diagnostics']] };
+  var GLYPHS = {
+    'Previous': '<svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14l-10-7z"/></svg>',
+    'Next': '<svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l10-7z"/></svg>',
+    play: '<svg viewBox="0 0 24 24"><path d="M7 4.5v15l13-7.5z"/></svg>',
+    pause: '<svg viewBox="0 0 24 24"><path d="M6 4h4.5v16H6zM13.5 4H18v16h-4.5z"/></svg>'
+  };
+  var i;
+  for (i = 0; i < BANDS; i++) gains.push(0);
   function $(id) { return document.getElementById(id); }
-  function el(tag, text) { var e = document.createElement(tag); if (text != null) e.textContent = text; return e; }
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function freq(band) { return 20 * Math.pow(1000, band / (BANDS - 1)); }
+  function hz(band) { var f = freq(band); return f < 1000 ? (f < 100 ? Math.round(f) : Math.round(f / 5) * 5) + ' Hz' : (f < 10000 ? (Math.round(f / 100) / 10) : Math.round(f / 1000)) + ' kHz'; }
+  function db(tenths) { return (tenths > 0 ? '+' : '') + (tenths / 10).toFixed(1) + ' dB'; }
   function call(method, path, cb) {
     var xhr = new XMLHttpRequest();
     xhr.open(method, path, true); xhr.timeout = 4000;
@@ -78,67 +130,144 @@
     xhr.send(null);
   }
   function fail(text) { $('message').textContent = text; $('message').style.display = 'block'; $('main').style.display = 'none'; $('tv').className = ''; $('tv-name').textContent = 'Not paired'; }
-  function panel(id) { var i; if (!ui) return null; for (i = 0; i < ui.panels.length; i++) if (ui.panels[i].id === id) return ui.panels[i]; return null; }
+  function panel(id) { var k; if (!ui) return null; for (k = 0; k < ui.panels.length; k++) if (ui.panels[k].id === id) return ui.panels[k]; return null; }
   function press(id) { call('POST', '/phone/click/' + id, function () { setTimeout(refresh, 450); }); }
-  function controlButton(c) {
-    var b = el('button', c.label); b.setAttribute('aria-pressed', c.pressed ? 'true' : 'false');
-    b.onclick = function () { if (/^(reset|clear)/i.test(c.label) && !confirm(c.label + '?')) return; press(c.id); };
+  /* "Loudness: Auto" -> name and value; On/Off values become switches. */
+  function split(label) { var m = /^(.+?):\s*(.+)$/.exec(label); return m ? { name: m[1], value: m[2] } : { name: label, value: '' }; }
+  function controlRow(c) {
+    var part = split(c.label), b = el('button', 'row'), sw = /^(On|Off)$/.test(part.value);
+    b.appendChild(el('span', 'name', part.name));
+    if (sw) { b.setAttribute('aria-pressed', part.value === 'On' ? 'true' : 'false'); b.appendChild(el('span', 'switch')); }
+    else if (part.value) { b.setAttribute('aria-pressed', c.pressed ? 'true' : 'false'); b.appendChild(el('span', 'value', part.value)); }
+    else b.className += /^(reset|clear|forget|restart)/i.test(c.label) ? ' danger' : ' action';
+    b.setAttribute('aria-label', c.label);
+    b.onclick = function () {
+      if (/^(reset|clear)/i.test(c.label) && !confirm(c.label + '?')) return;
+      if (sw) b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') === 'true' ? 'false' : 'true'); /* answer the tap at once */
+      press(c.id);
+    };
     return b;
   }
   function summary(id) {
-    var p = panel(id), i, on = [];
+    var p = panel(id), k, part;
     if (id === 'diagnostics') return status ? (status.status.connected ? (status.status.codec || 'Connected') : 'Idle') : '';
-    if (!p) return '';
-    for (i = 0; i < p.controls.length && on.length < 2; i++) if (p.controls[i].pressed) on.push(p.controls[i].label);
-    return on.length ? on.join(' · ') : (p.controls[0] ? p.controls[0].label : '');
+    if (id === 'eq-panel' && ui && ui.eq) return ui.eq.enabled ? ui.eq.preset : 'Off';
+    if (!p || !p.controls[0]) return '';
+    part = split(p.controls[0].label); return part.value || '';
   }
-  function renderTiles() {
-    var box = $('tiles'), i, t, b;
-    if (!box.firstChild) for (i = 0; i < TILES.length; i++) {
-      t = TILES[i]; b = el('button'); b.className = 'tile'; b.id = 'tile-' + t[0];
-      b.innerHTML = '<svg viewBox="0 0 24 24">' + t[2] + '</svg><div><b></b><span></span></div>';
-      b.getElementsByTagName('b')[0].textContent = t[1];
-      b.onclick = (function (id, title) { return function () { openId = id; $('panel-title').textContent = title; $('sheet').className = 'open'; renderSheet(); }; })(t[0], t[1]);
-      box.appendChild(b);
+  function renderGroups() {
+    var g, k, box, item, b, ico;
+    for (g in GROUPS) {
+      box = $(g);
+      if (!box.firstChild) for (k = 0; k < GROUPS[g].length; k++) {
+        item = GROUPS[g][k]; b = el('button', 'row'); b.id = 'tile-' + item[0];
+        ico = el('span', 'ico'); ico.style.background = ICONS[item[0]][0]; ico.innerHTML = '<svg viewBox="0 0 24 24">' + ICONS[item[0]][1] + '</svg>';
+        b.appendChild(ico); b.appendChild(el('span', 'name', item[1])); b.appendChild(el('span', 'value')); b.appendChild(el('span', 'chev'));
+        b.onclick = (function (id, title) { return function () { openId = id; $('panel-title').textContent = title; $('controls').innerHTML = ''; $('sheet').className = 'open'; renderSheet(); }; })(item[0], item[1]);
+        box.appendChild(b);
+      }
+      for (k = 0; k < GROUPS[g].length; k++) $('tile-' + GROUPS[g][k][0]).getElementsByClassName('value')[0].textContent = summary(GROUPS[g][k][0]);
     }
-    for (i = 0; i < TILES.length; i++) $('tile-' + TILES[i][0]).getElementsByTagName('span')[0].textContent = summary(TILES[i][0]);
+  }
+  /* Graphic EQ: drag across the bars to draw the curve; the TV follows. */
+  function buildGeq(box) {
+    var wrap = el('div'), read = el('div'), graph = el('div'), labels = el('div'), k, bar;
+    wrap.id = 'geq-box'; read.id = 'geq-read'; graph.id = 'geq'; labels.id = 'geq-freq';
+    read.innerHTML = '<span id="geq-band"></span><b id="geq-gain"></b>';
+    [120, 60, 0, -60, -120].forEach(function (v) { var line = el('div', 'grid' + (v ? '' : ' zero')); line.style.top = ((LIMIT - v) / (2 * LIMIT) * 100) + '%'; graph.appendChild(line); });
+    for (k = 0; k < BANDS; k++) { bar = el('div', 'band'); bar.appendChild(el('i')); graph.appendChild(bar); }
+    ['20', '100', '1k', '10k', '20k'].forEach(function (t) { labels.appendChild(el('span', '', t)); });
+    function at(e) {
+      var t = e.touches ? e.touches[0] : e, r = graph.getBoundingClientRect();
+      var band = Math.max(0, Math.min(BANDS - 1, Math.floor((t.clientX - r.left) / r.width * BANDS)));
+      var v = Math.round((LIMIT - (t.clientY - r.top) / r.height * 2 * LIMIT) / 5) * 5;
+      return { band: band, v: Math.max(-LIMIT, Math.min(LIMIT, v)) };
+    }
+    function draw(e) {
+      var p = at(e);
+      e.preventDefault();
+      selected = p.band; eqHold = Date.now() + 2500; eqOn = true;
+      if (gains[p.band] !== p.v) { gains[p.band] = p.v; dirty[p.band] = p.v; if (!flushTimer) flushTimer = setTimeout(flush, 120); }
+      paintGeq();
+    }
+    var down = false;
+    graph.addEventListener('touchstart', draw, { passive: false });
+    graph.addEventListener('touchmove', draw, { passive: false });
+    graph.addEventListener('mousedown', function (e) { down = true; draw(e); });
+    window.addEventListener('mousemove', function (e) { if (down) draw(e); });
+    window.addEventListener('mouseup', function () { down = false; });
+    wrap.appendChild(read); wrap.appendChild(graph); wrap.appendChild(labels); box.appendChild(wrap);
+  }
+  function flush() {
+    var b; flushTimer = null;
+    for (b in dirty) call('POST', '/phone/click/eq.' + b + '.' + (dirty[b] + LIMIT));
+    dirty = {};
+  }
+  function paintGeq() {
+    var graph = $('geq'), bars, k, v, bar;
+    if (!graph) return;
+    bars = graph.getElementsByClassName('band');
+    graph.className = eqOn ? '' : 'off';
+    for (k = 0; k < BANDS; k++) {
+      v = gains[k]; bar = bars[k].firstChild;
+      bars[k].className = 'band' + (v < 0 ? ' down' : '') + (k === selected ? ' sel' : '');
+      bar.style.top = (v >= 0 ? (LIMIT - v) / (2 * LIMIT) * 100 : 50) + '%';
+      bar.style.height = (Math.abs(v) / (2 * LIMIT) * 100) + '%'; /* 0 dB: only the zero line shows */
+    }
+    $('geq-band').textContent = hz(selected); $('geq-gain').textContent = db(gains[selected]);
   }
   function renderSheet() {
-    var box = $('controls'), p, i, rows, s, n;
+    var box = $('controls'), p, k, group, s, n;
     if (!openId) return;
-    box.innerHTML = '';
     if (openId === 'diagnostics') {
+      box.innerHTML = '';
       if (!status) return;
-      s = status.status || {}; n = status.nowPlaying || {}; rows = el('div'); rows.className = 'rows'; rows.style.width = '100%';
+      s = status.status || {}; n = status.nowPlaying || {}; group = el('div', 'group');
       [['Receiver', status.receiverName], ['Service', status.service], ['Sender', s.connected ? s.device : 'None'], ['Audio', s.audio], ['Codec', s.codec],
-       ['Sample rate', s.rate ? s.rate + ' Hz' : '—'], ['Output', (status.audio && status.audio.output || 'pcm').toUpperCase()],
+       ['Sample rate', s.rate && s.rate !== '0' ? s.rate + ' Hz' : '—'], ['Output', (status.audio && status.audio.output || 'pcm').toUpperCase()],
        ['Dropouts', status.audio && status.audio.gaps ? String(status.audio.gaps.underruns + status.audio.gaps.lost) : '0'], ['Track', n.title || '—']].forEach(function (r) {
-        var d = el('div'); d.appendChild(el('span', r[0])); d.appendChild(el('b', r[1] == null || r[1] === '' ? '—' : String(r[1]))); rows.appendChild(d);
+        var row = el('div', 'row'); row.appendChild(el('span', 'name', r[0])); row.appendChild(el('span', 'value', r[1] == null || r[1] === '' ? '—' : String(r[1]))); group.appendChild(row);
       });
-      box.appendChild(rows); return;
+      box.appendChild(group); return;
     }
     p = panel(openId);
-    if (!p) { box.appendChild(el('p', 'Open this TV page once to load its controls.')); return; }
-    for (i = 0; i < p.controls.length; i++) box.appendChild(controlButton(p.controls[i]));
+    if (!p) { box.innerHTML = ''; box.appendChild(el('p', '', 'Open this page on the TV once to load its controls.')); return; }
+    if (openId === 'eq-panel') {
+      if (!$('geq')) buildGeq(box);
+      if (ui.eq && Date.now() > eqHold) { gains = ui.eq.gains.slice(0, BANDS); eqOn = ui.eq.enabled; }
+      paintGeq();
+      while (box.childNodes.length > 1) box.removeChild(box.lastChild);
+    } else box.innerHTML = '';
+    group = el('div', 'group');
+    for (k = 0; k < p.controls.length; k++) group.appendChild(controlRow(p.controls[k]));
+    if (openId === 'eq-panel') box.appendChild(el('h3', '', 'Equalizer'));
+    box.appendChild(group);
   }
   function renderNow() {
-    var s = status && status.status || {}, n = status && status.nowPlaying || {}, t = panel('np-controls'), box = $('transport'), i;
+    var s = status && status.status || {}, n = status && status.nowPlaying || {}, t = panel('np-controls'), box = $('transport'), k, c, b, art;
     $('title').textContent = s.connected && n.title ? n.title : s.connected ? (s.device || 'Connected') : 'Nothing playing';
-    $('artist').textContent = s.connected ? [n.artist, n.album].filter(function (x) { return x; }).join(' — ') : '';
-    if (n.artwork !== artVersion) { artVersion = n.artwork; $('art').style.backgroundImage = n.artwork ? 'url(/artwork/' + Number(n.artwork) + '?key=' + token + ')' : ''; }
+    $('artist').textContent = s.connected ? [n.artist, n.album].filter(function (x) { return x; }).join(' — ') : 'Play music on a phone or computer';
+    $('quality').textContent = s.connected && s.codec ? [s.codec, s.rate && s.rate !== '0' ? (s.rate / 1000) + ' kHz' : '', status.audio && status.audio.output && status.audio.output !== 'pcm' ? status.audio.output.toUpperCase() : ''].filter(function (x) { return x; }).join(' · ') : '';
+    if (n.artwork !== artVersion) {
+      artVersion = n.artwork; art = n.artwork ? 'url(/artwork/' + Number(n.artwork) + '?key=' + token + ')' : '';
+      $('art').style.backgroundImage = art; $('backdrop').style.backgroundImage = art;
+    }
     box.innerHTML = '';
-    if (t) for (i = 0; i < t.controls.length; i++) {
-      var b = controlButton(t.controls[i]), glyph = { 'Previous': '\u23EE', 'Play or pause': '\u23EF', 'Next': '\u23ED' }[t.controls[i].label];
-      if (glyph) { b.setAttribute('aria-label', b.textContent); b.textContent = glyph; }
+    if (t) for (k = 0; k < t.controls.length; k++) {
+      c = t.controls[k]; b = el('button'); b.setAttribute('aria-label', c.label);
+      if (/play/i.test(c.label)) { b.className = 'main'; b.innerHTML = s.audio === 'playing' ? GLYPHS.pause : GLYPHS.play; }
+      else b.innerHTML = GLYPHS[c.label] || '';
+      if (!b.innerHTML) b.textContent = c.label;
+      b.onclick = (function (id) { return function () { press(id); }; })(c.id);
       box.appendChild(b);
     }
   }
   function refresh() {
-    call('GET', '/phone/ui', function (data) { if (data) ui = data; renderTiles(); renderSheet(); renderNow(); });
+    call('GET', '/phone/ui', function (data) { if (data) ui = data; renderGroups(); renderSheet(); renderNow(); });
     call('GET', '/status', function (data) {
       if (!data) return;
       status = data; $('tv').className = 'live'; $('tv-name').textContent = data.receiverName || 'AirTizen';
-      renderNow(); renderTiles(); if (openId === 'diagnostics') renderSheet();
+      renderNow(); renderGroups(); if (openId === 'diagnostics') renderSheet();
     });
   }
   $('close').onclick = function () { openId = null; $('sheet').className = ''; };
@@ -149,7 +278,7 @@
     if (history.replaceState) history.replaceState(null, '', location.pathname); /* keep the token out of shared links */
   } else { try { token = localStorage.getItem(KEY) || ''; } catch (ignore2) {} }
   if (!token) fail('Scan the QR code on the TV (Menu → Phone remote) to pair this phone.');
-  else { refresh(); setInterval(refresh, 1500); }
+  else { refresh(); setInterval(refresh, 1200); }
 })();
 </script>
 </body>

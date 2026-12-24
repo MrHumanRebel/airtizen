@@ -57,10 +57,12 @@
       head = root.getElementsByTagName('h2')[0];
       panels.push({ id: PANELS[k], title: head ? head.textContent : 'Now playing', controls: items });
     }
-    return JSON.stringify({ panels: panels });
+    var eq = global.AirTizenEq && global.AirTizenEq.state();
+    return JSON.stringify({ panels: panels, eq: eq ? { enabled: eq.enabled, preset: eq.preset, gains: eq.gains } : null });
   }
   function press(id) {
-    var dot = id.lastIndexOf('.'), root = $(id.slice(0, dot)), list, el;
+    var band = /^eq\.(\d{1,2})\.(\d{1,3})$/.exec(id), dot = id.lastIndexOf('.'), root = $(id.slice(0, dot)), list, el;
+    if (band) { if (global.AirTizenEq) global.AirTizenEq.setBand(Number(band[1]), Number(band[2]) - 120); return; }
     if (!root || PANELS.indexOf(id.slice(0, dot)) < 0) return;
     list = buttons(root); el = list[Number(id.slice(dot + 1))];
     if (el && shown(el, root)) el.click();

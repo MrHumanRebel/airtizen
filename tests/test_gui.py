@@ -86,14 +86,16 @@ class GUI(unittest.TestCase):
             SB.prototype.addEventListener = function (t, f) { this.on[t] = f; };
             SB.prototype.appendBuffer = function (d) { var s = this; appended.push(String.fromCharCode.apply(null, new Uint8Array(d)));
                 s.updating = true; setTimeout(function () { s.updating = false; s.on.updateend(); }, 5); };
-            function MS() { var m = this; this.on = {}; setTimeout(function () { m.on.sourceopen(); }, 5); }
+            /* Like Chromium 47: the source opens only once the element loads it. */
+            function MS() { window.lastSource = this; this.on = {}; }
             MS.prototype.addEventListener = function (t, f) { this.on[t] = f; };
             MS.prototype.addSourceBuffer = function (t) { appended.push(t); return new SB(); };
             MS.isTypeSupported = function (t) { return t === 'audio/mp4; codecs="ac-3"'; };
             var real = document.getElementById('bitstream-audio'), fake = document.createElement('div');
             real.removeAttribute('id'); fake.id = 'bitstream-audio'; document.body.appendChild(fake);
             fake.buffered = { length: 0 }; fake.currentTime = 0; fake.paused = true; fake.readyState = 0;
-            fake.play = fake.pause = fake.load = function () {};
+            fake.play = fake.pause = function () {};
+            fake.load = function () { var m = window.lastSource; if (m) setTimeout(function () { if (m.on.sourceopen) m.on.sourceopen(); }, 5); };
             window.MediaSource = MS; URL.createObjectURL = function () { return 'about:blank'; }; URL.revokeObjectURL = function () {};
             window.AirTizenAudioStream.start(); }""")
         appended = lambda: self.ui.evaluate('appended.join(",")')
@@ -175,10 +177,23 @@ class GUI(unittest.TestCase):
         self.assertNotIn(token,phone.url)  # the fragment is dropped from the address bar
         phone.screenshot(path='/tmp/claude-1000/-home-g14-airtizen/d68fa318-bcff-4820-95a3-ae07006c6ac2/scratchpad/phone.png')
         phone.locator('#tile-eq-panel').click()
-        expect(phone.locator('#controls button',has_text='EQ:')).to_have_text('EQ: Off')
-        phone.locator('#controls button',has_text='EQ:').click()
+        switch=phone.locator('#controls .row[aria-label^="EQ:"]')
+        expect(switch).to_have_attribute('aria-pressed','false')
+        switch.click()
         expect(self.ui.locator('#eq-toggle')).to_have_text('EQ: On')
-        expect(phone.locator('#controls button',has_text='EQ:')).to_have_text('EQ: On')
+        expect(phone.locator('#controls .row[aria-label="EQ: On"]')).to_have_attribute('aria-pressed','true')
+        # Graphic EQ: a drag across the bars draws the curve on the TV.
+        graph=phone.locator('#geq').bounding_box()
+        phone.mouse.click(graph['x']+graph['width']*0.5/32,graph['y']+1)  # 20 Hz to the top: +12 dB
+        phone.mouse.move(graph['x']+graph['width']*2.5/32,graph['y']+graph['height']*0.5); phone.mouse.down()
+        phone.mouse.move(graph['x']+graph['width']*5.5/32,graph['y']+graph['height']*0.75,steps=6); phone.mouse.up()
+        for _ in range(40):
+            gains=self.ui.evaluate('AirTizenEq.state().gains.slice(0,6)')
+            if gains[0]==120 and gains[5]==-60: break
+            time.sleep(.1)
+        self.assertEqual(gains[0],120); self.assertEqual(gains[5],-60)  # the end of the drag: -6 dB
+        self.assertTrue(all(g<=0 for g in gains[2:6]),gains)
+        expect(phone.locator('#geq-band')).to_contain_text('Hz')
         phone.screenshot(path='/tmp/claude-1000/-home-g14-airtizen/d68fa318-bcff-4820-95a3-ae07006c6ac2/scratchpad/phone-eq.png')
         phone.locator('#close').click()
         phone.locator('#tile-diagnostics').click()
@@ -591,6 +606,14 @@ class GUI(unittest.TestCase):
         self.assertAlmostEqual(art['y']+art['height'],amp['y']+24,delta=1)  # the cover's foot is hidden in the slot
         # The output meter stays switchable in this style too.
         expect(self.ui.locator('#out-meter')).to_be_visible()
+        # Badges wrap onto rows that never touch.
+        boxes=[b.bounding_box() for b in self.ui.locator('.badges .badge:visible').all()]
+        for i,p in enumerate(boxes):
+            for q in boxes[i+1:]:
+                apart=p['x']+p['width']<=q['x'] or q['x']+q['width']<=p['x'] or p['y']+p['height']<=q['y'] or q['y']+q['height']<=p['y']
+                self.assertTrue(apart,(p,q))
+        self.ui.evaluate("document.querySelector('[data-action=\"meter\"]').click()")
+        expect(self.ui.locator('#out-meter')).to_be_hidden()  # off: the VU is the meter
         self.assertLessEqual(amp['y']+amp['height'],1080); self.assertLessEqual(amp['x']+amp['width'],self.ui.locator('.music-copy').bounding_box()['x'])
         self.ui.wait_for_timeout(1500)
 
