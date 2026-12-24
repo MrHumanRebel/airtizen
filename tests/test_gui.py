@@ -153,6 +153,26 @@ class GUI(unittest.TestCase):
             if (audio()['rearDelayUs'], audio()['crossoverHz']) == (13411, 90): break
             time.sleep(.1)
         self.assertEqual((audio()['rearDelayUs'], audio()['crossoverHz']), (13411, 90))
+        # Time alignment: fronts and sub delayed, the rears counted from the fronts, polarity per rear and sub.
+        self.ui.locator('#delay-unit').click()
+        expect(self.ui.locator('#delay-unit')).to_have_text('Step: 0.1 ms')
+        for _ in range(30): self.ui.locator('#front-up').click()
+        expect(self.ui.locator('#front-value')).to_have_text('Front delay: 3.0 ms · 1.03 m')
+        expect(self.ui.locator('#delay-value')).to_have_text('Rear delay: 13.4 ms · 4.60 m (16.4 ms in all)')
+        self.ui.locator('#sub-up').click()
+        expect(self.ui.locator('#sub-value')).to_have_text('Sub delay: 0.1 ms · 0.03 m')
+        self.ui.locator('#rear-polarity').click(); self.ui.locator('#sub-polarity').click()
+        expect(self.ui.locator('#rear-polarity')).to_have_attribute('aria-pressed', 'true')
+        expect(self.ui.locator('#sub-polarity')).to_have_text('Sub polarity: Inverted')
+        want = (3000, 100, True, True)
+        for _ in range(30):
+            a = audio()
+            if (a['frontDelayUs'], a['subDelayUs'], a['rearInverted'], a['subInverted']) == want: break
+            time.sleep(.1)
+        self.assertEqual((a['frontDelayUs'], a['subDelayUs'], a['rearInverted'], a['subInverted']), want)
+        self.ui.locator('#channels-21').click()  # 2.1: the rears' settings are off, front and sub stay
+        expect(self.ui.locator('#rear-polarity')).to_be_disabled(); expect(self.ui.locator('#sub-polarity')).to_be_enabled()
+        self.ui.locator('#channels-41').click()
         for el in self.ui.locator('#codec-panel button:visible').all():
             box = el.bounding_box(); self.assertLessEqual(box['y'] + box['height'], 1080)
         self.ui.locator('#codec-pcm').click()
@@ -243,7 +263,8 @@ class GUI(unittest.TestCase):
         expect(self.ui.locator('#theme-dark')).to_have_attribute('aria-pressed','true')
         phone.locator('#close').click()
         phone.locator('#tile-codec-panel').click()
-        expect(phone.locator('#controls .row.stepper')).to_have_count(2)  # rear delay and crossover: − and +
+        expect(phone.locator('#controls .row.stepper')).to_have_count(4)  # front, sub and rear delay, crossover: − and +
+        expect(phone.locator('#controls .row[aria-label^="Sub polarity"]')).to_have_count(1)
         phone.screenshot(path='/tmp/claude-1000/-home-g14-airtizen/d68fa318-bcff-4820-95a3-ae07006c6ac2/scratchpad/phone-codec.png')
         phone.locator('#close').click()
         phone.locator('#tile-diagnostics').click()

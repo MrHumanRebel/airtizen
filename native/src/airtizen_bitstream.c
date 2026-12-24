@@ -24,7 +24,7 @@
 #define MAX_FRAME 1536
 /* Upmix: surrounds carry the stereo difference, band-limited and delayed so
  * the image stays in front; LFE carries the mono bass. */
-#define DELAY_MAX 2560 /* > 40 ms + 3 ms at 48 kHz */
+#define DELAY_MAX 4096 /* > 20 ms front + 40 ms rear + 3 ms at 48 kHz */
 /* Stream: 256 ms fMP4 fragments, the last 64 (16 s) kept for the page. */
 #define FRAGMENT_FRAMES 12288
 #define PARTS 64
@@ -36,7 +36,7 @@ typedef struct { double b0, b1, b2, a1, a2, z1, z2; } biquad;
 enum { PCM, AC3, DTS };
 
 static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
-static int g_format = PCM, g_four, g_delay_us = 12000, g_crossover = 120;
+static int g_format = PCM, g_four, g_delay_us = 12000, g_crossover = 120, g_front_us, g_sub_us, g_flags;
 /* How Dolby Digital is packed for the TV's player, which accepts only some:
  * 0 AC-3 in an 'ac-3' entry, 1 AC-3 in 'mp4a' (esds 0xA5), 2 E-AC-3 ('ec-3'). */
 static int g_variant;
@@ -45,7 +45,8 @@ static const char *g_name = "pcm";
 
 /* Audio-thread state. */
 static unsigned s_version, s_rate, s_tuning;
-static unsigned s_delay_l, s_delay_r;
+static unsigned s_delay_l, s_delay_r, s_front_d, s_sub_d;
+static float s_rear_sign = 1, s_sub_sign = 1;
 static int s_format = PCM, s_four, s_variant;
 static AVCodecContext *s_codec;
 static AVFrame *s_frame;
@@ -57,7 +58,7 @@ static unsigned long long s_in, s_out_time;
 static float s_buf[6][MAX_FRAME];
 static int16_t s_dry[MAX_FRAME * 2], s_front[MAX_FRAME * 2];
 static size_t s_fill, s_period;
-static float s_delay[2][DELAY_MAX];
+static float s_delay[2][DELAY_MAX], s_front_line[2][DELAY_MAX], s_sub_line[DELAY_MAX];
 static unsigned s_delay_pos;
 static biquad s_sur_hp[2], s_sur_lp[2], s_lfe[2];
 static AVFormatContext *s_mux;
@@ -103,6 +104,12 @@ int airtizen_bitstream_tune(int delay_us, int crossover_hz) {
     pthread_mutex_lock(&g_lock); g_delay_us = delay_us; g_crossover = crossover_hz; ++g_tuning; pthread_mutex_unlock(&g_lock);
     return 0;
 }
+int airtizen_bitstream_align(int front_us, int sub_us, int flags) {
+    if (front_us < 0 || front_us > 20000 || sub_us < 0 || sub_us > 20000 || flags < 0 || flags > 3) return -1;
+    pthread_mutex_lock(&g_lock); g_front_us = front_us; g_sub_us = sub_us; g_flags = flags; ++g_tuning; pthread_mutex_unlock(&g_lock);
+    return 0;
+}
+void airtizen_bitstream_alignment(int *front_us, int *sub_us, int *flags) { pthread_mutex_lock(&g_lock); *front_us = g_front_us; *sub_us = g_sub_us; *flags = g_flags; pthread_mutex_unlock(&g_lock); }
 void airtizen_bitstream_tuning(int *delay_us, int *crossover_hz) { pthread_mutex_lock(&g_lock); *delay_us = g_delay_us; *crossover_hz = g_crossover; pthread_mutex_unlock(&g_lock); }
 const char *airtizen_bitstream_name(void) { const char *n; pthread_mutex_lock(&g_lock); n = g_name; pthread_mutex_unlock(&g_lock); return n; }
 int airtizen_bitstream_wanted(void) { int w; pthread_mutex_lock(&g_lock); w = g_format != PCM; pthread_mutex_unlock(&g_lock); return w; }
@@ -312,19 +319,21 @@ static int open_encoder(void) {
 
 static void restart(void) {
     int i;
-    memset(s_hist, 0, sizeof(s_hist)); memset(s_dry_hist, 0, sizeof(s_dry_hist)); memset(s_delay, 0, sizeof(s_delay));
+    memset(s_hist, 0, sizeof(s_hist)); memset(s_dry_hist, 0, sizeof(s_dry_hist)); memset(s_delay, 0, sizeof(s_delay)); memset(s_front_line, 0, sizeof(s_front_line)); memset(s_sub_line, 0, sizeof(s_sub_line));
     s_in = s_out_time = 0; s_fill = 0; s_delay_pos = 0; memset(s_lfe, 0, sizeof(s_lfe));
     for (i = 0; i < 2; ++i) { highpass(&s_sur_hp[i], 100, M_SQRT1_2); lowpass(&s_sur_lp[i], 7000, M_SQRT1_2); }
     s_tuning = 0;
 }
 /* Delay and crossover change while playing, without restarting the encoder. */
 static void tune(void) {
-    int delay_us, crossover, i; unsigned tuning;
-    pthread_mutex_lock(&g_lock); tuning = g_tuning; delay_us = g_delay_us; crossover = g_crossover; pthread_mutex_unlock(&g_lock);
+    int delay_us, crossover, front_us, sub_us, flags, i; unsigned tuning;
+    pthread_mutex_lock(&g_lock); tuning = g_tuning; delay_us = g_delay_us; crossover = g_crossover; front_us = g_front_us; sub_us = g_sub_us; flags = g_flags; pthread_mutex_unlock(&g_lock);
     if (tuning == s_tuning) return;
     s_tuning = tuning;
-    /* The right rear 3 ms later than the left: the two rears do not fuse into one phantom. */
-    s_delay_l = (unsigned)((long)delay_us * RATE / 1000000); s_delay_r = s_delay_l + RATE * 3 / 1000;
+    s_front_d = (unsigned)(((long)front_us * RATE + 500000) / 1000000); s_sub_d = (unsigned)(((long)sub_us * RATE + 500000) / 1000000);
+    /* The rears after the fronts; the right one 3 ms after the left, so the two do not fuse into one phantom. */
+    s_delay_l = s_front_d + (unsigned)(((long)delay_us * RATE + 500000) / 1000000); s_delay_r = s_delay_l + RATE * 3 / 1000;
+    s_rear_sign = flags & 1 ? -1.0f : 1.0f; s_sub_sign = flags & 2 ? -1.0f : 1.0f;
     for (i = 0; i < 2; ++i) { biquad keep = s_lfe[i]; lowpass(&s_lfe[i], crossover, M_SQRT1_2); s_lfe[i].z1 = keep.z1; s_lfe[i].z2 = keep.z2; }
 }
 void airtizen_bitstream_reset(void) { close_encoder(); s_version = 0; }
@@ -356,21 +365,35 @@ static int encode(airtizen_bitstream_sink sink, void *opaque) {
 
 static int16_t pcm16(double v) { v = floor(v * 32768.0 + 0.5); return (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v); }
 
-/* One 48 kHz stereo sample (processed and dry) into the upmix and encoder. */
-static int put(float l, float r, float dl, float dr, airtizen_bitstream_sink sink, void *opaque) {
+/* The six channels of one 48 kHz stereo sample: fronts, centre (silent), LFE, rears. */
+static void mix(float l, float r, size_t i) {
     double lfe = run(&s_lfe[1], run(&s_lfe[0], 0.5 * (l + r))); /* 4th-order Linkwitz-Riley at the crossover */
-    size_t i = s_fill;
-    s_buf[0][i] = l; s_buf[1][i] = r; s_buf[2][i] = 0;
+    unsigned at = s_delay_pos;
+    /* Time alignment: every channel through its own delay line (0 = straight through). */
+    s_front_line[0][at] = l; s_front_line[1][at] = r;
     /* -20 dB: the decoder adds 10 dB to LFE, and its bass management already
      * sends the mains' bass to the subwoofer. */
-    s_buf[3][i] = (float)(lfe * 0.1);
+    s_sub_line[at] = (float)(lfe * 0.1);
+    s_buf[0][i] = s_front_line[0][(at + DELAY_MAX - s_front_d) % DELAY_MAX]; s_buf[1][i] = s_front_line[1][(at + DELAY_MAX - s_front_d) % DELAY_MAX]; s_buf[2][i] = 0;
+    s_buf[3][i] = s_sub_sign * s_sub_line[(at + DELAY_MAX - s_sub_d) % DELAY_MAX];
     if (s_four) {
         double a = run(&s_sur_lp[0], run(&s_sur_hp[0], l - 0.7 * r)), b = run(&s_sur_lp[1], run(&s_sur_hp[1], r - 0.7 * l));
-        s_delay[0][s_delay_pos] = (float)a; s_delay[1][s_delay_pos] = (float)b;
-        s_buf[4][i] = 0.5f * s_delay[0][(s_delay_pos + DELAY_MAX - s_delay_l) % DELAY_MAX];
-        s_buf[5][i] = 0.5f * s_delay[1][(s_delay_pos + DELAY_MAX - s_delay_r) % DELAY_MAX];
-        s_delay_pos = (s_delay_pos + 1) % DELAY_MAX;
+        s_delay[0][at] = (float)a; s_delay[1][at] = (float)b;
+        s_buf[4][i] = s_rear_sign * 0.5f * s_delay[0][(at + DELAY_MAX - s_delay_l) % DELAY_MAX];
+        s_buf[5][i] = s_rear_sign * 0.5f * s_delay[1][(at + DELAY_MAX - s_delay_r) % DELAY_MAX];
     } else s_buf[4][i] = s_buf[5][i] = 0;
+    s_delay_pos = (at + 1) % DELAY_MAX;
+}
+#ifdef AIRTIZEN_BITSTREAM_TEST
+/* Test hook: the upmix alone, 4.1, at the current tuning. */
+void airtizen_bitstream_test_clear(void) { restart(); tune(); }
+void airtizen_bitstream_test_mix(float l, float r, float out[6]) { int c; s_four = 1; tune(); mix(l, r, 0); for (c = 0; c < 6; ++c) out[c] = s_buf[c][0]; }
+#endif
+
+/* One 48 kHz stereo sample (processed and dry) into the upmix and encoder. */
+static int put(float l, float r, float dl, float dr, airtizen_bitstream_sink sink, void *opaque) {
+    size_t i = s_fill;
+    mix(l, r, i);
     s_front[i * 2] = pcm16(l); s_front[i * 2 + 1] = pcm16(r);
     s_dry[i * 2] = pcm16(dl); s_dry[i * 2 + 1] = pcm16(dr);
     /* Published per encoded frame (g_written), so readers never see a half-written one. */

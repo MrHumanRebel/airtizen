@@ -196,6 +196,7 @@ if(BUILD_TESTING AND NOT AIRTIZEN_BUILD_TIZEN_SERVICE AND NOT AIRTIZEN_BUILD_NAC
   target_include_directories(airtizen_bitstream_test PRIVATE include)
   target_link_libraries(airtizen_bitstream_test PRIVATE Threads::Threads m PkgConfig::AIRTIZEN_AVCODEC)
   target_compile_options(airtizen_bitstream_test PRIVATE -UNDEBUG)
+  target_compile_definitions(airtizen_bitstream_test PRIVATE AIRTIZEN_BITSTREAM_TEST=1)
   add_test(NAME bitstream_ac3_dts COMMAND airtizen_bitstream_test)
   add_executable(airtizen_eq_test ../tests/test_eq.c src/airtizen_eq.c)
   target_link_libraries(airtizen_eq_test PRIVATE Threads::Threads m)

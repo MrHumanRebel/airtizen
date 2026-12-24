@@ -21,6 +21,12 @@ int airtizen_bitstream_tune(int delay_us, int crossover_hz);
 /* Dolby Digital packing: 0 'ac-3', 1 AC-3 in 'mp4a', 2 E-AC-3. 0, or -1. */
 int airtizen_bitstream_variant(int variant);
 void airtizen_bitstream_tuning(int *delay_us, int *crossover_hz);
+/* Time alignment, for speakers at different distances: the fronts and the
+ * subwoofer each delayed 0..20000 us; the rears play the rear delay after
+ * the fronts (front + rear). flags: 1 rear polarity inverted, 2 subwoofer
+ * polarity inverted. Defaults 0. Applied while playing. 0, or -1. */
+int airtizen_bitstream_align(int front_us, int sub_us, int flags);
+void airtizen_bitstream_alignment(int *front_us, int *sub_us, int *flags);
 /* Nonzero when a bitstream format is selected. */
 int airtizen_bitstream_wanted(void);
 /* Per encoded frame, 48 kHz stereo: dry (the source before EQ and volume,

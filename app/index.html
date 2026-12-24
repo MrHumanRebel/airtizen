@@ -257,21 +257,31 @@
       <button id="channels-21" data-action="channels" data-channels="2.1" aria-pressed="true">2.1</button>
       <button id="channels-41" data-action="channels" data-channels="4.1" aria-pressed="false">4.1</button>
     </div>
-    <h3>4.1 rear delay</h3>
+    <h3>Time alignment</h3>
+    <div class="choices">
+      <button id="front-down" data-action="front-down" data-tune="front" aria-label="Less front delay" disabled>−</button>
+      <button id="front-value" data-action="delay-unit" data-tune="front" disabled>Front delay: 0.0 ms · 0.00 m</button>
+      <button id="front-up" data-action="front-up" data-tune="front" aria-label="More front delay" disabled>+</button>
+      <button id="sub-down" data-action="sub-down" data-tune="sub" aria-label="Less subwoofer delay" disabled>−</button>
+      <button id="sub-value" data-action="delay-unit" data-tune="sub" disabled>Sub delay: 0.0 ms · 0.00 m</button>
+      <button id="sub-up" data-action="sub-up" data-tune="sub" aria-label="More subwoofer delay" disabled>+</button>
+    </div>
     <div class="choices">
       <button id="delay-down" data-action="delay-down" data-tune="delay" aria-label="Shorter rear delay" disabled>−</button>
       <button id="delay-value" data-action="delay-unit" data-tune="delay" disabled>Rear delay: 12.0 ms · 4.12 m</button>
       <button id="delay-up" data-action="delay-up" data-tune="delay" aria-label="Longer rear delay" disabled>+</button>
       <button id="delay-unit" data-action="delay-unit" data-tune="delay" disabled>Step: 1 ms</button>
+      <button id="rear-polarity" data-action="rear-polarity" aria-pressed="false" disabled>Rear polarity: Normal</button>
     </div>
-    <h3>Subwoofer crossover</h3>
+    <h3>Subwoofer</h3>
     <div class="choices">
       <button id="crossover-down" data-action="crossover-down" data-tune="crossover" aria-label="Lower crossover" disabled>−</button>
       <button id="crossover-value" data-tune="crossover" disabled>Crossover: 120 Hz</button>
       <button id="crossover-up" data-action="crossover-up" data-tune="crossover" aria-label="Higher crossover" disabled>+</button>
+      <button id="sub-polarity" data-action="sub-polarity" aria-pressed="false" disabled>Sub polarity: Normal</button>
     </div>
     <p id="codec-state" class="muted">Output: PCM stereo, as the TV plays it.</p>
-    <p class="muted">On the TV: Sound Output to Optical or HDMI ARC, Digital Output Audio Format to Dolby Digital (DTS for DTS) or Auto. The TV's media player sends the bitstream on; the decoder's Dolby or DTS light shows when it works. Music then plays about half a second later. 4.1 adds rear ambience from the stereo difference; the right rear plays 3 ms after the left.</p>
+    <p class="muted">On the TV: Sound Output to Optical or HDMI ARC, Digital Output Audio Format to Dolby Digital (DTS for DTS) or Auto. The TV's media player sends the bitstream on; the decoder's Dolby or DTS light shows when it works. Music then plays about half a second later. 4.1 adds rear ambience from the stereo difference; the right rear plays 3 ms after the left. Time alignment: delay the speakers nearer to you so every sound arrives together; the rear delay counts from the fronts (Front 3 ms and Rear 4 ms: the rears play 7 ms late). Polarity turns the rears or the subwoofer upside down, for the setting where the bass is fullest at your seat.</p>
   </section>
 
   <section id="lights-panel" class="panel hidden" role="dialog" aria-labelledby="lights-title">

@@ -1,6 +1,8 @@
 /* AC-3/DTS stream: fMP4 init and fragments, frame rate, resampler quality. */
 #include "airtizen_bitstream.h"
 #include <assert.h>
+void airtizen_bitstream_test_mix(float l, float r, float out[6]);
+void airtizen_bitstream_test_clear(void);
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -106,6 +108,29 @@ int main(int argc, char **argv) {
         assert(!airtizen_bitstream_tune(40000, 80)); airtizen_bitstream_tuning(&d, &x); assert(d == 40000 && x == 80);
         run("ac3-4.1", "ac3", 44100); /* longest delay, low crossover: still a valid stream */
         assert(!airtizen_bitstream_tune(12000, 120));
+    }
+    {
+        /* Time alignment: an impulse reaches each channel after its delay, the rears after front + rear. */
+        int f, s, p, first[6], sign[6], c, n;
+        float out[6];
+        assert(airtizen_bitstream_align(-1, 0, 0) == -1 && airtizen_bitstream_align(20001, 0, 0) == -1);
+        assert(airtizen_bitstream_align(0, 20001, 0) == -1 && airtizen_bitstream_align(0, 0, 4) == -1);
+        airtizen_bitstream_alignment(&f, &s, &p); assert(f == 0 && s == 0 && p == 0);
+        assert(!airtizen_bitstream_align(3000, 1000, 3) && !airtizen_bitstream_tune(4000, 120));
+        airtizen_bitstream_alignment(&f, &s, &p); assert(f == 3000 && s == 1000 && p == 3);
+        for (c = 0; c < 6; ++c) first[c] = -1;
+        airtizen_bitstream_test_clear();
+        for (n = 0; n < 2000; ++n) {
+            airtizen_bitstream_test_mix(n ? 0.0f : 0.5f, 0.0f, out); /* left only: both fronts' sum and the left rear */
+            for (c = 0; c < 6; ++c) if (first[c] < 0 && out[c] != 0.0f) { first[c] = n; sign[c] = out[c] > 0 ? 1 : -1; }
+        }
+        printf("aligned at 48 kHz: front %d, sub %d, left rear %d, right rear %d samples\n", first[0], first[3], first[4], first[5]);
+        assert(first[0] == 144 && first[1] == -1);   /* 3 ms; the right front gets nothing from the left */
+        assert(first[3] == 48);                      /* 1 ms */
+        assert(first[4] == 144 + 192);               /* 3 + 4 ms */
+        assert(first[5] == 144 + 192 + 144);         /* the right rear 3 ms after the left */
+        assert(sign[0] == 1 && sign[3] == -1 && sign[4] == -1); /* rear and sub inverted */
+        assert(!airtizen_bitstream_align(0, 0, 0) && !airtizen_bitstream_tune(12000, 120));
     }
     puts("bitstream: AC-3 and DTS fMP4 streams, rates and resampler passed");
     return 0;
