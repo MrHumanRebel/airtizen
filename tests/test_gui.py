@@ -145,7 +145,7 @@ class GUI(unittest.TestCase):
 
     def test_govee_code_loads_only_when_turned_on(self):
         self.assertFalse(self.ui.evaluate("!!window.AirTizenLights || !!document.querySelector('script[src*=lights]')"))
-        self.open_panel('#settings-action')
+        self.open_panel('#nav-lights')
         expect(self.ui.locator('#lights-brightness')).to_be_hidden()
         self.ui.locator('#lights-toggle').click()
         expect(self.ui.locator('#lights-toggle')).to_have_text('Govee light: On')
@@ -154,6 +154,15 @@ class GUI(unittest.TestCase):
         self.ui.locator('#lights-toggle').click()
         expect(self.ui.locator('#lights-toggle')).to_have_text('Govee light: Off')
         expect(self.ui.locator('#lights-brightness')).to_be_hidden()
+        self.ui.locator('#wled-toggle').click()
+        expect(self.ui.locator('#wled-toggle')).to_have_text('WLED light: On')
+        expect(self.ui.locator('#wled-note')).to_contain_text('WLED')
+        for _ in range(30):
+            if json.load(urllib.request.urlopen('http://127.0.0.1:45110/wled'))['state'] != 'idle': break
+            time.sleep(.1)
+        self.assertNotEqual(json.load(urllib.request.urlopen('http://127.0.0.1:45110/wled'))['state'], 'idle')
+        self.ui.locator('#wled-toggle').click()
+        expect(self.ui.locator('#wled-toggle')).to_have_text('WLED light: Off')
 
     def test_real_bridge_and_control(self):
         self.assertIn('Host test mode',self.ui.locator('#capability-note').inner_text())
@@ -255,14 +264,14 @@ class GUI(unittest.TestCase):
         self.page.keyboard.press('Enter')
         expect(self.ui.locator('#sidebar')).to_have_attribute('aria-hidden','false')
         self.assertEqual(self.focused(),'nav-home')
-        for _ in range(4): self.page.keyboard.press('ArrowDown')
+        for _ in range(5): self.page.keyboard.press('ArrowDown')
         self.assertEqual(self.focused(),'settings-action')
         self.page.keyboard.press('ArrowRight')
         self.assertTrue(self.ui.locator('#settings-overlay').is_visible())
         self.assertEqual(self.focused(),'style-elegant')
         self.page.keyboard.press('Escape')
         self.assertEqual(self.focused(),'settings-action')
-        for _ in range(3): self.page.keyboard.press('ArrowUp')
+        for _ in range(4): self.page.keyboard.press('ArrowUp')
         self.assertEqual(self.focused(),'nav-eq')
         self.page.keyboard.press('Enter')
         self.assertTrue(self.ui.locator('#eq-panel').is_visible())

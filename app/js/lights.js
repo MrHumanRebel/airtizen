@@ -1,9 +1,7 @@
-/* The playing album's main colours on a Govee light in the room. Only while
- * music plays: never during mirroring, video or photos. ES5 only. */
+/* The playing album's main colours on a Govee or WLED light in the room. Only
+ * while music plays: never during mirroring, video or photos. ES5 only. */
 (function (global) {
   'use strict';
-  var on = false, brightness = 100, light = 0, palette = [], music = false, connected = false;
-  var steady = 0, quiet = 0, sent = '', failures = 0, open = false, info = null, busy = 0;
   function $(id) { return document.getElementById(id); }
   function text(id, value) { var el = $(id); if (el && el.textContent !== value) el.textContent = value; }
   function hex(v) { v = Math.max(0, Math.min(255, Math.round(v))); return (v < 16 ? '0' : '') + v.toString(16); }
@@ -35,6 +33,10 @@
       return hex((r - floor) * scale) + hex((g - floor) * scale) + hex((b - floor) * scale);
     });
   }
+  /* One room light: cfg.id prefixes its buttons, cfg.path is its receiver API. */
+  function make(cfg) {
+  var on = false, brightness = 100, light = 0, palette = [], music = false, connected = false;
+  var steady = 0, quiet = 0, sent = '', failures = 0, open = false, info = null, busy = 0;
   function cover(img) {
     var c = document.createElement('canvas');
     c.width = c.height = 48;
@@ -53,25 +55,25 @@
   }
   function showing() { return sent.charAt(0) === '2'; }
   function describe() {
-    var s = info && info.state, name = info && info.model ? info.model : 'Govee light';
-    if (!on) return 'Shows the main colours of the album while music plays. Turn on LAN Control for the light in the Govee Home app.';
-    if (s === 'none') return 'No light found. Turn on LAN Control in the Govee Home app and use the same network as the TV.';
+    var s = info && info.state, name = info && info.model ? info.model : cfg.label;
+    if (!on) return cfg.hint;
+    if (s === 'none') return cfg.missing;
     if (s === 'ready') return name + ' is ready. Play music to see its colours.';
     if (s === 'showing') return name + ' is showing the album colours.';
-    if (s === 'off') return name + ' is switched off. Switch it on in the Govee Home app; AirTizen leaves it off.';
+    if (s === 'off') return name + ' is switched off. Switch it on in ' + cfg.app + '; AirTizen leaves it off.';
     return 'Looking for lights…';
   }
   function render() {
-    var many = !!(on && info && info.lights > 1), b = $('lights-pick');
-    if (!$('lights-toggle')) return;
-    text('lights-toggle', 'Govee light: ' + (on ? 'On' : 'Off'));
-    $('lights-toggle').setAttribute('aria-pressed', on ? 'true' : 'false');
-    text('lights-brightness', 'Brightness: ' + brightness + '%');
-    $('lights-brightness').className = on ? '' : 'hidden';
-    $('lights-note').className = on ? 'muted' : 'muted hidden';
-    if (many) text('lights-pick', 'Light: ' + info.model + ' (' + (info.light + 1) + ' of ' + info.lights + ')');
+    var id = cfg.id, many = !!(on && info && info.lights > 1), b = $(id + '-pick');
+    if (!$(id + '-toggle')) return;
+    text(id + '-toggle', cfg.label + ': ' + (on ? 'On' : 'Off'));
+    $(id + '-toggle').setAttribute('aria-pressed', on ? 'true' : 'false');
+    text(id + '-brightness', 'Brightness: ' + brightness + '%');
+    $(id + '-brightness').className = on ? '' : 'hidden';
+    $(id + '-note').className = on ? 'muted' : 'muted hidden';
+    if (many) text(id + '-pick', 'Light: ' + info.model + ' (' + (info.light + 1) + ' of ' + info.lights + ')');
     b.className = many ? '' : 'hidden';
-    text('lights-note', describe());
+    text(id + '-note', describe());
   }
   function send(value) {
     var id, now = Date.now();
@@ -83,7 +85,7 @@
       if (res && res.ok) { if (value !== null) sent = value; failures = 0; info = res; }
       else if (++failures > 3) info = null;
       render();
-    });
+    }, cfg.path);
   }
   function tick(now) {
     var value;
@@ -92,16 +94,16 @@
     if (value !== sent && !(sent === '' && value.charAt(0) === '0')) send(value);
     else if (on && open) send(null); /* status for the settings panel */
   }
-  function save() { try { global.localStorage.setItem('airtizen.lights', (on ? 1 : 0) + ',' + brightness + ',' + light); } catch (ignore) {} }
+  function save() { try { global.localStorage.setItem(cfg.key, (on ? 1 : 0) + ',' + brightness + ',' + light); } catch (ignore) {} }
   function changed() { save(); render(); tick(true); }
-  global.AirTizenLights = {
+  return {
     init: function () {
-      var saved;
-      try { saved = /^([01]),(100|60|30),([0-7])$/.exec(global.localStorage.getItem('airtizen.lights') || ''); } catch (ignore) {}
+      var saved, self = this;
+      try { saved = /^([01]),(100|60|30),([0-7])$/.exec(global.localStorage.getItem(cfg.key) || ''); } catch (ignore) {}
       if (saved) { on = saved[1] === '1'; brightness = Number(saved[2]); light = Number(saved[3]); }
       render(); setInterval(tick, 1000);
       /* Leaving the app: give the light back. */
-      document.addEventListener('visibilitychange', function () { if (document.hidden) global.AirTizenLights.release(); else { busy = 0; sent = '?'; tick(true); } }, false);
+      document.addEventListener('visibilitychange', function () { if (document.hidden) self.release(); else { busy = 0; sent = '?'; tick(true); } }, false);
     },
     /* playing: music plays and nothing else is on screen. */
     update: function (playing, isConnected, musicScreen) {
@@ -119,4 +121,11 @@
     isOn: function () { return on; },
     mainColors: mainColors
   };
+  }
+  global.AirTizenLights = make({ id: 'lights', label: 'Govee light', path: '/lights', key: 'airtizen.lights', app: 'the Govee Home app',
+    hint: 'Shows the main colours of the album while music plays. Turn on LAN Control for the light in the Govee Home app.',
+    missing: 'No light found. Turn on LAN Control in the Govee Home app and use the same network as the TV.' });
+  global.AirTizenWled = make({ id: 'wled', label: 'WLED light', path: '/wled', key: 'airtizen.wled', app: 'WLED',
+    hint: 'Shows the main colours of the album while music plays, on a WLED light on the same network.',
+    missing: 'No WLED light found. It must be on the same network as the TV, with mDNS (on by default in WLED).' });
 })(window);

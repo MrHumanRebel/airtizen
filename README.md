@@ -50,6 +50,7 @@ Send each coin only on the network listed next to it.
 - **Dolby Digital and DTS output** (optional, **Audio codec** menu): music goes to a decoder on the TV's optical or HDMI ARC output, for example a Logitech Z906, as a 2.1 or 4.1 AC-3 (448 kb/s) or DTS (1.4 Mb/s) bitstream, played by the TV's own media player, which passes it on. The stereo source is resampled to 48 kHz and upmixed (rear ambience from the stereo difference with an adjustable rear delay in ms or metres, LFE below an adjustable crossover, 40–250 Hz, default 120 Hz); EQ and volume run before the encoder. Screen mirroring, video and photos stay PCM.
 - **Output meter** (optional, any style): peak and RMS level of what goes to the TV; red only at 0 dBFS.
 - **Govee light** (optional): a Govee light in the room shows the album's main colours while music plays, over Govee's LAN API. Off by default; when off, its code is not even loaded.
+- **WLED light** (optional): the same album colours on a WLED strip, found by mDNS and driven by WLED's realtime UDP protocol; WLED returns to its own effect two seconds after AirTizen stops. Off by default.
 - **One sender at a time.** A new device takes over cleanly. Skipping tracks keeps the connection.
 - **Remote-first UI.** Arrows, OK and Back reach every control. A pointer or mouse works too.
 - **Light on old TVs.** Nothing is logged unless Developer mode is on. If the receiver crashes or stops responding, the app restarts itself.
@@ -202,7 +203,9 @@ AirTizen then appears under **Apps**. You can move it to the home bar.
 
 **Audio codec:** choose **Dolby Digital** or **DTS** (press OK twice) and **2.1** or **4.1**. On the TV, set Sound Output to Optical or HDMI ARC and Digital Output Audio Format to Dolby Digital (DTS for DTS) or Auto; the decoder's Dolby or DTS light shows when it works. The stream goes to the TV's media player (fragmented MP4 through Media Source Extensions), so music plays about half a second later than with PCM. If the TV's player does not play a format, the menu says so; DTS in particular depends on the model.
 
-**Govee light:** turn on **LAN Control** for the light in the Govee Home app, then **Settings → Govee light**. The TV and the light must be on the same network. Brightness and, with several lights, which one to use are set there. The light gets its own colour back when AirTizen closes.
+**Govee light:** turn on **LAN Control** for the light in the Govee Home app, then **Lighting → Govee light**. The TV and the light must be on the same network. Brightness and, with several lights, which one to use are set there. The light gets its own colour back when AirTizen closes.
+
+**WLED light:** **Lighting → WLED light**. The WLED device must be on the same network with mDNS on (the default). A light switched off in WLED stays off.
 
 **Diagnostics:** **Settings → Developer mode** shows receiver logs, protocol state, audio gaps and mirroring latency. With Developer mode off, nothing is logged. The log of the previous run is kept, so a freeze can be read after a restart.
 

@@ -67,7 +67,7 @@
   function closePanel() {
     if (panel) visible($(panel), false);
     setDiagnostics(false);
-    if (window.AirTizenLights) window.AirTizenLights.panel(false);
+    eachLight(function (L) { L.panel(false); });
     var navs = document.querySelectorAll('#sidebar .nav'), i;
     for (i = 0; i < navs.length; i++) setClass(navs[i], 'active', false);
     panel = '';
@@ -97,7 +97,7 @@
     if (panel !== id) {
       closePanel();
       panel = id; visible($(id), true); setDiagnostics(id === 'log-overlay');
-      if (window.AirTizenLights) window.AirTizenLights.panel(id === 'settings-overlay');
+      eachLight(function (L) { L.panel(id === 'lights-panel'); });
       var nav = document.querySelector('#sidebar [data-panel="' + id + '"]');
       if (nav) setClass(nav, 'active', true);
     }
@@ -283,18 +283,18 @@
   var DEFAULT_COLORS = ['hsl(0,0%,94%)', 'hsl(0,0%,64%)'];
   function hueGap(a, b) { var d = Math.abs(a - b) % 360; return d > 180 ? 360 - d : d; }
   function tone(c, light) { return 'hsl(' + Math.round(c.h) + ',' + Math.round(Math.min(85, c.s * 160)) + '%,' + light + '%)'; }
-  /* The Govee code (lights.js) is loaded only once the feature is turned on:
-   * with it off, nothing of it runs or even parses. */
+  /* The light code (lights.js: Govee and WLED) is loaded only once one of them
+   * is turned on: with both off, nothing of it runs or even parses. */
   var coverImg = null, lightsLoading = false;
+  function eachLight(fn) { if (window.AirTizenLights) { fn(window.AirTizenLights); fn(window.AirTizenWled); } }
   function loadLights(enable) {
     var s;
     if (window.AirTizenLights || lightsLoading) return;
     lightsLoading = true; s = document.createElement('script'); s.src = 'js/lights.js';
     s.onload = function () {
-      var L = window.AirTizenLights; L.init();
-      if (enable && !L.isOn()) L.toggle();
-      L.panel(zone === 'panel' && panel === 'settings-overlay');
-      if (coverImg) L.cover(coverImg);
+      eachLight(function (L) { L.init(); });
+      if (enable) { var L = enable === 'wled' ? window.AirTizenWled : window.AirTizenLights; if (!L.isOn()) L.toggle(); }
+      eachLight(function (L) { L.panel(zone === 'panel' && panel === 'lights-panel'); if (coverImg) L.cover(coverImg); });
     };
     document.body.appendChild(s);
   }
@@ -329,7 +329,7 @@
       var url, img;
       if (artwork !== id || xhr.status !== 200 || !xhr.response) return;
       url = URL.createObjectURL(xhr.response); img = new Image();
-      img.onload = function () { URL.revokeObjectURL(url); if (artwork === id) { pickColors(img); coverImg = img; if (window.AirTizenLights) window.AirTizenLights.cover(img); } };
+      img.onload = function () { URL.revokeObjectURL(url); if (artwork === id) { pickColors(img); coverImg = img; eachLight(function (L) { L.cover(img); }); } };
       img.onerror = function () { URL.revokeObjectURL(url); };
       img.src = url;
     };
@@ -569,7 +569,7 @@
     trackKey = key;
     var share = window.AirTizenShare && window.AirTizenShare.isActive && window.AirTizenShare.isActive();
     setClass(document.body, 'fx-paused', !!(video || share || !hasClass($('photo-overlay'), 'hidden')));
-    if (window.AirTizenLights) window.AirTizenLights.update(playing && nowVisible && !share && hasClass($('photo-overlay'), 'hidden'), nowVisible && !share, nowVisible);
+    eachLight(function (L) { L.update(playing && nowVisible && !share && hasClass($('photo-overlay'), 'hidden'), nowVisible && !share, nowVisible); });
     vizShow();
     text('eq-badge', window.AirTizenEq ? window.AirTizenEq.summary() : '');
     visible($('eq-badge'), !!(window.AirTizenEq && window.AirTizenEq.state().enabled));
@@ -647,9 +647,12 @@
     else if (name === 'rename') rename();
     else if (name === 'style') setStyle(el.getAttribute('data-style'));
     else if (name === 'meter') setMeter(!hasClass(document.body, 'meter-on'));
-    else if (name === 'lights') { if (window.AirTizenLights) window.AirTizenLights.toggle(); else loadLights(true); }
+    else if (name === 'lights') { if (window.AirTizenLights) window.AirTizenLights.toggle(); else loadLights('govee'); }
     else if (name === 'lights-brightness' && window.AirTizenLights) window.AirTizenLights.nextBrightness();
     else if (name === 'lights-pick' && window.AirTizenLights) window.AirTizenLights.nextLight();
+    else if (name === 'wled') { if (window.AirTizenWled) window.AirTizenWled.toggle(); else loadLights('wled'); }
+    else if (name === 'wled-brightness' && window.AirTizenWled) window.AirTizenWled.nextBrightness();
+    else if (name === 'wled-pick' && window.AirTizenWled) window.AirTizenWled.nextLight();
     else if (name === 'fit') setFit(el.getAttribute('data-fit'));
     else if (name === 'codec') setCodec(el.getAttribute('data-codec'), channels, el);
     else if (name === 'channels') setCodec(codec, el.getAttribute('data-channels'));
@@ -664,7 +667,7 @@
     if (zone === 'panel') { backFromPanel(); return; }
     if (menuOpen) { closeMenu(); return; }
     if (window.AirTizenVideo && window.AirTizenVideo.isActive()) { control('stop'); return; }
-    if (window.AirTizenLights) window.AirTizenLights.release(); /* the light gets its own colour back */
+    eachLight(function (L) { L.release(); }); /* the lights get their own colours back */
     setTimeout(function () { try { window.tizen.application.getCurrentApplication().exit(); } catch (ignore) {} }, window.AirTizenLights ? 400 : 0);
   }
   var MEDIA = { 10252: 'playpause', 415: 'playpause', 19: 'playpause', 10233: 'nextitem', 417: 'nextitem', 10232: 'previtem', 412: 'previtem' };
@@ -734,7 +737,7 @@
     }
     grain();
     setDeveloper(developer); updateClock();
-    try { if ((localStorage.getItem('airtizen.lights') || '').charAt(0) === '1') loadLights(false); } catch (ignore6) {}
+    try { if ((localStorage.getItem('airtizen.lights') || '').charAt(0) === '1' || (localStorage.getItem('airtizen.wled') || '').charAt(0) === '1') loadLights(false); } catch (ignore6) {}
     try { setFit(localStorage.getItem('airtizen.fit')); } catch (ignore5) { setFit('zoom'); }
     try { var out = /^(ac3|dts)-([24]\.1)$/.exec(localStorage.getItem('airtizen.output') || ''); if (out) { codec = out[1]; channels = out[2]; } out = /^(\d{1,5}),(\d{2,3}),(ms|m)$/.exec(localStorage.getItem('airtizen.output-tuning') || ''); if (out) { rearDelay = Math.min(40000, Number(out[1])); crossover = Math.max(40, Math.min(250, Number(out[2]))); delayUnit = out[3]; } } catch (ignore7) {}
     renderCodec();

@@ -78,6 +78,7 @@
     <button class="nav" id="nav-eq" data-action="panel" data-panel="eq-panel"><i class="ico ico-eq"></i>Equalizer</button>
     <button class="nav" id="nav-receiver" data-action="panel" data-panel="receiver-panel"><i class="ico ico-receiver"></i>Receiver</button>
     <button class="nav" id="nav-codec" data-action="panel" data-panel="codec-panel"><i class="ico ico-codec"></i>Audio codec</button>
+    <button class="nav" id="nav-lights" data-action="panel" data-panel="lights-panel"><i class="ico ico-light"></i>Lighting</button>
     <button class="nav" id="settings-action" data-action="panel" data-panel="settings-overlay"><i class="ico ico-settings"></i>Settings</button>
     <button class="nav hidden" id="diagnostics-action" data-action="panel" data-panel="log-overlay"><i class="ico ico-dev"></i>Diagnostics</button>
     <button class="nav" id="nav-about" data-action="panel" data-panel="about-panel"><i class="ico ico-about"></i>About</button>
@@ -138,14 +139,6 @@
       <button id="fit-original" data-action="fit" data-fit="original" aria-pressed="false">Original</button>
     </div>
     <p class="muted">The green button changes this while mirroring.</p>
-    <h3>Govee light</h3>
-    <div class="choices">
-      <button id="lights-toggle" data-action="lights" aria-pressed="false">Govee light: Off</button>
-      <button id="lights-brightness" data-action="lights-brightness" class="hidden">Brightness: 100%</button>
-      <button id="lights-pick" data-action="lights-pick" class="hidden">Light</button>
-    </div>
-    <p class="muted">Off: its code is not loaded. On: the light shows the album colours while music plays.</p>
-    <p id="lights-note" class="muted hidden"></p>
     </div><div>
     <h3>Developer</h3>
     <button id="developer-toggle" data-action="developer" aria-pressed="false">Developer mode: Off</button>
@@ -199,6 +192,25 @@
     </div>
     <p id="codec-state" class="muted">Output: PCM stereo, as the TV plays it.</p>
     <p class="muted">On the TV: Sound Output to Optical or HDMI ARC, Digital Output Audio Format to Dolby Digital (DTS for DTS) or Auto. The TV's media player sends the bitstream on; the decoder's Dolby or DTS light shows when it works. Music then plays about half a second later. 4.1 adds rear ambience from the stereo difference; the right rear plays 3 ms after the left.</p>
+  </section>
+
+  <section id="lights-panel" class="panel hidden" role="dialog" aria-labelledby="lights-title">
+    <h2 id="lights-title">Lighting</h2>
+    <p class="muted">A light in the room shows the main colours of the album while music plays. With both off, their code is not loaded.</p>
+    <h3>Govee light</h3>
+    <div class="choices">
+      <button id="lights-toggle" data-action="lights" aria-pressed="false">Govee light: Off</button>
+      <button id="lights-brightness" data-action="lights-brightness" class="hidden">Brightness: 100%</button>
+      <button id="lights-pick" data-action="lights-pick" class="hidden">Light</button>
+    </div>
+    <p id="lights-note" class="muted hidden"></p>
+    <h3>WLED light</h3>
+    <div class="choices">
+      <button id="wled-toggle" data-action="wled" aria-pressed="false">WLED light: Off</button>
+      <button id="wled-brightness" data-action="wled-brightness" class="hidden">Brightness: 100%</button>
+      <button id="wled-pick" data-action="wled-pick" class="hidden">Light</button>
+    </div>
+    <p id="wled-note" class="muted hidden"></p>
   </section>
 
   <section id="about-panel" class="panel hidden" role="dialog" aria-labelledby="about-title">
