@@ -80,6 +80,12 @@ find_package(PkgConfig REQUIRED)
 set(AIRTIZEN_MEDIA_PREFIX "${CMAKE_CURRENT_SOURCE_DIR}/../../.airtizen-deps/media" CACHE PATH "Target FFmpeg installation prefix")
 set(ENV{PKG_CONFIG_PATH} "${AIRTIZEN_MEDIA_PREFIX}/lib/pkgconfig:$ENV{PKG_CONFIG_PATH}")
 pkg_check_modules(AIRTIZEN_AVCODEC REQUIRED IMPORTED_TARGET libavformat>=61 libavcodec>=61 libavutil>=59)
+# FFmpeg's DTS encoder mixes the right rear into the LFE; see the script.
+execute_process(COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/../scripts/patch-ffmpeg-dts-lfe.py
+  "${pkgcfg_lib_AIRTIZEN_AVCODEC_avcodec}" RESULT_VARIABLE AIRTIZEN_DTS_PATCH)
+if(NOT AIRTIZEN_DTS_PATCH EQUAL 0)
+  message(FATAL_ERROR "Could not fix FFmpeg's DTS channel table")
+endif()
 
 # Mbed TLS for the phone remote's HTTPS, with AirTizen's own minimal configuration.
 file(GLOB AIRTIZEN_MBEDTLS_SRC "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/mbedtls/library/*.c")
@@ -199,6 +205,7 @@ if(BUILD_TESTING AND NOT AIRTIZEN_BUILD_TIZEN_SERVICE AND NOT AIRTIZEN_BUILD_NAC
   target_compile_options(airtizen_bitstream_test PRIVATE -UNDEBUG)
   target_compile_definitions(airtizen_bitstream_test PRIVATE AIRTIZEN_BITSTREAM_TEST=1)
   add_test(NAME bitstream_ac3_dts COMMAND airtizen_bitstream_test)
+  add_test(NAME bitstream_speakers COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/../tests/test_channels.py $<TARGET_FILE:airtizen_bitstream_test>)
   add_executable(airtizen_phone_test ../tests/test_phone.c src/airtizen_phone.c)
   target_link_libraries(airtizen_phone_test PRIVATE Threads::Threads)
   target_compile_definitions(airtizen_phone_test PRIVATE AIRTIZEN_PHONE_TEST)

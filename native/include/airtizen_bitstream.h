@@ -27,9 +27,8 @@ void airtizen_bitstream_tuning(int *delay_us, int *crossover_hz);
  * polarity inverted. Defaults 0. Applied while playing. 0, or -1. */
 int airtizen_bitstream_align(int front_us, int sub_us, int flags);
 /* Audio thread, before each process call: 0 the normal upmix; else a test
- * signal (the left input) only to these channels (1 FL, 2 FR, 4 LFE through
- * the crossover, at the LFE level music gets, 8 RL, 16 RR), through the
- * alignment and polarity. */
+ * signal (the left input) only to these channels (1 FL, 2 FR, 4 LFE, 8 RL,
+ * 16 RR), through the crossover, alignment and polarity music gets. */
 void airtizen_bitstream_route(int channels);
 void airtizen_bitstream_alignment(int *front_us, int *sub_us, int *flags);
 /* Nonzero when a bitstream format is selected. */

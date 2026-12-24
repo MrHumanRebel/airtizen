@@ -1,0 +1,46 @@
+#!/usr/bin/env python3
+"""Decode the Dolby/DTS streams: each test signal reaches only its own speaker,
+the bass goes only to the subwoofer, and the two add up flat at the crossover."""
+import array, cmath, math, shutil, subprocess, sys, tempfile, unittest
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+BINARY = sys.argv.pop(1)
+SPEAKERS = {1: 0, 2: 1, 4: 3, 8: 4, 16: 5}  # test channel bit: 5.1 position
+
+@unittest.skipUnless(shutil.which('ffmpeg'), 'needs ffmpeg')
+class Channels(unittest.TestCase):
+    def tone(self, fmt, bits, hz):
+        """Each channel's amplitude and phase at hz, 1.0 = the test level."""
+        with tempfile.TemporaryDirectory() as folder:
+            path = str(Path(folder) / 'a.mp4')
+            subprocess.run([BINARY, fmt, str(bits), str(hz), path], check=True)
+            raw = array.array('f', subprocess.run(['ffmpeg', '-v', 'error', '-i', path, '-f', 'f32le', '-'], capture_output=True, check=True).stdout)
+        count = 3 if fmt == 'ac3-2.1' else 6
+        out = []
+        for c in range(count):
+            x = raw[c::count][48000:96000]
+            out.append(sum(v * cmath.exp(-2j * math.pi * hz * i / 48000) for i, v in enumerate(x)) / len(x) * 2 / (.1 * math.sqrt(2)))
+        return out if count == 6 else [out[0], out[1], 0, out[2], 0, 0]
+
+    def test_speakers(self):
+        def check(job):
+            fmt, bit = job
+            for hz in (50, 1000):
+                got = [20 * math.log10(abs(v) + 1e-9) for v in self.tone(fmt, bit, hz)]
+                own = got.pop(SPEAKERS[bit])
+                self.assertLess(max(got), -80, (fmt, bit, hz, got))  # nothing on any other speaker
+                if (hz == 50) == (bit == 4): self.assertAlmostEqual(own, -10 if bit == 4 else 0, delta=1, msg=(fmt, bit, hz))
+                else: self.assertLess(own, -28, (fmt, bit, hz))
+        jobs = [(f, b) for f in ('ac3-2.1', 'ac3-4.1', 'dts-2.1', 'dts-4.1') for b in SPEAKERS if b < 8 or f.endswith('4.1')]
+        with ThreadPoolExecutor(4) as pool: list(pool.map(check, jobs))
+
+    def test_front_and_subwoofer_add_up_flat(self):
+        def check(job):
+            fmt, bits, hz = job
+            got = self.tone(fmt, bits, hz)
+            level = 20 * math.log10(abs(got[0] + got[1] + got[3] * math.sqrt(10)) / (2 if bits == 7 else 1))  # the decoder's +10 dB
+            self.assertLess(abs(level), 1.5, (fmt, bits, hz, level))
+        with ThreadPoolExecutor(4) as pool: list(pool.map(check, [(f, b, h) for f in ('ac3-4.1', 'dts-4.1') for b in (5, 7) for h in (30, 60, 90, 120, 180, 300)]))
+
+if __name__ == '__main__': unittest.main()

@@ -83,8 +83,24 @@ static void run(const char *name, const char *format, unsigned rate) {
     airtizen_bitstream_reset();
     { unsigned g; unsigned long long a, b; char m[48]; assert(!airtizen_bitstream_stream(&g, &a, &b, m, sizeof(m))); }
 }
+/* <format> <channels> <Hz> <file>: 3 s of a test signal, for test_channels.py to decode. */
+static int write_route(char **argv) {
+    static int16_t pcm[480 * 2]; int channels = atoi(argv[2]), i, k; long t = 0; double hz = atof(argv[3]);
+    unsigned g; unsigned long long seq, last; char mime[48]; uint8_t *data; size_t size; FILE *out = fopen(argv[4], "wb");
+    assert(out && !airtizen_bitstream_set(argv[1]));
+    for (i = 0; i < 300; ++i) {
+        for (k = 0; k < 480; ++k, ++t) pcm[k * 2] = pcm[k * 2 + 1] = (int16_t)lrint(32767 * 0.1 * sqrt(2) * sin(2 * M_PI * hz * t / 48000));
+        airtizen_bitstream_route(channels);
+        assert(!airtizen_bitstream_process(pcm, pcm, 480, 2, 48000, sink, "ac3"));
+    }
+    assert(airtizen_bitstream_stream(&g, &seq, &last, mime, sizeof(mime)));
+    size = airtizen_bitstream_copy(1, 0, &data, &g); fwrite(data, 1, size, out); free(data);
+    for (; seq <= last; ++seq) { size = airtizen_bitstream_copy(0, seq, &data, &g); fwrite(data, 1, size, out); free(data); }
+    return fclose(out);
+}
 int main(int argc, char **argv) {
     static int16_t one[4];
+    if (argc == 5) return write_route(argv);
     dump_dir = argc > 1 ? argv[1] : NULL;
     assert(airtizen_bitstream_set("ac3-7.1") == -1 && airtizen_bitstream_set(NULL) == -1);
     assert(!airtizen_bitstream_set("pcm") && !airtizen_bitstream_wanted() && !strcmp(airtizen_bitstream_name(), "pcm"));
@@ -136,7 +152,7 @@ int main(int argc, char **argv) {
         for (n = 0; n < 2000; ++n) {
             airtizen_bitstream_test_mix(n ? 0.0f : 0.5f, n ? 0.0f : 0.5f, out);
             for (c = 0; c < 6; ++c) if (first[c] < 0 && out[c] != 0.0f) { first[c] = n; sign[c] = out[c] > 0 ? 1 : -1; }
-            if (n == 144) assert(fabsf(out[0] - 0.5f) < 1e-6f); /* the fronts' test level is the signal itself */
+            if (n == 144) assert(fabsf(out[0] - 0.5f) < 0.02f); /* the fronts' test level is the signal itself, less its bass */
         }
         assert(first[0] == 144 && first[1] == -1 && first[3] == 48 && sign[3] == -1 && first[4] == -1 && first[5] == -1);
         airtizen_bitstream_route(8 | 16);
@@ -145,7 +161,7 @@ int main(int argc, char **argv) {
         for (n = 0; n < 2000; ++n) {
             airtizen_bitstream_test_mix(n ? 0.0f : 0.5f, 0.0f, out);
             for (c = 0; c < 6; ++c) if (first[c] < 0 && out[c] != 0.0f) { first[c] = n; sign[c] = out[c] > 0 ? 1 : -1; }
-            if (n == 336) assert(fabsf(out[4] + 0.5f) < 1e-6f); /* rears at the same level, inverted */
+            if (n == 336) assert(fabsf(out[4] + 0.5f) < 0.02f); /* rears at the same level, inverted */
         }
         assert(first[0] == -1 && first[3] == -1 && first[4] == 336 && first[5] == 480);
         airtizen_bitstream_route(0);

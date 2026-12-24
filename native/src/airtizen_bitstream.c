@@ -23,7 +23,21 @@
 #define TAPS 32
 #define MAX_FRAME 1536
 /* Upmix: surrounds carry the stereo difference, band-limited and delayed so
- * the image stays in front; LFE carries the mono bass. */
+ * the image stays in front. Bass management: 4th-order Linkwitz-Riley at the
+ * crossover; the bass goes only to LFE, the rest only to the speakers. Bass
+ * left in the fronts would reach the subwoofer too (a decoder with small
+ * speakers sends it there), past the subwoofer's own delay and polarity. */
+#define LFE_GAIN 0.31622777 /* -10 dB: decoders play LFE 10 dB louder */
+#define HEADROOM 0.70710678f /* the high pass can raise peaks of loud masters */
+#define REAR_LOWEST 100 /* Hz: ambience has no use for less */
+/* DTS carries LFE at 1/64 of the rate; its filters lose 5 dB at 80 Hz and
+ * 11.5 dB at 120 Hz. Two symmetric 3-tap stages (-a, 1+2a, -a), 1 ms apart,
+ * make up for it within about 1 dB without phase shift, but 2 ms late: the
+ * other channels wait. Above 120 Hz too little is left to restore. */
+#define DTS_CROSSOVER_MAX 120
+#define DTS_LFE_TAP 48
+#define DTS_LFE_A 1.5
+#define DTS_LFE_DELAY (2 * DTS_LFE_TAP)
 #define DELAY_MAX 4096 /* > 20 ms front + 40 ms rear + 3 ms at 48 kHz */
 /* Stream: 256 ms fMP4 fragments, the last 64 (16 s) kept for the page. */
 #define FRAGMENT_FRAMES 12288
@@ -58,9 +72,9 @@ static unsigned long long s_in, s_out_time;
 static float s_buf[6][MAX_FRAME];
 static int16_t s_dry[MAX_FRAME * 2], s_front[MAX_FRAME * 2];
 static size_t s_fill, s_period;
-static float s_delay[2][DELAY_MAX], s_front_line[2][DELAY_MAX], s_sub_line[DELAY_MAX];
+static float s_delay[2][DELAY_MAX], s_front_line[2][DELAY_MAX], s_sub_line[DELAY_MAX], s_bass_line[DELAY_MAX];
 static unsigned s_delay_pos;
-static biquad s_sur_hp[2], s_sur_lp[2], s_lfe[2];
+static biquad s_hp[4][2], s_sur_lp[2], s_lfe[2]; /* s_hp: front L R, rear L R */
 static AVFormatContext *s_mux;
 static uint8_t *s_pending; static size_t s_pending_size; static int s_write_failed;
 static int64_t s_pts; static int s_in_fragment;
@@ -319,9 +333,9 @@ static int open_encoder(void) {
 
 static void restart(void) {
     int i;
-    memset(s_hist, 0, sizeof(s_hist)); memset(s_dry_hist, 0, sizeof(s_dry_hist)); memset(s_delay, 0, sizeof(s_delay)); memset(s_front_line, 0, sizeof(s_front_line)); memset(s_sub_line, 0, sizeof(s_sub_line));
-    s_in = s_out_time = 0; s_fill = 0; s_delay_pos = 0; memset(s_lfe, 0, sizeof(s_lfe));
-    for (i = 0; i < 2; ++i) { highpass(&s_sur_hp[i], 100, M_SQRT1_2); lowpass(&s_sur_lp[i], 7000, M_SQRT1_2); }
+    memset(s_hist, 0, sizeof(s_hist)); memset(s_dry_hist, 0, sizeof(s_dry_hist)); memset(s_delay, 0, sizeof(s_delay)); memset(s_front_line, 0, sizeof(s_front_line)); memset(s_sub_line, 0, sizeof(s_sub_line)); memset(s_bass_line, 0, sizeof(s_bass_line));
+    s_in = s_out_time = 0; s_fill = 0; s_delay_pos = 0; memset(s_lfe, 0, sizeof(s_lfe)); memset(s_hp, 0, sizeof(s_hp));
+    for (i = 0; i < 2; ++i) lowpass(&s_sur_lp[i], 7000, M_SQRT1_2);
     s_tuning = 0;
 }
 /* Delay and crossover change while playing, without restarting the encoder. */
@@ -330,11 +344,13 @@ static void tune(void) {
     pthread_mutex_lock(&g_lock); tuning = g_tuning; delay_us = g_delay_us; crossover = g_crossover; front_us = g_front_us; sub_us = g_sub_us; flags = g_flags; pthread_mutex_unlock(&g_lock);
     if (tuning == s_tuning) return;
     s_tuning = tuning;
-    s_front_d = (unsigned)(((long)front_us * RATE + 500000) / 1000000); s_sub_d = (unsigned)(((long)sub_us * RATE + 500000) / 1000000);
+    if (s_format == DTS && crossover > DTS_CROSSOVER_MAX) crossover = DTS_CROSSOVER_MAX;
+    s_front_d = (unsigned)(((long)front_us * RATE + 500000) / 1000000) + (s_format == DTS ? DTS_LFE_DELAY : 0); s_sub_d = (unsigned)(((long)sub_us * RATE + 500000) / 1000000);
     /* The rears after the fronts; the right one 3 ms after the left, so the two do not fuse into one phantom. */
     s_delay_l = s_front_d + (unsigned)(((long)delay_us * RATE + 500000) / 1000000); s_delay_r = s_delay_l + RATE * 3 / 1000;
     s_rear_sign = flags & 1 ? -1.0f : 1.0f; s_sub_sign = flags & 2 ? -1.0f : 1.0f;
     for (i = 0; i < 2; ++i) { biquad keep = s_lfe[i]; lowpass(&s_lfe[i], crossover, M_SQRT1_2); s_lfe[i].z1 = keep.z1; s_lfe[i].z2 = keep.z2; }
+    for (i = 0; i < 8; ++i) { biquad *f = &s_hp[i / 2][i % 2], keep = *f; highpass(f, i >= 4 && crossover < REAR_LOWEST ? REAR_LOWEST : crossover, M_SQRT1_2); f->z1 = keep.z1; f->z2 = keep.z2; }
 }
 void airtizen_bitstream_reset(void) { close_encoder(); s_version = 0; }
 
@@ -369,36 +385,33 @@ static int16_t pcm16(double v) { v = floor(v * 32768.0 + 0.5); return (int16_t)(
 static int s_route;
 void airtizen_bitstream_route(int channels) { s_route = channels; }
 static void mix(float l, float r, size_t i) {
-    double lfe;
-    unsigned at = s_delay_pos;
-    if (s_route) {
-        /* Test signal: straight to the chosen channels, through each one's delay and polarity. */
-        double v = l;
-        lfe = run(&s_lfe[1], run(&s_lfe[0], s_route & 4 ? v : 0.0));
-        s_front_line[0][at] = s_route & 1 ? l : 0.0f; s_front_line[1][at] = s_route & 2 ? l : 0.0f;
-        s_sub_line[at] = (float)(lfe * 0.1);
-        s_delay[0][at] = s_route & 8 ? 2.0f * l : 0.0f; s_delay[1][at] = s_route & 16 ? 2.0f * l : 0.0f; /* read back at half level */
-        s_buf[0][i] = s_front_line[0][(at + DELAY_MAX - s_front_d) % DELAY_MAX]; s_buf[1][i] = s_front_line[1][(at + DELAY_MAX - s_front_d) % DELAY_MAX]; s_buf[2][i] = 0;
-        s_buf[3][i] = s_sub_sign * s_sub_line[(at + DELAY_MAX - s_sub_d) % DELAY_MAX];
-        s_buf[4][i] = s_four ? s_rear_sign * 0.5f * s_delay[0][(at + DELAY_MAX - s_delay_l) % DELAY_MAX] : 0;
-        s_buf[5][i] = s_four ? s_rear_sign * 0.5f * s_delay[1][(at + DELAY_MAX - s_delay_r) % DELAY_MAX] : 0;
-        s_delay_pos = (at + 1) % DELAY_MAX;
-        return;
+    unsigned at = s_delay_pos, delay[4] = { s_front_d, s_front_d, s_delay_l, s_delay_r }, c;
+    float main[4], bass, *line[4] = { s_front_line[0], s_front_line[1], s_delay[0], s_delay[1] };
+    static const int out[4] = { 0, 1, 4, 5 };
+    if (s_route) { /* test signal: the chosen channels, all at its own level, through the same filters */
+        for (c = 0; c < 4; ++c) main[c] = s_route & (c < 2 ? 1 << c : 4 << (c - 1)) ? l : 0.0f;
+        /* With both fronts the subwoofer matches the two of them, as with music. */
+        bass = s_route & 4 ? l * ((s_route & 3) == 3 ? 2.0f : 1.0f) : 0.0f;
+    } else {
+        main[0] = l * HEADROOM; main[1] = r * HEADROOM; bass = main[0] + main[1];
+        main[2] = s_four ? 0.5f * (float)run(&s_sur_lp[0], main[0] - 0.7f * main[1]) : 0.0f;
+        main[3] = s_four ? 0.5f * (float)run(&s_sur_lp[1], main[1] - 0.7f * main[0]) : 0.0f;
     }
-    lfe = run(&s_lfe[1], run(&s_lfe[0], 0.5 * (l + r))); /* 4th-order Linkwitz-Riley at the crossover */
     /* Time alignment: every channel through its own delay line (0 = straight through). */
-    s_front_line[0][at] = l; s_front_line[1][at] = r;
-    /* -20 dB: the decoder adds 10 dB to LFE, and its bass management already
-     * sends the mains' bass to the subwoofer. */
-    s_sub_line[at] = (float)(lfe * 0.1);
-    s_buf[0][i] = s_front_line[0][(at + DELAY_MAX - s_front_d) % DELAY_MAX]; s_buf[1][i] = s_front_line[1][(at + DELAY_MAX - s_front_d) % DELAY_MAX]; s_buf[2][i] = 0;
+    for (c = 0; c < (s_four ? 4U : 2U); ++c) {
+        line[c][at] = (float)run(&s_hp[c][1], run(&s_hp[c][0], main[c]));
+        s_buf[out[c]][i] = (c < 2 ? 1.0f : s_rear_sign) * line[c][(at + DELAY_MAX - delay[c]) % DELAY_MAX];
+    }
+    if (!s_four) s_buf[4][i] = s_buf[5][i] = 0;
+    s_buf[2][i] = 0;
+    s_bass_line[at] = (float)(run(&s_lfe[1], run(&s_lfe[0], bass)) * LFE_GAIN);
+    if (s_format == DTS) {
+        const double a = DTS_LFE_A, m = 1 + 2 * a, taps[5] = { a * a, -2 * a * m, m * m + 2 * a * a, -2 * a * m, a * a };
+        double v = 0;
+        for (c = 0; c < 5; ++c) v += taps[c] * s_bass_line[(at + DELAY_MAX - c * DTS_LFE_TAP) % DELAY_MAX];
+        s_sub_line[at] = (float)v;
+    } else s_sub_line[at] = s_bass_line[at];
     s_buf[3][i] = s_sub_sign * s_sub_line[(at + DELAY_MAX - s_sub_d) % DELAY_MAX];
-    if (s_four) {
-        double a = run(&s_sur_lp[0], run(&s_sur_hp[0], l - 0.7 * r)), b = run(&s_sur_lp[1], run(&s_sur_hp[1], r - 0.7 * l));
-        s_delay[0][at] = (float)a; s_delay[1][at] = (float)b;
-        s_buf[4][i] = s_rear_sign * 0.5f * s_delay[0][(at + DELAY_MAX - s_delay_l) % DELAY_MAX];
-        s_buf[5][i] = s_rear_sign * 0.5f * s_delay[1][(at + DELAY_MAX - s_delay_r) % DELAY_MAX];
-    } else s_buf[4][i] = s_buf[5][i] = 0;
     s_delay_pos = (at + 1) % DELAY_MAX;
 }
 #ifdef AIRTIZEN_BITSTREAM_TEST
