@@ -177,6 +177,19 @@ class Runtime(unittest.TestCase):
         code,data=http('/snapcast/0','POST',control)
         self.assertEqual((code,data['state']),(200,'off'))
 
+    def test_audio_variant_route(self):
+        """Dolby Digital packing for the TV's player: 0..2 only, with the app's header."""
+        def post(path, headers=None):
+            try:
+                with urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:45110'+path,method='POST',headers=headers or {}),timeout=3) as r: return r.status
+            except urllib.error.HTTPError as error: return error.code
+        control={'X-AirTizen-Control':'1'}
+        self.assertEqual(post('/audio/variant/1'),403)
+        self.assertEqual(post('/audio/variant/3',control),404)
+        self.assertEqual(post('/audio/variant/12',control),404)
+        self.assertEqual(post('/audio/variant/2',control),200)
+        self.assertEqual(post('/audio/variant/0',control),200)
+
     def test_dlna_turns_off_and_on(self):
         """Protocols: DLNA off stops the renderer and frees its port; on starts it again."""
         def post(path):

@@ -16,7 +16,7 @@ static const char *dump_dir;
 static int sink(const int16_t *dry, const int16_t *f, size_t frames, void *opaque) {
     const char *format = opaque; size_t i;
     (void)dry;
-    if (frames != (strcmp(format, "ac3") ? 512U : 1536U)) ++bad;
+    if (frames != (strcmp(format, "dts") ? 1536U : 512U)) ++bad;
     for (i = 0; i < frames && front_n < sizeof(front) / sizeof(*front); ++i) front[front_n++] = f[i * 2] / 32768.0;
     frames_out += frames;
     return 0;
@@ -32,14 +32,14 @@ static size_t check_stream(const char *name, const char *format) {
     assert(start == 1 && latest >= 10); /* 3 s in 256 ms fragments */
     size = airtizen_bitstream_copy(1, 0, &data, &g2);
     assert(size > 16 && g2 == generation && !memcmp(data + 4, "ftyp", 4) && !memcmp(data + be32(data) + 4, "moov", 4));
-    if (dump_dir) { char path[512]; snprintf(path, sizeof(path), "%s/%s.mp4", dump_dir, name); out = fopen(path, "wb"); assert(out); fwrite(data, 1, size, out); }
+    if (dump_dir) { char path[512]; snprintf(path, sizeof(path), "%s/%s-%s.mp4", dump_dir, name, format); out = fopen(path, "wb"); assert(out); fwrite(data, 1, size, out); }
     free(data);
     for (seq = start; seq <= latest; ++seq) {
         size = airtizen_bitstream_copy(0, seq, &data, &g2);
         assert(size > 16 && g2 == generation && !memcmp(data + 4, "moof", 4) && !memcmp(data + be32(data) + 4, "mdat", 4));
         /* The first codec frame in mdat: AC-3 sync 0x0B77, DTS 0x7FFE8001. */
         { const uint8_t *m = data + be32(data) + 8;
-          if (strcmp(format, "ac3")) assert(be32(m) == 0x7FFE8001U); else assert(m[0] == 0x0B && m[1] == 0x77); }
+          if (!strcmp(format, "dts")) assert(be32(m) == 0x7FFE8001U); else assert(m[0] == 0x0B && m[1] == 0x77); } /* AC-3 and E-AC-3 */
         if (out) fwrite(data, 1, size, out);
         free(data); ++count;
     }
@@ -89,6 +89,11 @@ int main(int argc, char **argv) {
     assert(airtizen_bitstream_process(one, one, 2, 2, 44100, sink, "ac3") == -1); /* PCM selected: nothing to encode */
     run("ac3-2.1", "ac3", 44100);
     run("ac3-4.1", "ac3", 44100);
+    /* The other Dolby Digital packings: AC-3 in mp4a, and E-AC-3. */
+    assert(airtizen_bitstream_variant(3) == -1 && airtizen_bitstream_variant(-1) == -1);
+    assert(!airtizen_bitstream_variant(1)); run("ac3-4.1", "ac3-mp4a", 44100);
+    assert(!airtizen_bitstream_variant(2)); run("ac3-2.1", "eac3", 44100);
+    assert(!airtizen_bitstream_variant(0));
     run("dts-2.1", "dts", 44100);
     run("dts-4.1", "dts", 48000);
     assert(!airtizen_bitstream_set("ac3-4.1") && airtizen_bitstream_process(one, one, 2, 2, 32000, sink, "ac3") == -1);

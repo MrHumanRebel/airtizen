@@ -37,13 +37,16 @@ enum { PCM, AC3, DTS };
 
 static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
 static int g_format = PCM, g_four, g_delay_us = 12000, g_crossover = 120;
+/* How Dolby Digital is packed for the TV's player, which accepts only some:
+ * 0 AC-3 in an 'ac-3' entry, 1 AC-3 in 'mp4a' (esds 0xA5), 2 E-AC-3 ('ec-3'). */
+static int g_variant;
 static unsigned g_version = 1, g_tuning = 1;
 static const char *g_name = "pcm";
 
 /* Audio-thread state. */
 static unsigned s_version, s_rate, s_tuning;
 static unsigned s_delay_l, s_delay_r;
-static int s_format = PCM, s_four;
+static int s_format = PCM, s_four, s_variant;
 static AVCodecContext *s_codec;
 static AVFrame *s_frame;
 static AVPacket *s_packet;
@@ -85,6 +88,13 @@ int airtizen_bitstream_set(const char *name) {
     if (i == 5) return -1;
     pthread_mutex_lock(&g_lock);
     g_format = i == 0 ? PCM : i <= 2 ? AC3 : DTS; g_four = i == 2 || i == 4; g_name = names[i]; ++g_version;
+    pthread_mutex_unlock(&g_lock);
+    return 0;
+}
+int airtizen_bitstream_variant(int variant) {
+    if (variant < 0 || variant > 2) return -1;
+    pthread_mutex_lock(&g_lock);
+    if (variant != g_variant) { g_variant = variant; ++g_version; } /* the encoder restarts: a new stream generation */
     pthread_mutex_unlock(&g_lock);
     return 0;
 }
@@ -152,8 +162,11 @@ static int open_mux(void) {
     if (avcodec_parameters_from_context(stream->codecpar, s_codec) < 0) return -1;
     stream->time_base = (AVRational){ 1, RATE };
     if (!(buffer = av_malloc(32768)) || !(s_mux->pb = avio_alloc_context(buffer, 32768, 1, NULL, NULL, collect, NULL))) { av_free(buffer); return -1; }
-    s_mux->flags |= AVFMT_FLAG_CUSTOM_IO; s_mux->strict_std_compliance = FF_COMPLIANCE_EXPERIMENTAL;
+    /* Bit-exact: no encoder tag (udta); no edit list or btrt box, which strict MSE parsers refuse. */
+    s_mux->flags |= AVFMT_FLAG_CUSTOM_IO | AVFMT_FLAG_BITEXACT; s_mux->strict_std_compliance = FF_COMPLIANCE_EXPERIMENTAL;
     av_dict_set(&options, "movflags", "empty_moov+delay_moov+default_base_moof+frag_custom", 0);
+    av_dict_set(&options, "use_editlist", "0", 0);
+    av_dict_set(&options, "write_btrt", "0", 0);
     rc = avformat_write_header(s_mux, &options); av_dict_free(&options);
     return rc < 0 ? -1 : 0;
 }
@@ -166,6 +179,34 @@ static size_t box_offset(const uint8_t *data, size_t size, const char *type) {
         at += box;
     }
     return size;
+}
+static void put32(uint8_t *p, size_t v) { p[0] = (uint8_t)(v >> 24); p[1] = (uint8_t)(v >> 16); p[2] = (uint8_t)(v >> 8); p[3] = (uint8_t)v; }
+static size_t get32(const uint8_t *p) { return (size_t)p[0] << 24 | (size_t)p[1] << 16 | (size_t)p[2] << 8 | p[3]; }
+/* Variant 1: the muxer writes AC-3 only as an 'ac-3' entry; some players read
+ * AC-3 only from an 'mp4a' entry with an MPEG-4 descriptor (object type 0xA5).
+ * Rewrites moov/trak/mdia/minf/stbl/stsd/ac-3 in place of the init segment. */
+static uint8_t *ac3_in_mp4a(const uint8_t *in, size_t size, size_t *out_size) {
+    static const char *path[] = { "moov", "trak", "mdia", "minf", "stbl", "stsd" };
+    static const uint8_t esds[35] = { 0, 0, 0, 35, 'e', 's', 'd', 's', 0, 0, 0, 0,
+        0x03, 21, 0, 0, 0,                                   /* ES descriptor, ES_ID 0 */
+        0x04, 13, 0xA5, 0x15, 0, 0x18, 0, 0, 0x06, 0xD6, 0, 0, 0x06, 0xD6, 0, /* AC-3, audio stream, 6144-byte buffer, 448 kb/s max and average */
+        0x06, 1, 0x02 };                                     /* SL config */
+    size_t parents[6], at = 0, end = size, entry, old, fresh, i; uint8_t *out;
+    for (i = 0; i < 6; ++i) {
+        at = at + box_offset(in + at, end - at, path[i]);
+        if (at >= end || get32(in + at) > end - at) return NULL;
+        parents[i] = at; end = at + get32(in + at); at += 8;
+    }
+    entry = parents[5] + 16; /* stsd: full box header and entry count */
+    if (entry + 36 > end || memcmp(in + entry + 4, "ac-3", 4)) return NULL;
+    old = get32(in + entry); fresh = 36 + sizeof(esds);
+    if (old < 36 || entry + old > end || !(out = malloc(size - old + fresh))) return NULL;
+    memcpy(out, in, entry + 36); memcpy(out + entry + 4, "mp4a", 4); put32(out + entry, fresh);
+    memcpy(out + entry + 36, esds, sizeof(esds));
+    memcpy(out + entry + fresh, in + entry + old, size - entry - old);
+    for (i = 0; i < 6; ++i) put32(out + parents[i], get32(in + parents[i]) - old + fresh);
+    *out_size = size - old + fresh;
+    return out;
 }
 static int flush_fragment(void) {
     size_t split = 0; struct { uint8_t *data; size_t size; } part;
@@ -182,7 +223,12 @@ static int flush_fragment(void) {
         split = box_offset(s_pending, s_pending_size, "moof");
         if (split == s_pending_size || !(g_init = malloc(split))) { pthread_mutex_unlock(&g_stream_lock); return -1; }
         memcpy(g_init, s_pending, split); g_init_size = split;
-        g_mime = s_format == AC3 ? "ac3" : "dts";
+        if (s_format == AC3 && s_variant == 1) {
+            size_t n; uint8_t *patched = ac3_in_mp4a(g_init, split, &n);
+            if (!patched) { free(g_init); g_init = NULL; g_init_size = 0; pthread_mutex_unlock(&g_stream_lock); return -1; }
+            free(g_init); g_init = patched; g_init_size = n;
+        }
+        g_mime = s_format == DTS ? "dts" : s_variant == 2 ? "eac3" : s_variant == 1 ? "ac3-mp4a" : "ac3";
         ++g_generation;
     }
     part.size = s_pending_size - split;
@@ -248,7 +294,7 @@ size_t airtizen_bitstream_copy(int init, unsigned long long seq, uint8_t **data,
     return size;
 }
 static int open_encoder(void) {
-    const AVCodec *codec = avcodec_find_encoder(s_format == AC3 ? AV_CODEC_ID_AC3 : AV_CODEC_ID_DTS);
+    const AVCodec *codec = avcodec_find_encoder(s_format == DTS ? AV_CODEC_ID_DTS : s_variant == 2 ? AV_CODEC_ID_EAC3 : AV_CODEC_ID_AC3);
     AVChannelLayout five = AV_CHANNEL_LAYOUT_5POINT1, two = { AV_CHANNEL_ORDER_NATIVE, 3, { AV_CH_LAYOUT_STEREO | AV_CH_LOW_FREQUENCY }, NULL };
     if (!codec || !(s_codec = avcodec_alloc_context3(codec)) || !(s_frame = av_frame_alloc()) || !(s_packet = av_packet_alloc())) return -1;
     s_codec->sample_rate = RATE;
@@ -341,7 +387,7 @@ int airtizen_bitstream_process(const int16_t *pcm, const int16_t *dry, size_t fr
     if (!pcm || !dry || !sink || (channels != 1 && channels != 2) || (rate != 44100 && rate != RATE)) return -1;
     pthread_mutex_lock(&g_lock);
     version = g_version;
-    if (version != s_version || rate != s_rate) { s_format = g_format; s_four = g_four; }
+    if (version != s_version || rate != s_rate) { s_format = g_format; s_four = g_four; s_variant = g_variant; }
     pthread_mutex_unlock(&g_lock);
     if (version != s_version || rate != s_rate || !s_codec) {
         close_encoder(); s_version = version; s_rate = rate; restart();

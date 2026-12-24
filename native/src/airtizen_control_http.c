@@ -98,7 +98,7 @@ static void handle_client(int fd, int lan) {
     int status_lite=0;int share_hls=0;unsigned share_generation=0;char share_name[24];
     int hls_manifest=0,hls_init=0,hls_segment=0;unsigned hls_generation=0;unsigned long long hls_first=0,hls_last=0;
     int media_init=0,media_segment=0;uint64_t media_sequence=0;
-    int audio_state=0,audio_init=0,audio_segment=0;unsigned audio_generation=0;unsigned long long audio_sequence=0;
+    int audio_state=0,audio_init=0,audio_segment=0,audio_variant=0;unsigned audio_generation=0;unsigned long long audio_sequence=0;
     struct timeval timeout = {1, 0};
     g_response_origin = "null";
     setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
@@ -161,6 +161,7 @@ static void handle_client(int fd, int lan) {
     {unsigned g=0;long long position=-1;int parsed=0;
      audio_state=!strcmp(path,"/audio/state");
      if(sscanf(path,"/audio/state?generation=%u&position=%lld%n",&g,&position,&parsed)==2 && !path[parsed]){audio_state=1;airtizen_bitstream_position(g,position);}}
+    audio_variant=!strncmp(path,"/audio/variant/",15) && path[15]>='0' && path[15]<='2' && !path[16];
     /* The generation is in the path: no response header needed to tell streams apart. */
     {int parsed=0;audio_init=sscanf(path,"/audio/init/%u%n",&audio_generation,&parsed)==1 && !path[parsed] && path[12]>='0' && path[12]<='9';}
     {int parsed=0;audio_segment=sscanf(path,"/audio/segment/%u/%llu%n",&audio_generation,&audio_sequence,&parsed)==2 && !path[parsed] && path[15]>='0' && path[15]<='9';}
@@ -222,7 +223,7 @@ static void handle_client(int fd, int lan) {
     remote_command = !strncmp(path, "/remote/", 8);
     phone = !strncmp(path, "/phone/", 7);
     rename = !strncmp(path, "/name/", 6);
-    if (!output && !lights && !wled && !snapcast && !phone && !remote_command && !rename && !share_hls && !eq_settings && !logging && !dlna && !photo && !photo_report && !artwork && !playback_report && !media_init && !media_segment && !audio_state && !audio_init && !audio_segment && !hls_manifest && !hls_init && !hls_segment && !discovery_profile && strcmp(path, "/status") && strcmp(path, "/start") && strcmp(path, "/stop")) {
+    if (!output && !lights && !wled && !snapcast && !phone && !remote_command && !rename && !share_hls && !eq_settings && !logging && !dlna && !photo && !photo_report && !artwork && !playback_report && !media_init && !media_segment && !audio_state && !audio_variant && !audio_init && !audio_segment && !hls_manifest && !hls_init && !hls_segment && !discovery_profile && strcmp(path, "/status") && strcmp(path, "/start") && strcmp(path, "/stop")) {
         respond(fd, "404 Not Found", "{\"ok\":false,\"error\":\"not_found\"}"); return;
     }
     if (phone) {
@@ -304,6 +305,10 @@ static void handle_client(int fd, int lan) {
         int ok=airtizen_bitstream_stream(&generation,&start,&latest,mime,sizeof(mime));
         snprintf(json,sizeof(json),"{\"available\":%s,\"generation\":%u,\"start\":%llu,\"latest\":%llu,\"codec\":\"%s\"}",ok?"true":"false",generation,start,latest,ok?mime:"");
         respond(fd,"200 OK",json);return;
+    }
+    if(!strcmp(method,"POST") && audio_variant) {
+        if(!control){respond(fd,"403 Forbidden","{\"ok\":false,\"error\":\"control_header_required\"}");return;}
+        airtizen_bitstream_variant(path[15]-'0');respond(fd,"200 OK","{\"ok\":true}");return;
     }
     if(!strcmp(method,"GET") && (audio_init || audio_segment)) {
         uint8_t *body=NULL;unsigned generation=0;

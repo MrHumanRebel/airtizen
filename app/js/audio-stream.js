@@ -5,19 +5,32 @@
  * Auto, and decodes it itself for its speakers. */
 (function (global) {
   'use strict';
+  /* [MSE type, the receiver's packing for it, its /audio/variant number]. TVs
+   * differ in which Dolby Digital packing their player reads: each is tried
+   * in turn, and the one that played is tried first next time. */
   var MIMES = {
-    ac3: ['audio/mp4; codecs="ac-3"', 'audio/mp4; codecs="mp4a.a5"'],
-    dts: ['audio/mp4; codecs="mp4a.a9"', 'audio/mp4; codecs="dtsc"']
+    ac3: [['audio/mp4; codecs="ac-3"', 'ac3', 0], ['audio/mp4; codecs="mp4a.a5"', 'ac3-mp4a', 1], ['audio/mp4; codecs="ec-3"', 'eac3', 2]],
+    dts: [['audio/mp4; codecs="mp4a.a9"', 'dts', 0], ['audio/mp4; codecs="dtsc"', 'dts', 0]]
   };
+  var KEY = 'airtizen.bitstream.type';
   var base = 'http://127.0.0.1:45110', audio, media, source, url, timer, epoch = 0, generation = -1, next = 0;
   var refused = {}; /* types this TV's player failed to open */
   var stopped = true, active = false, mime = '', lastError = '', name = '', phase = 'idle', appended = 0, checkAt = 0;
   function log(message) { if (global.AirTizenBridge) global.AirTizenBridge.log(message); }
   function pick(codec) {
-    var list = MIMES[codec] || [], i;
-    if (!global.MediaSource || !global.MediaSource.isTypeSupported) return '';
-    for (i = 0; i < list.length; i++) if (!refused[list[i]] && global.MediaSource.isTypeSupported(list[i])) return list[i];
-    return '';
+    var list = MIMES[codec] || [], i, saved = '', order = [];
+    if (!global.MediaSource || !global.MediaSource.isTypeSupported) return null;
+    try { saved = global.localStorage.getItem(KEY) || ''; } catch (ignore) {}
+    for (i = 0; i < list.length; i++) if (list[i][0] === saved) order.push(list[i]);
+    for (i = 0; i < list.length; i++) if (list[i][0] !== saved) order.push(list[i]);
+    for (i = 0; i < order.length; i++) if (!refused[order[i][0]] && global.MediaSource.isTypeSupported(order[i][0])) return order[i];
+    return null;
+  }
+  function post(path) {
+    var xhr = new XMLHttpRequest();
+    xhr.open('POST', base + path, true); xhr.timeout = 2000;
+    xhr.setRequestHeader('X-AirTizen-Control', global.AirTizenControl ? global.AirTizenControl.header() : '1');
+    xhr.send(null);
   }
   function ranges() {
     var out = [], i, b = audio && audio.buffered;
@@ -63,9 +76,15 @@
     if (playing && playing.catch) playing.catch(function (error) { log(name + ' play() refused: ' + (error && error.message) + ' (' + describe() + ')'); });
   }
   function begin(state) {
-    var token, type = pick(state.codec);
-    dispose(); token = epoch; name = state.codec === 'dts' ? 'DTS' : 'Dolby Digital';
-    if (!type) { failed('This TV\'s media player does not play ' + name + ' (MP4)', 5000); return; }
+    var token, family = state.codec === 'dts' ? 'dts' : 'ac3', choice = pick(family), type;
+    dispose(); token = epoch; name = family === 'dts' ? 'DTS' : 'Dolby Digital';
+    if (!choice) { failed('This TV\'s media player does not play ' + name + ' (MP4)', 5000); return; }
+    type = choice[0];
+    if (choice[1] !== state.codec) {
+      /* The receiver repacks; its next stream generation arrives in this packing. */
+      if (lastError !== 'repack ' + choice[1]) { lastError = 'repack ' + choice[1]; log(name + ': asking the receiver for ' + type); }
+      post('/audio/variant/' + choice[2]); schedule(400); return;
+    }
     mime = type; generation = state.generation; checkAt = Date.now() + 5000;
     /* Start half a second behind the newest fragment: low delay, no underrun. */
     next = Math.max(state.start, state.latest - 1);
@@ -124,13 +143,17 @@
   }
   global.AirTizenAudioStream = {
     /* The MSE type this TV plays for "ac3" or "dts", or ''. */
-    supported: pick,
+    supported: function (codec) { var choice = pick(codec); return choice ? choice[0] : ''; },
     start: function () {
       if (!stopped) return;
       stopped = false;
       if (!audio) {
         audio = document.getElementById('bitstream-audio');
-        audio.addEventListener('playing', function () { if (!active && generation !== -1) { active = true; lastError = ''; step('playing (' + mime + ')'); } });
+        audio.addEventListener('playing', function () {
+          if (active || generation === -1) return;
+          active = true; lastError = ''; step('playing (' + mime + ')');
+          try { global.localStorage.setItem(KEY, mime); } catch (ignore) {}
+        });
         audio.addEventListener('error', function () {
           if (generation === -1) return;
           /* Never played with this type: try the next candidate. */

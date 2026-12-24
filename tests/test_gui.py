@@ -71,11 +71,14 @@ class GUI(unittest.TestCase):
     def test_bitstream_stream_feeds_media_player(self):
         """Dolby Digital: the page appends the init segment, then fragments from
         half a second behind the live edge, and restarts on a new generation."""
-        state = {'available': True, 'generation': 3, 'start': 1, 'latest': 5, 'codec': 'ac3'}
+        state = {'available': True, 'generation': 3, 'start': 1, 'latest': 5, 'codec': 'ac3'}; variants = []
         def serve(route):
             path = route.request.url.split('45110', 1)[1]
             headers = {'Access-Control-Allow-Origin': '*', 'Access-Control-Expose-Headers': 'X-AirTizen-Generation', 'X-AirTizen-Generation': str(state['generation'])}
-            if path == '/audio/state': route.fulfill(status=200, headers=headers, content_type='application/json', body=json.dumps(state))
+            if path.startswith('/audio/variant/'):  # the receiver repacks: a new generation in that packing
+                variants.append(path[-1]); state.update(codec={'0':'ac3','1':'ac3-mp4a','2':'eac3'}[path[-1]], generation=state['generation']+1, start=1, latest=1)
+                route.fulfill(status=200, headers=headers, content_type='application/json', body='{"ok":true}')
+            elif path == '/audio/state': route.fulfill(status=200, headers=headers, content_type='application/json', body=json.dumps(state))
             elif path == '/audio/init/%d' % state['generation']: route.fulfill(status=200, headers=headers, body='INIT%d' % state['generation'])
             elif path.startswith('/audio/segment/%d/' % state['generation']) and int(path.rsplit('/', 1)[1]) <= state['latest']: route.fulfill(status=200, headers=headers, body='SEG' + path.rsplit('/', 1)[1])
             else: route.fulfill(status=404, headers=headers, body='{}')
@@ -113,6 +116,13 @@ class GUI(unittest.TestCase):
             time.sleep(.1)
         self.assertEqual(appended(), 'audio/mp4; codecs="ac-3",INIT3,SEG4,SEG5,SEG6,audio/mp4; codecs="ac-3",INIT4,SEG1,SEG2')
         self.assertEqual(self.ui.evaluate('AirTizenAudioStream.supported("dts")'), '')
+        # A TV that plays only E-AC-3: the page asks for that packing and plays the new stream.
+        self.ui.evaluate("""() => { MediaSource.isTypeSupported = function (t) { return t === 'audio/mp4; codecs="ec-3"'; }; appended.length = 0; }""")
+        state.update(generation=5, start=1, latest=1)
+        for _ in range(60):
+            if appended().endswith('INIT6,SEG1'): break
+            time.sleep(.1)
+        self.assertEqual((variants, appended()), (['2'], 'audio/mp4; codecs="ec-3",INIT6,SEG1'))
         self.ui.evaluate('AirTizenAudioStream.stop()')
 
     def test_audio_codec_needs_second_ok(self):

@@ -18,6 +18,8 @@ const char *airtizen_bitstream_name(void);
  * crossover, 40..250 Hz (4th-order Linkwitz-Riley). Defaults 12 ms, 120 Hz.
  * Applied while playing. 0, or -1 when out of range. */
 int airtizen_bitstream_tune(int delay_us, int crossover_hz);
+/* Dolby Digital packing: 0 'ac-3', 1 AC-3 in 'mp4a', 2 E-AC-3. 0, or -1. */
+int airtizen_bitstream_variant(int variant);
 void airtizen_bitstream_tuning(int *delay_us, int *crossover_hz);
 /* Nonzero when a bitstream format is selected. */
 int airtizen_bitstream_wanted(void);
