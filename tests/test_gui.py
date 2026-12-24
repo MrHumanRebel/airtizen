@@ -153,6 +153,23 @@ class GUI(unittest.TestCase):
             if (audio()['rearDelayUs'], audio()['crossoverHz']) == (13411, 90): break
             time.sleep(.1)
         self.assertEqual((audio()['rearDelayUs'], audio()['crossoverHz']), (13411, 90))
+        # Crossover 60-120 Hz; the button stays usable at the end, so the TV remote keeps its place.
+        for _ in range(5): self.ui.locator('#crossover-down').click()
+        expect(self.ui.locator('#crossover-value')).to_have_text('Crossover: 60 Hz')
+        expect(self.ui.locator('#crossover-down')).to_be_enabled()
+        for _ in range(8): self.ui.locator('#crossover-up').click()
+        expect(self.ui.locator('#crossover-value')).to_have_text('Crossover: 120 Hz')
+        # Speaker levels: 0.5 dB steps, -12 to +6 dB, each pair on its own.
+        self.ui.locator('#front-level-down').click()
+        expect(self.ui.locator('#front-level-value')).to_have_text('Front level: −0.5 dB')
+        for _ in range(3): self.ui.locator('#rear-level-up').click()
+        expect(self.ui.locator('#rear-level-value')).to_have_text('Rear level: +1.5 dB')
+        for _ in range(13): self.ui.locator('#sub-level-up').click()
+        expect(self.ui.locator('#sub-level-value')).to_have_text('Sub level: +6.0 dB')
+        for _ in range(30):
+            if audio()['levels'] == [-5, 15, 60]: break
+            time.sleep(.1)
+        self.assertEqual((audio()['levels'], audio()['crossoverHz']), ([-5, 15, 60], 120))
         # Time alignment: fronts and sub delayed, the rears counted from the fronts, polarity per rear and sub.
         self.ui.locator('#delay-unit').click()
         expect(self.ui.locator('#delay-unit')).to_have_text('Step: 0.1 ms')
@@ -299,7 +316,7 @@ class GUI(unittest.TestCase):
         expect(self.ui.locator('#theme-dark')).to_have_attribute('aria-pressed','true')
         phone.locator('#close').click()
         phone.locator('#tile-codec-panel').click()
-        expect(phone.locator('#controls .row.stepper')).to_have_count(5)  # front, sub and rear delay, crossover, test frequency: − and +
+        expect(phone.locator('#controls .row.stepper')).to_have_count(8)  # front, sub and rear delay, three levels, crossover, test frequency: − and +
         expect(phone.locator('#controls .row[aria-label^="Sub polarity"]')).to_have_count(1)
         phone.screenshot(path='/tmp/claude-1000/-home-g14-airtizen/d68fa318-bcff-4820-95a3-ae07006c6ac2/scratchpad/phone-codec.png')
         phone.locator('#close').click()
@@ -429,8 +446,11 @@ class GUI(unittest.TestCase):
             box=self.ui.locator(selector).bounding_box(); self.assertLessEqual(box['y']+box['height'],1080,selector)
         self.ui.locator('#snapcast-toggle').click()
         expect(self.ui.locator('#snapcast-toggle')).to_have_text('Snapcast multiroom: Off')
-        with urllib.request.urlopen('http://127.0.0.1:45110/snapcast') as response:
-            self.assertEqual(json.load(response)['state'],'off')
+        for _ in range(30):  # the client thread may still be ending its last attempt
+            with urllib.request.urlopen('http://127.0.0.1:45110/snapcast') as response: state=json.load(response)['state']
+            if state=='off': break
+            time.sleep(.1)
+        self.assertEqual(state,'off')
 
     def test_govee_code_loads_only_when_turned_on(self):
         self.assertFalse(self.ui.evaluate("!!window.AirTizenLights || !!document.querySelector('script[src*=lights]')"))

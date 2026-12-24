@@ -83,7 +83,7 @@ static void run(const char *name, const char *format, unsigned rate) {
     airtizen_bitstream_reset();
     { unsigned g; unsigned long long a, b; char m[48]; assert(!airtizen_bitstream_stream(&g, &a, &b, m, sizeof(m))); }
 }
-/* <format> <channels> <Hz> <file>: 3 s of a test signal, for test_channels.py to decode. */
+/* <format> <channels> <Hz> <file> [<front> <rear> <sub> level]: 3 s of a test signal, for test_channels.py to decode. */
 static int write_route(char **argv) {
     static int16_t pcm[480 * 2]; int channels = atoi(argv[2]), i, k; long t = 0; double hz = atof(argv[3]);
     unsigned g; unsigned long long seq, last; char mime[48]; uint8_t *data; size_t size; FILE *out = fopen(argv[4], "wb");
@@ -100,7 +100,9 @@ static int write_route(char **argv) {
 }
 int main(int argc, char **argv) {
     static int16_t one[4];
-    if (argc == 5) return write_route(argv);
+    if (argc == 8) assert(!airtizen_bitstream_levels(atoi(argv[5]), atoi(argv[6]), atoi(argv[7])));
+    if (argc == 5 || argc == 8) return write_route(argv);
+    assert(airtizen_bitstream_levels(-121, 0, 0) == -1 && airtizen_bitstream_levels(0, 61, 0) == -1 && airtizen_bitstream_levels(0, 0, 61) == -1);
     dump_dir = argc > 1 ? argv[1] : NULL;
     assert(airtizen_bitstream_set("ac3-7.1") == -1 && airtizen_bitstream_set(NULL) == -1);
     assert(!airtizen_bitstream_set("pcm") && !airtizen_bitstream_wanted() && !strcmp(airtizen_bitstream_name(), "pcm"));
@@ -119,7 +121,7 @@ int main(int argc, char **argv) {
     {
         int d, x;
         assert(airtizen_bitstream_tune(-1, 120) == -1 && airtizen_bitstream_tune(40001, 120) == -1);
-        assert(airtizen_bitstream_tune(0, 39) == -1 && airtizen_bitstream_tune(0, 251) == -1);
+        assert(airtizen_bitstream_tune(0, 59) == -1 && airtizen_bitstream_tune(0, 121) == -1);
         airtizen_bitstream_tuning(&d, &x); assert(d == 12000 && x == 120);
         assert(!airtizen_bitstream_tune(40000, 80)); airtizen_bitstream_tuning(&d, &x); assert(d == 40000 && x == 80);
         run("ac3-4.1", "ac3", 44100); /* longest delay, low crossover: still a valid stream */

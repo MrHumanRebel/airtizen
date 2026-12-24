@@ -10,11 +10,11 @@ SPEAKERS = {1: 0, 2: 1, 4: 3, 8: 4, 16: 5}  # test channel bit: 5.1 position
 
 @unittest.skipUnless(shutil.which('ffmpeg'), 'needs ffmpeg')
 class Channels(unittest.TestCase):
-    def tone(self, fmt, bits, hz):
+    def tone(self, fmt, bits, hz, levels=()):
         """Each channel's amplitude and phase at hz, 1.0 = the test level."""
         with tempfile.TemporaryDirectory() as folder:
             path = str(Path(folder) / 'a.mp4')
-            subprocess.run([BINARY, fmt, str(bits), str(hz), path], check=True)
+            subprocess.run([BINARY, fmt, str(bits), str(hz), path, *map(str, levels)], check=True)
             raw = array.array('f', subprocess.run(['ffmpeg', '-v', 'error', '-i', path, '-f', 'f32le', '-'], capture_output=True, check=True).stdout)
         count = 3 if fmt == 'ac3-2.1' else 6
         out = []
@@ -42,5 +42,15 @@ class Channels(unittest.TestCase):
             level = 20 * math.log10(abs(got[0] + got[1] + got[3] * math.sqrt(10)) / (2 if bits == 7 else 1))  # the decoder's +10 dB
             self.assertLess(abs(level), 1.5, (fmt, bits, hz, level))
         with ThreadPoolExecutor(4) as pool: list(pool.map(check, [(f, b, h) for f in ('ac3-4.1', 'dts-4.1') for b in (5, 7) for h in (30, 60, 90, 120, 180, 300)]))
+
+    def test_speaker_levels(self):
+        def check(job):
+            fmt, levels, expected = job
+            for bit, hz, want in ((1, 1000, expected[0]), (2, 1000, expected[0]), (16, 1000, expected[1]), (4, 40, expected[2])):
+                flat, got = (abs(self.tone(fmt, bit, hz, l)[SPEAKERS[bit]]) for l in ((0, 0, 0), levels))
+                self.assertAlmostEqual(20 * math.log10(got / flat), want, delta=.2, msg=(fmt, levels, bit))
+        # Fronts above 0 lower the others instead: the same balance, no clipping.
+        cases = [((-60, 30, 60), (-6, 3, 6)), ((40, 0, -30), (0, -4, -7))]
+        with ThreadPoolExecutor(4) as pool: list(pool.map(check, [(f, *c) for f in ('ac3-4.1', 'dts-4.1') for c in cases]))
 
 if __name__ == '__main__': unittest.main()

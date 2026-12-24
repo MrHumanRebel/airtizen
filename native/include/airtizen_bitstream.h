@@ -15,7 +15,7 @@ extern "C" {
 int airtizen_bitstream_set(const char *name);
 const char *airtizen_bitstream_name(void);
 /* 4.1 rear delay, 0..40000 us (the right rear 3 ms more), and the LFE
- * crossover, 40..250 Hz (4th-order Linkwitz-Riley). Defaults 12 ms, 120 Hz.
+ * crossover, 60..120 Hz (4th-order Linkwitz-Riley). Defaults 12 ms, 120 Hz.
  * Applied while playing. 0, or -1 when out of range. */
 int airtizen_bitstream_tune(int delay_us, int crossover_hz);
 /* Dolby Digital packing: 0 'ac-3', 1 AC-3 in 'mp4a', 2 E-AC-3. 0, or -1. */
@@ -26,9 +26,14 @@ void airtizen_bitstream_tuning(int *delay_us, int *crossover_hz);
  * the fronts (front + rear). flags: 1 rear polarity inverted, 2 subwoofer
  * polarity inverted. Defaults 0. Applied while playing. 0, or -1. */
 int airtizen_bitstream_align(int front_us, int sub_us, int flags);
+/* Speaker levels in tenths of a dB, -120..60 each, on top of the volume,
+ * which moves them all: front pair, rear pair, subwoofer. Defaults 0. Fronts
+ * above 0 lower the others instead. Applied while playing. 0, or -1. */
+int airtizen_bitstream_levels(int front, int rear, int sub);
+void airtizen_bitstream_get_levels(int levels[3]);
 /* Audio thread, before each process call: 0 the normal upmix; else a test
  * signal (the left input) only to these channels (1 FL, 2 FR, 4 LFE, 8 RL,
- * 16 RR), through the crossover, alignment and polarity music gets. */
+ * 16 RR), through the crossover, alignment, polarity and levels music gets. */
 void airtizen_bitstream_route(int channels);
 void airtizen_bitstream_alignment(int *front_us, int *sub_us, int *flags);
 /* Nonzero when a bitstream format is selected. */

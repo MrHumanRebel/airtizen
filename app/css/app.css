@@ -478,6 +478,8 @@ body.menu-open #shell *, body.menu-open #shell *:before, body.menu-open #shell *
 #phone-pair { display:table; width:100%; margin-top:10px; }
 #phone-qr { display:table-cell; width:380px; height:380px; border-radius:18px; vertical-align:top; }
 #phone-pair.off #phone-qr { visibility:hidden; }
+#codec-panel #channels-21 { margin-left:40px; }
+#front-level-value, #rear-level-value, #sub-level-value, #crossover-value { min-width:278px; }
 #phone-code { font-size:40px; font-weight:700; letter-spacing:6px; margin-left:10px; font-variant-numeric:tabular-nums; vertical-align:-4px; }
 #phone-copy { display:table-cell; vertical-align:top; padding-left:48px; }
 #phone-url { display:block; margin:18px 0 26px; font-size:26px; font-weight:600; word-break:break-all; }

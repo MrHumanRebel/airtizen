@@ -254,38 +254,45 @@
   <section id="codec-panel" class="panel wide hidden" role="dialog" aria-labelledby="codec-title">
     <h2 id="codec-title">Audio output</h2>
     <p class="muted">For a Dolby Digital or DTS decoder on the TV's optical or HDMI ARC output, for example a Logitech Z906. Music only: screen mirroring, video and photos stay as they are.</p>
-    <h3>Codec</h3>
+    <h3>Codec and channels</h3>
     <div class="choices">
       <button id="codec-pcm" data-action="codec" data-codec="pcm" aria-pressed="true">PCM</button>
       <button id="codec-ac3" data-action="codec" data-codec="ac3" aria-pressed="false">Dolby Digital</button>
       <button id="codec-dts" data-action="codec" data-codec="dts" aria-pressed="false">DTS</button>
-    </div>
-    <h3>Channels</h3>
-    <div class="choices">
       <button id="channels-21" data-action="channels" data-channels="2.1" aria-pressed="true">2.1</button>
       <button id="channels-41" data-action="channels" data-channels="4.1" aria-pressed="false">4.1</button>
     </div>
-    <h3>Time alignment</h3>
+    <h3>Speaker levels and time alignment</h3>
     <div class="choices">
+      <button id="front-level-down" data-action="front-level-down" data-tune="front-level" aria-label="Lower front level" disabled>−</button>
+      <button id="front-level-value" data-tune="front-level" disabled>Front level: 0.0 dB</button>
+      <button id="front-level-up" data-action="front-level-up" data-tune="front-level" aria-label="Higher front level" disabled>+</button>
       <button id="front-down" data-action="front-down" data-tune="front" aria-label="Less front delay" disabled>−</button>
       <button id="front-value" data-action="delay-unit" data-tune="front" disabled>Front delay: 0.0 ms · 0.00 m</button>
       <button id="front-up" data-action="front-up" data-tune="front" aria-label="More front delay" disabled>+</button>
-      <button id="sub-down" data-action="sub-down" data-tune="sub" aria-label="Less subwoofer delay" disabled>−</button>
-      <button id="sub-value" data-action="delay-unit" data-tune="sub" disabled>Sub delay: 0.0 ms · 0.00 m</button>
-      <button id="sub-up" data-action="sub-up" data-tune="sub" aria-label="More subwoofer delay" disabled>+</button>
     </div>
     <div class="choices">
+      <button id="rear-level-down" data-action="rear-level-down" data-tune="rear-level" aria-label="Lower rear level" disabled>−</button>
+      <button id="rear-level-value" data-tune="rear-level" disabled>Rear level: 0.0 dB</button>
+      <button id="rear-level-up" data-action="rear-level-up" data-tune="rear-level" aria-label="Higher rear level" disabled>+</button>
       <button id="delay-down" data-action="delay-down" data-tune="delay" aria-label="Shorter rear delay" disabled>−</button>
       <button id="delay-value" data-action="delay-unit" data-tune="delay" disabled>Rear delay: 12.0 ms · 4.12 m</button>
       <button id="delay-up" data-action="delay-up" data-tune="delay" aria-label="Longer rear delay" disabled>+</button>
-      <button id="delay-unit" data-action="delay-unit" data-tune="delay" disabled>Step: 1 ms</button>
-      <button id="rear-polarity" data-action="rear-polarity" aria-pressed="false" disabled>Rear polarity: Normal</button>
     </div>
-    <h3>Subwoofer</h3>
+    <div class="choices">
+      <button id="sub-level-down" data-action="sub-level-down" data-tune="sub-level" aria-label="Lower subwoofer level" disabled>−</button>
+      <button id="sub-level-value" data-tune="sub-level" disabled>Sub level: 0.0 dB</button>
+      <button id="sub-level-up" data-action="sub-level-up" data-tune="sub-level" aria-label="Higher subwoofer level" disabled>+</button>
+      <button id="sub-down" data-action="sub-down" data-tune="sub" aria-label="Less subwoofer delay" disabled>−</button>
+      <button id="sub-value" data-action="delay-unit" data-tune="sub" disabled>Sub delay: 0.0 ms · 0.00 m</button>
+      <button id="sub-up" data-action="sub-up" data-tune="sub" aria-label="More subwoofer delay" disabled>+</button>
+      <button id="delay-unit" data-action="delay-unit" data-tune="delay" disabled>Step: 1 ms</button>
+    </div>
     <div class="choices">
       <button id="crossover-down" data-action="crossover-down" data-tune="crossover" aria-label="Lower crossover" disabled>−</button>
       <button id="crossover-value" data-tune="crossover" disabled>Crossover: 120 Hz</button>
       <button id="crossover-up" data-action="crossover-up" data-tune="crossover" aria-label="Higher crossover" disabled>+</button>
+      <button id="rear-polarity" data-action="rear-polarity" aria-pressed="false" disabled>Rear polarity: Normal</button>
       <button id="sub-polarity" data-action="sub-polarity" aria-pressed="false" disabled>Sub polarity: Normal</button>
     </div>
     <h3>Test signal</h3>
@@ -307,7 +314,7 @@
     </div>
     <p id="test-note" class="muted">−20 dBFS RMS, without EQ: turn the volume down before you start. Each speaker on its own for level and distance, or two together (front and subwoofer at the crossover frequency) to hear when they are in phase: the bass is fullest. For one speaker alone use 250 Hz or higher: below the crossover its sound belongs to the subwoofer, and small-speaker systems such as the Z906 play it there. It stops when you leave this menu, after 10 minutes, or when AirPlay plays.</p>
     <p id="codec-state" class="muted">Output: PCM stereo, as the TV plays it.</p>
-    <p class="muted">On the TV: Sound Output to Optical or HDMI ARC, Digital Output Audio Format to Dolby Digital (DTS for DTS) or Auto. The TV's media player sends the bitstream on; the decoder's Dolby or DTS light shows when it works. Music then plays about half a second later. 4.1 adds rear ambience from the stereo difference; the right rear plays 3 ms after the left. Time alignment: delay the speakers nearer to you so every sound arrives together; the rear delay counts from the fronts (Front 3 ms and Rear 4 ms: the rears play 7 ms late). Polarity turns the rears or the subwoofer upside down, for the setting where the bass is fullest at your seat.</p>
+    <p class="muted">On the TV: Sound Output to Optical or HDMI ARC, Digital Output Audio Format to Dolby Digital (DTS for DTS) or Auto. The TV's media player sends the bitstream on; the decoder's Dolby or DTS light shows when it works. Music then plays about half a second later. 4.1 adds rear ambience from the stereo difference; the right rear plays 3 ms after the left. Time alignment: delay the speakers nearer to you so every sound arrives together; the rear delay counts from the fronts (Front 3 ms and Rear 4 ms: the rears play 7 ms late). Speaker levels set the balance; the volume moves them all together. Polarity turns the rears or the subwoofer upside down, for the setting where the bass is fullest at your seat.</p>
   </section>
 
   <section id="lights-panel" class="panel hidden" role="dialog" aria-labelledby="lights-title">
