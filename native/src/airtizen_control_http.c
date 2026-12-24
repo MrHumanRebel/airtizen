@@ -136,6 +136,14 @@ static void handle_client(int fd, int lan) {
             if(n)respond_bytes(fd,"200 OK","text/html; charset=utf-8",page,n,0);else respond(fd,"404 Not Found","{\"ok\":false}");
             free(page);return;
         }
+        if(!strcmp(method,"POST") && !strncmp(path,"/phone/login/",13)){
+            /* A computer: the code the TV shows, for the pairing token. */
+            char token[33], json[96]; int wait_s, rc = airtizen_phone_login(path + 13, token, sizeof(token), &wait_s);
+            if (!rc) { snprintf(json, sizeof(json), "{\"ok\":true,\"token\":\"%s\"}", token); respond(fd, "200 OK", json); memset(json, 0, sizeof(json)); }
+            else if (rc == -2) { snprintf(json, sizeof(json), "{\"ok\":false,\"error\":\"try_later\",\"seconds\":%d}", wait_s); respond(fd, "429 Too Many Requests", json); }
+            else respond(fd, "403 Forbidden", "{\"ok\":false,\"error\":\"wrong_code\"}");
+            memset(token, 0, sizeof(token)); return;
+        }
         if(key && !strncmp(path,"/artwork/",9)){remote_ok=airtizen_phone_token_ok(key+5);*key=0;}
         if(!((!strcmp(method,"GET") && (!strcmp(path,"/status") || !strcmp(path,"/status?lite=1") || !strcmp(path,"/phone/ui") || !strncmp(path,"/artwork/",9)))
              || (!strcmp(method,"POST") && (!strncmp(path,"/phone/click/",13) || !strncmp(path,"/remote/",8))))){
@@ -280,7 +288,8 @@ static void handle_client(int fd, int lan) {
             /* The HTTPS front: on with the first token, with a certificate for the address now. */
             if (!strcmp(path + 13, "0")) airtizen_tls_stop(); /* phone remote off: nothing listens on the LAN */
             else if (g_lan_fd >= 0) airtizen_tls_start((unsigned short)(g_port + 1), (unsigned short)(g_port + 2));
-            snprintf(out, sizeof(out), "{\"ok\":true,\"address\":\"%s\",\"port\":%d,\"lan\":%s,\"scheme\":\"https\"}", ip, g_port + 1, airtizen_tls_running() ? "true" : "false");
+            { char code[7]; airtizen_phone_code(code, sizeof(code));
+              snprintf(out, sizeof(out), "{\"ok\":true,\"address\":\"%s\",\"port\":%d,\"lan\":%s,\"scheme\":\"https\",\"code\":\"%s\"}", ip, g_port + 1, airtizen_tls_running() ? "true" : "false", code); }
             respond(fd, "200 OK", out);
         } else if (!strcmp(method, "POST") && !strcmp(path, "/phone/tls")) {
             /* The CA the TV page keeps (or none yet): back comes the one to keep. */

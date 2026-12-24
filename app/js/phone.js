@@ -7,7 +7,7 @@
   /* Panels a phone controls; np-controls is the Now Playing transport. */
   var PANELS = ['np-controls', 'eq-panel', 'codec-panel', 'lights-panel', 'receiver-panel', 'protocols-panel', 'settings-overlay'];
   var SKIP = /^(panel|rename|snapcast-save|mqtt-save|phone|phone-new|start|stop)$/;
-  var on = false, token = '', sentUi = '', pollTimer = null, retryTimer = null, pageSent = false, onChange = null;
+  var on = false, token = '', sentUi = '', pollTimer = null, retryTimer = null, pageSent = false, onChange = null, last = null;
 
   function $(id) { return document.getElementById(id); }
   function request(method, path, body, cb) {
@@ -88,6 +88,8 @@
     request('GET', '/phone/pending', null, function (res) {
       var i;
       if (res && res.clicks) for (i = 0; i < res.clicks.length; i++) press(res.clicks[i]);
+      /* A new sign-in code (too many wrong ones replace it): shown at once. */
+      if (res && last && last.url && typeof res.code === 'string' && res.code !== last.code) { last.code = res.code; report(last); }
       /* Reading every control costs the TV's one page thread (which also feeds
        * Dolby/DTS): only while a phone looks, or once so the first look finds it. */
       if (!sentUi || (res && (res.active || res.clicks.length))) {
@@ -107,7 +109,7 @@
     };
     xhr.send(null);
   }
-  function report(state) { if (onChange) onChange(state); }
+  function report(state) { last = state; if (onChange) onChange(state); }
   function enable() {
     clearTimeout(retryTimer); clearTimeout(pollTimer);
     if (!token) token = newToken();
@@ -128,7 +130,7 @@
       var finish = function () {
         sentUi = ''; tick();
         var origin = (res.scheme || 'http') + '://' + res.address + ':' + res.port;
-        report({ on: true, lan: res.lan, base: origin + '/phone', url: origin + '/phone#' + token, ca: 'http://' + res.address + ':' + res.port + '/ca.crt' });
+        report({ on: true, lan: res.lan, base: origin + '/phone', url: origin + '/phone#' + token, code: res.code || '', ca: 'http://' + res.address + ':' + res.port + '/ca.crt' });
       };
       if (pageSent) finish(); else sendPage(function () { finish(); });
     });

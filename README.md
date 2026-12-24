@@ -53,7 +53,7 @@ Send each coin only on the network listed next to it.
 - **WLED light** (optional): the same album colours on a WLED strip, found by mDNS and driven by WLED's realtime UDP protocol; WLED returns to its own effect two seconds after AirTizen stops. Off by default.
 - **DLNA / UPnP renderer**: Android and Windows can cast to AirTizen too: BubbleUPnP and other DLNA apps, or **Cast to Device** in Windows Explorer and Media Player. Videos and music are played by the TV's media player, as AirPlay video is; photos are not shown.
 - **Snapcast multiroom**: AirTizen joins a Snapcast server as a client and plays in sync with the other rooms, through the EQ and the Dolby Digital / DTS output like AirPlay music. Home Assistant's Snapcast integration (and Music Assistant) controls its volume, mute and group like any other room. FLAC and 16-bit PCM streams.
-- **AirTizen Remote**: scan the QR code on the TV with an iPhone or Android phone and control the equalizer, output, lighting, receiver and settings from the phone's browser. Only phones that scanned the code get in. Off by default.
+- **AirTizen Remote**: scan the QR code on the TV with an iPhone or Android phone, or sign in on a computer's browser with the 6-digit code the TV shows, and control the equalizer, output, lighting, receiver and settings. Any number of phones and computers at once; only those that scanned or signed in get in. Off by default.
 - **One sender at a time.** A new device takes over cleanly. Skipping tracks keeps the connection.
 - **Remote-first UI.** Arrows, OK and Back reach every control. A pointer or mouse works too.
 - **Light on old TVs.** Nothing is logged unless Developer mode is on. If the receiver crashes or stops responding, the app restarts itself.
@@ -88,7 +88,7 @@ Dark and Light appearance; the menu blurs the screen behind it.
 | **Menu** | **Settings** |
 | <img src="docs/screenshots/menu.jpg" alt="Sidebar menu" width="440"> | <img src="docs/screenshots/settings.jpg" alt="Settings with style and appearance" width="440"> |
 | **Phone remote** | **Receiver** |
-| <img src="docs/screenshots/phone-remote.jpg" alt="Phone remote pairing with a QR code" width="440"> | <img src="docs/screenshots/receiver.jpg" alt="Receiver: AirPlay name, track change and iPad screen fit" width="440"> |
+| <img src="docs/screenshots/phone-remote.jpg" alt="Phone remote pairing: QR code and 6-digit sign-in code" width="440"> | <img src="docs/screenshots/receiver.jpg" alt="Receiver: AirPlay name, track change and iPad screen fit" width="440"> |
 | **Equalizer (graphic)** | **Equalizer (parametric)** |
 | <img src="docs/screenshots/equalizer.jpg" alt="32-band graphic equalizer" width="440"> | <img src="docs/screenshots/equalizer-parametric.jpg" alt="Parametric equalizer with three points" width="440"> |
 | **Audio output** | |
@@ -228,7 +228,7 @@ AirTizen then appears under **Apps**. You can move it to the home bar.
 
 **Protocols:** **Menu → Protocols** turns DLNA / UPnP, Snapcast and the phone remote on or off one by one. A protocol that is off is not started, so it uses no memory or network. AirPlay is the receiver itself: stop it in **Receiver**.
 
-**AirTizen Remote:** **Menu → Phone remote → Phone remote: On**, then scan the QR code with the phone's camera. The phone must be on the same network. It presses the same buttons as the TV remote, so every setting stays in sync. **New code** disconnects phones that scanned the old one; **Off** closes the phone port's access.
+**AirTizen Remote:** **Menu → Phone remote → Phone remote: On**, then scan the QR code with the phone's camera. On a computer, open the address the TV shows and enter the 6-digit code. The code changes each time AirTizen starts; five wrong codes lock sign-in for 30 seconds, and after twenty the TV shows a new code. The phone or computer must be on the same network. It presses the same buttons as the TV remote, so every setting stays in sync. **New code** signs out every phone and computer; **Off** closes the phone port's access.
 
 **Diagnostics:** **Settings → Developer mode** shows receiver logs, protocol state, audio gaps and mirroring latency. With Developer mode off, nothing is logged. The log of the previous run is kept, so a freeze can be read after a restart.
 

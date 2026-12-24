@@ -123,7 +123,20 @@
   #trust a { color:#fff; font-weight:600; text-decoration:none; }
   #trust span { flex:1; }
   #trust button { flex:none; width:30px; height:30px; border:0; border-radius:50%; background:rgba(255,255,255,.12); color:#fff; font-size:16px; line-height:1; }
-  #message { margin:28vh 24px 0; padding:26px; border-radius:28px; text-align:center; color:var(--soft); line-height:1.5; display:none; }
+  /* Sign-in with the TV's 6-digit code, for a computer that cannot scan the QR code. */
+  #login { display:none; margin:18vh 8px 0; padding:30px 26px 26px; border-radius:30px; text-align:center; animation:rise .7s var(--ease) both; }
+  #login h2 { margin:0 0 8px; font-size:24px; font-weight:700; letter-spacing:-.3px; }
+  #login p { margin:0 0 22px; color:var(--soft); line-height:1.45; font-size:15px; }
+  #code { display:block; box-sizing:border-box; width:100%; max-width:300px; margin:0 auto; height:64px; padding:0 0 0 .55em; border:0; border-radius:18px; outline:none; color:#fff;
+    background:rgba(0,0,0,.28); box-shadow:inset 0 0 0 1px rgba(255,255,255,.12); font:600 34px/64px ui-monospace, "SF Mono", Menlo, Consolas, monospace; letter-spacing:.55em; text-align:center; -webkit-user-select:text; user-select:text; transition:box-shadow .2s; }
+  #code:focus { box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.5); }
+  #code::placeholder { color:rgba(255,255,255,.18); }
+  #login.shake #code { animation:shake .42s var(--ease); }
+  @keyframes shake { 20%,60% { transform:translateX(-7px); } 40%,80% { transform:translateX(7px); } }
+  #sign-in { display:block; width:100%; max-width:300px; height:50px; margin:16px auto 0; border:0; border-radius:25px; color:#1d1d1f; background:#fff; font:600 17px -apple-system, BlinkMacSystemFont, sans-serif; cursor:pointer; transition:opacity .2s, transform .4s var(--spring); }
+  #sign-in:disabled { opacity:.35; cursor:default; }
+  #sign-in:not(:disabled):active { transform:scale(.97); }
+  #login-error { min-height:20px; margin:14px 0 0; font-size:14px; color:var(--soft); }
   @media (prefers-reduced-motion: reduce) { *, *:before, *:after { animation:none !important; transition:none !important; } }
 </style>
 </head>
@@ -131,7 +144,13 @@
 <div id="bg"><div id="mesh"></div><div id="backdrop"></div></div>
 <main>
   <header><b>Remote</b><div id="tv" class="glass"><i></i><span id="tv-name">Connecting…</span></div></header>
-  <p id="message" class="glass"></p>
+  <form id="login" class="glass" autocomplete="off">
+    <h2>Sign in</h2>
+    <p>Enter the 6-digit code shown on the TV in Menu → Phone remote.</p>
+    <input id="code" inputmode="numeric" pattern="[0-9]*" maxlength="7" autocomplete="one-time-code" placeholder="000000" aria-label="6-digit code" spellcheck="false">
+    <button id="sign-in" type="submit" disabled>Sign in</button>
+    <div id="login-error" role="status"></div>
+  </form>
   <div id="trust" class="glass"><span>Encrypted with this TV's own certificate. <a id="trust-link" href="#">Install it once</a> and the phone stops warning.</span><button id="trust-close" aria-label="Hide">✕</button></div>
   <div id="main">
     <section id="now" class="glass">
@@ -178,13 +197,48 @@
     xhr.setRequestHeader('X-AirTizen-Remote', token);
     xhr.onreadystatechange = function () {
       if (xhr.readyState !== 4) return;
-      if (xhr.status === 401) { fail('Pairing expired. Scan the QR code on the TV again (Menu → Phone remote).'); return; }
+      if (xhr.status === 401) { login('This remote was signed out: the TV has a new code.'); return; }
       var data = null; try { data = JSON.parse(xhr.responseText); } catch (ignore) {}
       if (cb) cb(xhr.status === 200 ? data : null);
     };
     xhr.send(null);
   }
-  function fail(text) { $('message').textContent = text; $('message').style.display = 'block'; $('main').style.display = 'none'; $('tv').className = 'glass'; $('tv-name').textContent = 'Not paired'; }
+  /* No pairing yet, or a new code on the TV: scan the QR code, or sign in with the 6 digits. */
+  var refreshTimer = null;
+  function login(note) {
+    token = ''; try { localStorage.removeItem(KEY); } catch (ignore) {}
+    clearInterval(refreshTimer); refreshTimer = null;
+    $('main').style.display = 'none'; $('tv').className = 'glass'; $('tv-name').textContent = 'Not signed in';
+    $('login').style.display = 'block'; $('login-error').textContent = note || '';
+    setTimeout(function () { $('code').focus(); }, 50);
+  }
+  function digits() { return $('code').value.replace(/\D/g, '').slice(0, 6); }
+  $('code').oninput = function () { var d = digits(); if ($('code').value !== d) $('code').value = d; $('sign-in').disabled = d.length !== 6; if (d.length === 6) $('login').onsubmit(); };
+  $('login').onsubmit = function (e) {
+    var d = digits(), xhr;
+    if (e) e.preventDefault();
+    if (d.length !== 6 || $('sign-in').getAttribute('data-busy')) return false;
+    $('sign-in').setAttribute('data-busy', '1'); $('sign-in').disabled = true; $('login-error').textContent = '';
+    xhr = new XMLHttpRequest();
+    xhr.open('POST', '/phone/login/' + d, true); xhr.timeout = 6000;
+    xhr.onreadystatechange = function () {
+      var data = null;
+      if (xhr.readyState !== 4) return;
+      $('sign-in').removeAttribute('data-busy');
+      try { data = JSON.parse(xhr.responseText); } catch (ignore) {}
+      if (xhr.status === 200 && data && /^[0-9a-f]{32}$/.test(data.token)) {
+        token = data.token; try { localStorage.setItem(KEY, token); } catch (ignore2) {}
+        $('login').style.display = 'none'; $('main').style.display = ''; $('code').value = '';
+        connect(); return;
+      }
+      $('login').className = 'glass'; void $('login').offsetWidth; $('login').className = 'glass shake';
+      $('login-error').textContent = xhr.status === 429 ? 'Too many tries. Wait ' + ((data && data.seconds) || 30) + ' seconds.' : xhr.status === 403 ? 'Wrong code. Check the TV and try again.' : 'The TV did not answer. Check that it is on.';
+      $('code').value = ''; $('code').focus();
+    };
+    xhr.send(null);
+    return false;
+  };
+  function connect() { refresh(); refreshTimer = setInterval(refresh, 1200); }
   function panel(id) { var k; if (!ui) return null; for (k = 0; k < ui.panels.length; k++) if (ui.panels[k].id === id) return ui.panels[k]; return null; }
   function press(id) { call('POST', '/phone/click/' + id, function () { setTimeout(refresh, 450); }); }
   /* "Loudness: Auto" -> name and value; On/Off values become switches. */
@@ -431,8 +485,8 @@
     $('trust').className = 'glass on';
     $('trust-close').onclick = function () { $('trust').className = 'glass'; try { localStorage.setItem('airtizen.remote.trust', '1'); } catch (ignore2) {} };
   })();
-  if (!token) fail('Scan the QR code on the TV (Menu → Phone remote) to pair this phone.');
-  else { refresh(); setInterval(refresh, 1200); }
+  if (!token) login();
+  else connect();
 })();
 </script>
 </body>

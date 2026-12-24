@@ -161,7 +161,8 @@
         <p id="phone-step">Control AirTizen from an iPhone or Android phone on the same network: equalizer, output, lighting, receiver and settings.</p>
         <b id="phone-url"></b>
         <div class="toolbar"><button id="phone-toggle" data-action="phone" aria-pressed="false">Phone remote: Off</button><button id="phone-new" data-action="phone-new">New code</button></div>
-        <p class="muted">Scan the code with the phone's camera. Only phones that scanned it can control this TV; a new code disconnects them.</p>
+        <p id="phone-login" class="hidden">On a computer: open the address and enter <b id="phone-code"></b></p>
+        <p class="muted">Scan the QR code with a phone's camera, or sign in on a computer with the 6-digit code; any number of phones and computers at once. Only they can control this TV. The 6-digit code changes each time AirTizen starts; New code changes both and signs everyone out.</p>
         <p class="muted hidden" id="phone-trust">The connection is encrypted with this TV's own certificate. The phone warns once; to make it trusted, open <b id="phone-ca"></b> on the phone and install the profile (iPhone: then Settings › General › About › Certificate Trust Settings).</p>
       </div>
     </div>

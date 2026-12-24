@@ -232,6 +232,8 @@ class GUI(unittest.TestCase):
         token=[t for t in tokens if t!='0'][-1]
         self.assertRegex(token,'^[0-9a-f]{32}$')
         self.assertNotIn(token,self.ui.locator('#phone-panel').inner_text())  # only in the QR code
+        expect(self.ui.locator('#phone-login')).to_be_visible()
+        expect(self.ui.locator('#phone-code')).to_have_text(re.compile(r'^\d{3} \d{3}$'))
         for selector in ('#phone-qr','#phone-toggle','#phone-new'):
             box=self.ui.locator(selector).bounding_box(); self.assertLessEqual(box['y']+box['height'],1080,selector)
         self.page.screenshot(path='/tmp/claude-1000/-home-g14-airtizen/d68fa318-bcff-4820-95a3-ae07006c6ac2/scratchpad/phone-panel.png')
@@ -306,7 +308,24 @@ class GUI(unittest.TestCase):
         phone.locator('#close').click()
         # A new code locks the phone out.
         self.ui.locator('#phone-new').click()
-        expect(phone.locator('#message')).to_contain_text('Pairing expired',timeout=8000)
+        expect(phone.locator('#login')).to_be_visible(timeout=8000)
+        expect(phone.locator('#login-error')).to_contain_text('signed out')
+        # A computer cannot scan the QR code: it signs in with the 6 digits the TV shows.
+        pc=self.browser.new_context(ignore_https_errors=True,viewport={'width':1280,'height':800}).new_page()
+        pc.goto('https://127.0.0.1:45111/phone')
+        expect(pc.locator('#login')).to_be_visible(); expect(pc.locator('#code')).to_be_focused()
+        pc.locator('#code').fill('12')
+        expect(pc.locator('#sign-in')).to_be_disabled()
+        shown=self.ui.locator('#phone-code').inner_text().replace(' ','')
+        wrong='%06d'%((int(shown)+1)%1000000)
+        pc.locator('#code').fill(wrong)  # six digits sign in by themselves
+        expect(pc.locator('#login-error')).to_contain_text('Wrong code')
+        pc.screenshot(path='/tmp/claude-1000/-home-g14-airtizen/d68fa318-bcff-4820-95a3-ae07006c6ac2/scratchpad/pc-login.png')
+        pc.locator('#code').fill(shown[:3]+' '+shown[3:])  # as the TV shows it
+        expect(pc.locator('#tv')).to_have_class(re.compile(r'\blive\b'))
+        expect(pc.locator('#login')).to_be_hidden()
+        pc.reload(); expect(pc.locator('#tv')).to_have_class(re.compile(r'\blive\b'))  # remembered
+        pc.context.close()
         self.ui.locator('#phone-toggle').click()
         expect(self.ui.locator('#phone-toggle')).to_have_text('Phone remote: Off')
         phone.context.close()

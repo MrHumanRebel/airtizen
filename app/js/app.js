@@ -970,6 +970,8 @@
       text('phone-url', state.url ? state.base : state.on ? 'Starting…' : '');
       text('phone-ca', state.ca ? state.ca.replace(/^http:\/\//, '') : '');
       visible($('phone-trust'), !!state.ca);
+      text('phone-code', state.code ? state.code.slice(0, 3) + ' ' + state.code.slice(3) : '');
+      visible($('phone-login'), !!(state.url && state.code));
       text('phone-step', state.error || (state.url ? (state.lan ? 'Scan with the phone camera, or open this address:' : 'The network port for phones could not be opened.') :
         'Control AirTizen from an iPhone or Android phone on the same network: equalizer, output, lighting, receiver and settings.'));
       if (state.url && window.AirTizenQR) window.AirTizenQR.draw($('phone-qr'), state.url);

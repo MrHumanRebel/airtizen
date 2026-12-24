@@ -198,8 +198,21 @@ class Runtime(unittest.TestCase):
                 self.assertEqual(call(45111,'/phone/click/'+bad,'POST',remote)[0],400,bad)
             self.assertEqual(call(45111,'/phone/click/eq.31.240','POST',remote)[0],200)
             self.assertEqual(call(45111,'/phone/click/eq-panel.4','POST')[0],401)
-            self.assertEqual(json.loads(call(45110,'/phone/pending',headers=control)[1]),{'clicks':['eq-panel.3','eq.31.240'],'active':True})  # a phone just looked
-            self.assertEqual(json.loads(call(45110,'/phone/pending',headers=control)[1]),{'clicks':[],'active':True})
+            self.assertEqual(json.loads(call(45110,'/phone/pending',headers=control)[1]),{'clicks':['eq-panel.3','eq.31.240'],'active':True,'code':info['code']})  # a phone just looked
+            self.assertEqual(json.loads(call(45110,'/phone/pending',headers=control)[1]),{'clicks':[],'active':True,'code':info['code']})
+            # A computer signs in with the 6-digit code for the same token; wrong codes lock sign-in.
+            self.assertRegex(info['code'],r'^\d{6}$')
+            code,body,_=call(45111,'/phone/login/'+info['code'],'POST')
+            self.assertEqual((code,json.loads(body)),(200,{'ok':True,'token':token}))
+            for bad in ('12345','1234567','abcdef'):
+                self.assertEqual(call(45111,'/phone/login/'+bad,'POST')[0],403,bad)
+            wrong='%06d'%((int(info['code'])+1)%1000000)
+            self.assertEqual([call(45111,'/phone/login/'+wrong,'POST')[0] for _ in range(4)],[403]*4)
+            code,body,_=call(45111,'/phone/login/'+wrong,'POST')
+            self.assertEqual((code,json.loads(body)),(429,{'ok':False,'error':'try_later','seconds':30}))
+            self.assertEqual(call(45111,'/phone/login/'+info['code'],'POST')[0],429)  # locked: even the right code waits
+            fresh=json.loads(call(45110,'/phone/token/'+token,'POST',control)[1])['code']  # a restart: a new code, sign-in open again
+            self.assertEqual(call(45111,'/phone/login/'+fresh,'POST')[0],200)
             try: too_big=call(45110,'/phone/ui','POST',control,b'x'*40000)[0]
             except ConnectionResetError: too_big=413  # the receiver may answer and close before the body is sent
             self.assertEqual(too_big,413)
