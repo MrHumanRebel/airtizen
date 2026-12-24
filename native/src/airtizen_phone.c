@@ -1,0 +1,71 @@
+#include "airtizen_phone.h"
+#include <pthread.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define CLICKS 16
+static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
+static char g_token[33], *g_page, *g_ui, g_clicks[CLICKS][40];
+static size_t g_page_size, g_ui_size;
+static int g_click_count;
+
+int airtizen_phone_set_token(const char *token) {
+    size_t i;
+    if (!token) return -1;
+    if (!strcmp(token, "0")) { pthread_mutex_lock(&g_lock); g_token[0] = 0; g_click_count = 0; pthread_mutex_unlock(&g_lock); return 0; }
+    if (strlen(token) != 32) return -1;
+    for (i = 0; i < 32; ++i) if (!((token[i] >= '0' && token[i] <= '9') || (token[i] >= 'a' && token[i] <= 'f'))) return -1;
+    pthread_mutex_lock(&g_lock); memcpy(g_token, token, 33); pthread_mutex_unlock(&g_lock);
+    return 0;
+}
+int airtizen_phone_token_ok(const char *value) {
+    unsigned different = 0; size_t i; int ok;
+    if (!value || strlen(value) != 32) return 0;
+    pthread_mutex_lock(&g_lock);
+    for (i = 0; i < 32; ++i) different |= (unsigned char)value[i] ^ (unsigned char)g_token[i];
+    ok = g_token[0] && !different; /* constant time over the token */
+    pthread_mutex_unlock(&g_lock);
+    return ok;
+}
+static int keep(char **slot, size_t *slot_size, const char *data, size_t size) {
+    char *copy = malloc(size + 1);
+    if (!copy || !size) { free(copy); return -1; }
+    memcpy(copy, data, size); copy[size] = 0;
+    pthread_mutex_lock(&g_lock); free(*slot); *slot = copy; *slot_size = size; pthread_mutex_unlock(&g_lock);
+    return 0;
+}
+static size_t copy_out(char *slot, size_t slot_size, char **out) {
+    size_t size;
+    *out = NULL;
+    pthread_mutex_lock(&g_lock);
+    size = slot ? slot_size : 0;
+    if (size && (*out = malloc(size))) memcpy(*out, slot, size); else size = 0;
+    pthread_mutex_unlock(&g_lock);
+    return size;
+}
+int airtizen_phone_set_page(const char *html, size_t size) { return keep(&g_page, &g_page_size, html, size); }
+int airtizen_phone_set_ui(const char *json, size_t size) { return keep(&g_ui, &g_ui_size, json, size); }
+size_t airtizen_phone_copy_page(char **out) { return copy_out(g_page, g_page_size, out); }
+size_t airtizen_phone_copy_ui(char **out) { return copy_out(g_ui, g_ui_size, out); }
+int airtizen_phone_click(const char *id) {
+    const char *dot = id ? strchr(id, '.') : NULL, *p; size_t len;
+    if (!dot || dot == id || !dot[1] || (len = strlen(id)) >= sizeof(g_clicks[0])) return -1;
+    for (p = id; p < dot; ++p) if (!((*p >= 'a' && *p <= 'z') || *p == '-')) return -1;
+    for (p = dot + 1; *p; ++p) if (*p < '0' || *p > '9') return -1;
+    if (strlen(dot + 1) > 3) return -1;
+    pthread_mutex_lock(&g_lock);
+    if (g_click_count == CLICKS) { pthread_mutex_unlock(&g_lock); return -1; }
+    memcpy(g_clicks[g_click_count++], id, len + 1);
+    pthread_mutex_unlock(&g_lock);
+    return 0;
+}
+void airtizen_phone_pending(char *out, size_t capacity) {
+    size_t o; int k;
+    pthread_mutex_lock(&g_lock);
+    o = (size_t)snprintf(out, capacity, "{\"clicks\":[");
+    for (k = 0; k < g_click_count && o < capacity; ++k) o += (size_t)snprintf(out + o, capacity - o, "%s\"%s\"", k ? "," : "", g_clicks[k]);
+    if (o < capacity) snprintf(out + o, capacity - o, "]}");
+    g_click_count = 0;
+    pthread_mutex_unlock(&g_lock);
+}

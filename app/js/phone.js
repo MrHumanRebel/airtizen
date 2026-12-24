@@ -1,0 +1,120 @@
+/* Phone remote: the TV publishes its controls and the remote page to the
+ * receiver's LAN interface and presses what a paired phone presses. The
+ * pairing token travels only in the QR code (the URL fragment). */
+(function (global) {
+  'use strict';
+  var BASE = 'http://127.0.0.1:45110';
+  /* Panels a phone controls; np-controls is the Now Playing transport. */
+  var PANELS = ['np-controls', 'eq-panel', 'codec-panel', 'lights-panel', 'receiver-panel', 'settings-overlay'];
+  var SKIP = /^(panel|rename|snapcast-save|phone|phone-new|start|stop)$/;
+  var on = false, token = '', sentUi = '', pollTimer = null, retryTimer = null, pageSent = false, onChange = null;
+
+  function $(id) { return document.getElementById(id); }
+  function request(method, path, body, cb) {
+    var xhr = new XMLHttpRequest();
+    xhr.open(method, BASE + path, true); xhr.timeout = 3000;
+    xhr.setRequestHeader('X-AirTizen-Control', global.AirTizenControl ? global.AirTizenControl.header() : '1');
+    xhr.onreadystatechange = function () {
+      var result = null;
+      if (xhr.readyState !== 4) return;
+      try { result = xhr.status === 200 ? JSON.parse(xhr.responseText || '{}') : null; } catch (ignore) {}
+      if (cb) cb(result);
+    };
+    xhr.send(body);
+  }
+  function save() {
+    try { localStorage.setItem('airtizen.phone', on ? '1,' + token : '0'); } catch (ignore) {}
+  }
+  function newToken() {
+    var bytes, out = '', i;
+    if (!global.crypto || !global.crypto.getRandomValues) return '';
+    bytes = new Uint8Array(16); global.crypto.getRandomValues(bytes);
+    for (i = 0; i < 16; i++) out += (bytes[i] < 16 ? '0' : '') + bytes[i].toString(16);
+    return out;
+  }
+
+  /* The controls as the TV shows them: label and pressed state, addressed by
+   * panel and index among that panel's controls (hidden ones keep their index). */
+  function buttons(root) {
+    var all = root.getElementsByTagName('button'), out = [], i, name;
+    for (i = 0; i < all.length; i++) { name = all[i].getAttribute('data-action'); if (name && !SKIP.test(name)) out.push(all[i]); }
+    return out;
+  }
+  function shown(el, root) {
+    for (; el && el !== root.parentNode; el = el.parentNode) if (/(^|\s)hidden(\s|$)/.test(el.className || '') && el !== root) return false;
+    return true;
+  }
+  function snapshot() {
+    var panels = [], k, root, list, items, i, head, text;
+    for (k = 0; k < PANELS.length; k++) {
+      root = $(PANELS[k]); if (!root) continue;
+      list = buttons(root); items = [];
+      for (i = 0; i < list.length; i++) {
+        if (!shown(list[i], root)) continue;
+        text = (list[i].getAttribute('aria-label') || list[i].textContent || '').replace(/\s+/g, ' ').replace(/^ | $/g, '');
+        items.push({ id: PANELS[k] + '.' + i, label: text, pressed: list[i].getAttribute('aria-pressed') === 'true' });
+      }
+      head = root.getElementsByTagName('h2')[0];
+      panels.push({ id: PANELS[k], title: head ? head.textContent : 'Now playing', controls: items });
+    }
+    return JSON.stringify({ panels: panels });
+  }
+  function press(id) {
+    var dot = id.lastIndexOf('.'), root = $(id.slice(0, dot)), list, el;
+    if (!root || PANELS.indexOf(id.slice(0, dot)) < 0) return;
+    list = buttons(root); el = list[Number(id.slice(dot + 1))];
+    if (el && shown(el, root)) el.click();
+  }
+  function tick() {
+    var ui;
+    if (!on) return;
+    request('GET', '/phone/pending', null, function (res) {
+      var i;
+      if (res && res.clicks) for (i = 0; i < res.clicks.length; i++) press(res.clicks[i]);
+      ui = snapshot();
+      if (ui !== sentUi) request('POST', '/phone/ui', ui, function (ok) { if (ok) sentUi = ui; });
+      pollTimer = setTimeout(tick, 400);
+    });
+  }
+  function sendPage(done) {
+    var xhr = new XMLHttpRequest();
+    xhr.open('GET', 'remote.html', true);
+    xhr.onreadystatechange = function () {
+      if (xhr.readyState !== 4) return;
+      if (!xhr.responseText) { done(false); return; }
+      request('POST', '/phone/page', xhr.responseText, function (ok) { pageSent = !!ok; done(!!ok); });
+    };
+    xhr.send(null);
+  }
+  function report(state) { if (onChange) onChange(state); }
+  function enable() {
+    clearTimeout(retryTimer); clearTimeout(pollTimer);
+    if (!token) token = newToken();
+    if (!token) { on = false; report({ on: false, error: 'This TV cannot create a pairing code.' }); return; }
+    on = true; save();
+    request('POST', '/phone/token/' + token, null, function (res) {
+      /* The receiver may still be starting: try again. */
+      if (!res || !res.address) { if (on) retryTimer = setTimeout(enable, 3000); report({ on: true, waiting: true }); return; }
+      var finish = function () {
+        sentUi = ''; tick();
+        report({ on: true, lan: res.lan, base: 'http://' + res.address + ':' + res.port + '/phone', url: 'http://' + res.address + ':' + res.port + '/phone#' + token });
+      };
+      if (pageSent) finish(); else sendPage(function () { finish(); });
+    });
+  }
+  global.AirTizenPhone = {
+    start: function (changed) {
+      var saved = '';
+      onChange = changed;
+      try { saved = localStorage.getItem('airtizen.phone') || ''; } catch (ignore) {}
+      if (/^1,[0-9a-f]{32}$/.test(saved)) { token = saved.slice(2); enable(); } else report({ on: false });
+    },
+    toggle: function () {
+      if (on) { on = false; clearTimeout(pollTimer); clearTimeout(retryTimer); save(); request('POST', '/phone/token/0', null, null); report({ on: false }); }
+      else enable();
+    },
+    /* A new code: phones paired before lose access. */
+    renew: function () { token = newToken(); enable(); },
+    isOn: function () { return on; }
+  };
+})(window);

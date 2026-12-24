@@ -121,6 +121,46 @@ class Runtime(unittest.TestCase):
         if cls.process.returncode != 0:
             raise AssertionError(f'Runtime exited with {cls.process.returncode}')
 
+    def test_phone_remote_lan_interface(self):
+        """Phones reach the TV page's controls through the LAN port with the pairing token only."""
+        def call(port,path,method='GET',headers=None,body=None):
+            request=urllib.request.Request(f'http://127.0.0.1:{port}{path}',data=body,method=method,headers=headers or {})
+            try:
+                with urllib.request.urlopen(request,timeout=3) as response:
+                    return response.status,response.read(),dict(response.headers)
+            except urllib.error.HTTPError as error:
+                return error.code,error.read(),dict(error.headers)
+        control={'X-AirTizen-Control':'1'}; token='0123456789abcdef0123456789abcdef'; remote={'X-AirTizen-Remote':token}
+        try:
+            self.assertEqual(call(45111,'/status')[0],401)
+            self.assertEqual(call(45110,'/phone/page','POST',control,b'<!doctype html><title>Remote</title>')[0],200)
+            code,body,headers=call(45111,'/phone')
+            self.assertEqual((code,body),(200,b'<!doctype html><title>Remote</title>'))
+            self.assertNotIn('Access-Control-Allow-Origin',headers)
+            self.assertEqual(call(45110,'/phone/token/xyz','POST',control)[0],400)
+            code,body,_=call(45110,'/phone/token/'+token,'POST',control)
+            self.assertEqual((code,json.loads(body)['port'],json.loads(body)['lan']),(200,45111,True))
+            self.assertEqual(call(45110,'/phone/token/'+token,'POST')[0],403)  # loopback still needs the app's header
+            self.assertEqual(call(45111,'/status',headers={'X-AirTizen-Remote':'f'*32})[0],401)
+            code,body,headers=call(45111,'/status',headers=remote)
+            self.assertEqual((code,json.loads(body)['service']),(200,'running'))
+            self.assertNotIn('Access-Control-Allow-Origin',headers)
+            for path,method in (('/eq/1','POST'),('/stop','POST'),('/phone/pending','GET'),('/phone/page','POST'),('/snapcast/1','POST'),('/logging/1','POST')):
+                self.assertEqual(call(45111,path,method,remote)[0],404,path)
+            self.assertEqual(call(45111,'/phone/ui',headers=remote)[0],503)
+            self.assertEqual(call(45110,'/phone/ui','POST',control,b'{"panels":[]}')[0],200)
+            self.assertEqual(call(45111,'/phone/ui',headers=remote)[1],b'{"panels":[]}')
+            self.assertEqual(call(45111,'/phone/click/eq-panel.3','POST',remote)[0],200)
+            self.assertEqual(call(45111,'/phone/click/eq-panel.x','POST',remote)[0],400)
+            self.assertEqual(call(45111,'/phone/click/eq-panel.4','POST')[0],401)
+            self.assertEqual(json.loads(call(45110,'/phone/pending',headers=control)[1]),{'clicks':['eq-panel.3']})
+            self.assertEqual(json.loads(call(45110,'/phone/pending',headers=control)[1]),{'clicks':[]})
+            self.assertEqual(call(45110,'/phone/ui','POST',control,b'x'*40000)[0],413)
+            self.assertEqual(call(45110,'/status','POST',control,b'x')[0],413)
+        finally:
+            call(45110,'/phone/token/0','POST',control)
+        self.assertEqual(call(45111,'/status',headers=remote)[0],401)
+
     def test_snapcast_route(self):
         """Snapcast starts off; changing it needs the control header and a valid setting."""
         control={'X-AirTizen-Control':'1'}

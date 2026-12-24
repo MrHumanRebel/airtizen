@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=1920, height=1080, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src http://127.0.0.1:45110; img-src 'self' data: blob: http://127.0.0.1:45110; media-src blob: http: https:; style-src 'self'; script-src 'self'; object-src 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' http://127.0.0.1:45110; img-src 'self' data: blob: http://127.0.0.1:45110; media-src blob: http: https:; style-src 'self'; script-src 'self'; object-src 'self'">
   <title>AirTizen</title>
   <link rel="stylesheet" href="css/app.css">
 </head>
@@ -80,6 +80,7 @@
     <button class="nav" id="nav-receiver" data-action="panel" data-panel="receiver-panel"><i class="ico ico-receiver"></i>Receiver</button>
     <button class="nav" id="nav-codec" data-action="panel" data-panel="codec-panel"><i class="ico ico-codec"></i>Audio codec</button>
     <button class="nav" id="nav-lights" data-action="panel" data-panel="lights-panel"><i class="ico ico-light"></i>Lighting</button>
+    <button class="nav" id="nav-phone" data-action="panel" data-panel="phone-panel"><i class="ico ico-phone"></i>Phone remote</button>
     <button class="nav" id="settings-action" data-action="panel" data-panel="settings-overlay"><i class="ico ico-settings"></i>Settings</button>
     <button class="nav hidden" id="diagnostics-action" data-action="panel" data-panel="log-overlay"><i class="ico ico-dev"></i>Diagnostics</button>
     <button class="nav" id="nav-about" data-action="panel" data-panel="about-panel"><i class="ico ico-about"></i>About</button>
@@ -100,6 +101,19 @@
     <button id="snapcast-toggle" data-action="snapcast" aria-pressed="false">Snapcast multiroom: Off</button>
     <div class="field"><label for="snapcast-host">Snapcast server (empty: found automatically)</label><input id="snapcast-host" type="text" maxlength="21" placeholder="192.168.1.10" autocomplete="off" spellcheck="false"><button id="snapcast-save" data-action="snapcast-save">Save server</button></div>
     <p class="muted">Synced multiroom audio from a Snapcast server, also from Home Assistant. Volume and latency of this TV are set there; AirPlay takes priority.</p>
+  </section>
+
+  <section id="phone-panel" class="panel wide hidden" role="dialog" aria-labelledby="phone-title">
+    <h2 id="phone-title">Phone remote</h2>
+    <div id="phone-pair">
+      <canvas id="phone-qr" width="380" height="380" aria-label="Pairing QR code"></canvas>
+      <div id="phone-copy">
+        <p id="phone-step">Control AirTizen from an iPhone or Android phone on the same network: equalizer, output, lighting, receiver and settings.</p>
+        <b id="phone-url"></b>
+        <div class="toolbar"><button id="phone-toggle" data-action="phone" aria-pressed="false">Phone remote: Off</button><button id="phone-new" data-action="phone-new">New code</button></div>
+        <p class="muted">Scan the code with the phone's camera. Only phones that scanned it can control this TV; a new code disconnects them.</p>
+      </div>
+    </div>
   </section>
 
   <section id="eq-panel" class="panel wide hidden" role="dialog" aria-labelledby="eq-title">
@@ -243,6 +257,8 @@
   <script src="js/video.js"></script>
   <script src="js/eq.js"></script>
   <script src="js/viz.js"></script>
+  <script src="js/qr.js"></script>
+  <script src="js/phone.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

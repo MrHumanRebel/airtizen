@@ -152,6 +152,8 @@ button.nav:focus { outline:none; background:#fff; color:#1d1d1f; box-shadow:0 10
 .ico-dev:after { left:8px; top:11px; width:7px; height:7px; border-right:3px solid currentColor; border-bottom:3px solid currentColor; -webkit-transform:rotate(-45deg); transform:rotate(-45deg); }
 .ico-codec:before { left:3px; top:7px; width:24px; height:16px; border:3px solid currentColor; border-radius:4px; box-sizing:border-box; }
 .ico-codec:after { left:9px; top:12px; width:12px; height:6px; border-left:3px solid currentColor; border-right:3px solid currentColor; box-sizing:border-box; }
+.ico-phone:before { left:8px; top:2px; width:14px; height:24px; border:3px solid currentColor; border-radius:4px; box-sizing:border-box; }
+.ico-phone:after { left:13px; top:20px; width:4px; height:2px; background:currentColor; border-radius:1px; }
 .ico-light:before { left:7px; top:2px; width:16px; height:18px; border:3px solid currentColor; border-radius:50% 50% 40% 40%; box-sizing:border-box; }
 .ico-light:after { left:10px; top:22px; width:10px; height:5px; border-top:3px solid currentColor; border-bottom:3px solid currentColor; box-sizing:border-box; }
 .ico-about:before { left:3px; top:3px; width:24px; height:24px; border:3px solid currentColor; border-radius:50%; box-sizing:border-box; }
@@ -458,3 +460,10 @@ body.menu-open #shell *, body.menu-open #shell *:before, body.menu-open #shell *
 .light .band.sel .track { background:rgba(0,0,0,.25); }
 .light #eq-band-value { color:#007aff; }
 
+
+/* Phone remote pairing */
+#phone-pair { display:table; width:100%; margin-top:10px; }
+#phone-qr { display:table-cell; width:380px; height:380px; border-radius:18px; vertical-align:top; }
+#phone-pair.off #phone-qr { visibility:hidden; }
+#phone-copy { display:table-cell; vertical-align:top; padding-left:48px; }
+#phone-url { display:block; margin:18px 0 26px; font-size:26px; font-weight:600; word-break:break-all; }

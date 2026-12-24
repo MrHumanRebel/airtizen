@@ -5,6 +5,8 @@
 #include "airtizen_govee.h"
 #include "airtizen_wled.h"
 #include "airtizen_snapcast.h"
+#include "airtizen_phone.h"
+#include "airtizen_mdns.h"
 #include "airtizen_hls.h"
 #include "airtizen_dacp.h"
 #include "airtizen_video.h"
@@ -30,7 +32,7 @@
 #endif
 
 static pthread_t g_thread;
-static int g_started, g_server_fd = -1, g_stop[2] = {-1, -1};
+static int g_started, g_server_fd = -1, g_lan_fd = -1, g_stop[2] = {-1, -1};
 static unsigned short g_port;
 static char g_token[65];
 /* Only the single HTTP worker uses this value; reset for each connection. */
@@ -66,21 +68,24 @@ static int send_all(int fd, const char *data, size_t length) {
 }
 static void respond_bytes(int fd,const char *status,const char *type,const void *body,size_t size,unsigned generation) {
     char header[1024];
-    int n=snprintf(header,sizeof(header),
+    /* The LAN interface (empty origin) answers no cross-origin request. */
+    int n=g_response_origin[0]?snprintf(header,sizeof(header),
         "HTTP/1.1 %s\r\nContent-Type: %s\r\n"
         "Access-Control-Allow-Origin: %s\r\nVary: Origin\r\n"
         "Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n"
         "Access-Control-Allow-Headers: X-AirTizen-Control\r\n"
         "Access-Control-Expose-Headers: X-AirTizen-Generation\r\n"
         "X-AirTizen-Generation: %u\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n"
-        "Connection: close\r\nContent-Length: %zu\r\n\r\n",status,type,g_response_origin,generation,size);
+        "Connection: close\r\nContent-Length: %zu\r\n\r\n",status,type,g_response_origin,generation,size)
+        :snprintf(header,sizeof(header),"HTTP/1.1 %s\r\nContent-Type: %s\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n"
+        "Referrer-Policy: no-referrer\r\nConnection: close\r\nContent-Length: %zu\r\n\r\n",status,type,size);
     if(n>0 && (size_t)n<sizeof(header) && send_all(fd,header,(size_t)n)==0 && size)
         send_all(fd,body,size);
 }
 static void respond(int fd,const char *status,const char *body) {
     respond_bytes(fd,status,"application/json; charset=utf-8",body,strlen(body),0);
 }
-static void handle_client(int fd) {
+static void handle_client(int fd, int lan) {
     char req[4096], method[16], path[256], version[16], expected_host[64];
     char *end, *line, *next;
     size_t used = 0;
@@ -89,6 +94,7 @@ static void handle_client(int fd) {
     int photo=0,photo_report=0,photo_failed=0;unsigned photo_generation=0;
     int artwork=0;unsigned artwork_version=0;
     int remote_command=0,rename=0;
+    int phone=0,remote_ok=0;long body_limit=0,content_length=0;char *body=NULL;
     int status_lite=0;int share_hls=0;unsigned share_generation=0;char share_name[24];
     int hls_manifest=0,hls_init=0,hls_segment=0;unsigned hls_generation=0;unsigned long long hls_first=0,hls_last=0;
     int media_init=0,media_segment=0;uint64_t media_sequence=0;
@@ -116,7 +122,23 @@ static void handle_client(int fd) {
             respond(fd, "400 Bad Request", "{\"ok\":false}"); return;
         }
     }
-    if(g_token[0]){
+    if(lan){
+        /* Phones: the remote page is public, everything else needs the pairing token. */
+        char *key=strstr(path,"?key=");
+        g_response_origin="";
+        if(!strcmp(method,"GET") && (!strcmp(path,"/phone") || !strcmp(path,"/phone/"))){
+            char *page=NULL;size_t n=airtizen_phone_copy_page(&page);
+            if(n)respond_bytes(fd,"200 OK","text/html; charset=utf-8",page,n,0);else respond(fd,"404 Not Found","{\"ok\":false}");
+            free(page);return;
+        }
+        if(key && !strncmp(path,"/artwork/",9)){remote_ok=airtizen_phone_token_ok(key+5);*key=0;}
+        if(!((!strcmp(method,"GET") && (!strcmp(path,"/status") || !strcmp(path,"/status?lite=1") || !strcmp(path,"/phone/ui") || !strncmp(path,"/artwork/",9)))
+             || (!strcmp(method,"POST") && (!strncmp(path,"/phone/click/",13) || !strncmp(path,"/remote/",8))))){
+            respond(fd,"404 Not Found","{\"ok\":false,\"error\":\"not_found\"}");return;
+        }
+    }
+    else if(!strcmp(method,"POST"))body_limit=!strcmp(path,"/phone/page")?65536:!strcmp(path,"/phone/ui")?32768:0;
+    if(g_token[0] && !lan){
         char *auth=strstr(path,"?token=");if(!auth)auth=strstr(path,"&token=");
         if(auth){query_auth=token_equal(auth+7);*auth=0;}
     }
@@ -158,6 +180,8 @@ static void handle_client(int fd) {
         if (!colon) { respond(fd, "400 Bad Request", "{\"ok\":false}"); return; }
         *colon = 0; value = colon + 1;
         while (*value == ' ' || *value == '\t') ++value;
+        if (lan && (!strcasecmp(line, "Host") || !strcasecmp(line, "Origin") || !strcasecmp(line, "X-AirTizen-Control"))) continue;
+        if (lan && !strcasecmp(line, "X-AirTizen-Remote")) { remote_ok = airtizen_phone_token_ok(value); continue; }
         if (!strcasecmp(line, "Host")) {
             if (host || strcmp(value, expected_host)) { respond(fd, "403 Forbidden", "{\"ok\":false,\"error\":\"invalid_host\"}"); return; }
             host = 1;
@@ -173,9 +197,14 @@ static void handle_client(int fd) {
             control=g_token[0]?token_equal(value):!strcmp(value,"1");
         }
         else if (!strcasecmp(line, "Content-Length")) {
-            if (length_seen || strcmp(value, "0")) { respond(fd, "413 Content Too Large", "{\"ok\":false}"); return; }
+            char *tail; content_length = strtol(value, &tail, 10);
+            if (length_seen || *tail || content_length < 0 || content_length > body_limit) { respond(fd, "413 Content Too Large", "{\"ok\":false}"); return; }
             length_seen = 1;
         } else if (!strcasecmp(line, "Transfer-Encoding")) { respond(fd, "400 Bad Request", "{\"ok\":false}"); return; }
+    }
+    if (lan) {
+        if (!remote_ok) { respond(fd, "401 Unauthorized", "{\"ok\":false,\"error\":\"pairing_required\"}"); return; }
+        control = 1; host = 1;
     }
     if (!host) { respond(fd, "400 Bad Request", "{\"ok\":false,\"error\":\"missing_host\"}"); return; }
     if(!strcmp(method,"OPTIONS")){respond(fd,"204 No Content","");return;}
@@ -190,9 +219,41 @@ static void handle_client(int fd) {
     status_lite = !strcmp(path, "/status?lite=1");
     if (status_lite) path[7] = 0;
     remote_command = !strncmp(path, "/remote/", 8);
+    phone = !strncmp(path, "/phone/", 7);
     rename = !strncmp(path, "/name/", 6);
-    if (!output && !lights && !wled && !snapcast && !remote_command && !rename && !share_hls && !eq_settings && !logging && !photo && !photo_report && !artwork && !playback_report && !media_init && !media_segment && !audio_state && !audio_init && !audio_segment && !hls_manifest && !hls_init && !hls_segment && !discovery_profile && strcmp(path, "/status") && strcmp(path, "/start") && strcmp(path, "/stop")) {
+    if (!output && !lights && !wled && !snapcast && !phone && !remote_command && !rename && !share_hls && !eq_settings && !logging && !photo && !photo_report && !artwork && !playback_report && !media_init && !media_segment && !audio_state && !audio_init && !audio_segment && !hls_manifest && !hls_init && !hls_segment && !discovery_profile && strcmp(path, "/status") && strcmp(path, "/start") && strcmp(path, "/stop")) {
         respond(fd, "404 Not Found", "{\"ok\":false,\"error\":\"not_found\"}"); return;
+    }
+    if (phone) {
+        char out[1024];
+        if (content_length > 0) {
+            size_t have = used - (size_t)(end + 4 - req);
+            if (have > (size_t)content_length) have = (size_t)content_length;
+            if (!(body = malloc((size_t)content_length + 1))) { respond(fd, "503 Service Unavailable", "{\"ok\":false}"); return; }
+            memcpy(body, end + 4, have);
+            while (have < (size_t)content_length) {
+                ssize_t n;
+                if (wait_socket(fd, 0) || (n = recv(fd, body + have, (size_t)content_length - have, 0)) <= 0) { free(body); respond(fd, "408 Request Timeout", "{\"ok\":false}"); return; }
+                have += (size_t)n;
+            }
+        }
+        if (lan && !strcmp(path, "/phone/ui")) {
+            char *ui = NULL; size_t n = airtizen_phone_copy_ui(&ui);
+            if (n) respond_bytes(fd, "200 OK", "application/json; charset=utf-8", ui, n, 0); else respond(fd, "503 Service Unavailable", "{\"ok\":false,\"error\":\"tv_page_not_ready\"}");
+            free(ui);
+        } else if (lan) respond(fd, airtizen_phone_click(path + 13) ? "400 Bad Request" : "200 OK", "{\"ok\":true}");
+        else if (!control) respond(fd, "403 Forbidden", "{\"ok\":false,\"error\":\"control_header_required\"}");
+        else if (!strcmp(method, "POST") && !strncmp(path, "/phone/token/", 13)) {
+            struct in_addr address; char ip[16] = "";
+            if (airtizen_phone_set_token(path + 13)) { respond(fd, "400 Bad Request", "{\"ok\":false}"); free(body); return; }
+            if (!airtizen_mdns_address(&address)) inet_ntop(AF_INET, &address, ip, sizeof(ip));
+            snprintf(out, sizeof(out), "{\"ok\":true,\"address\":\"%s\",\"port\":%d,\"lan\":%s}", ip, g_port + 1, g_lan_fd >= 0 ? "true" : "false");
+            respond(fd, "200 OK", out);
+        } else if (!strcmp(method, "POST") && (!strcmp(path, "/phone/page") || !strcmp(path, "/phone/ui")))
+            respond(fd, body && !(path[7] == 'p' ? airtizen_phone_set_page(body, (size_t)content_length) : airtizen_phone_set_ui(body, (size_t)content_length)) ? "200 OK" : "400 Bad Request", "{\"ok\":true}");
+        else if (!strcmp(method, "GET") && !strcmp(path, "/phone/pending")) { airtizen_phone_pending(out, sizeof(out)); respond(fd, "200 OK", out); }
+        else respond(fd, "404 Not Found", "{\"ok\":false,\"error\":\"not_found\"}");
+        free(body); return;
     }
     if(!strcmp(method,"GET") && photo){
         uint8_t *body=NULL;char mime[16];size_t size=airtizen_photo_copy(photo_generation,&body,mime);
@@ -355,13 +416,18 @@ static void *server_thread(void *arg) {
         int maximum = g_server_fd > g_stop[0] ? g_server_fd : g_stop[0];
         int rc;
         FD_ZERO(&fds); FD_SET(g_server_fd, &fds); FD_SET(g_stop[0], &fds);
+        if (g_lan_fd >= 0) { FD_SET(g_lan_fd, &fds); if (g_lan_fd > maximum) maximum = g_lan_fd; }
         rc = select(maximum + 1, &fds, NULL, NULL, NULL);
         if (rc < 0) { if (errno == EINTR) continue; break; }
         if (FD_ISSET(g_stop[0], &fds)) break;
         if (FD_ISSET(g_server_fd, &fds)) {
             int fd = accept(g_server_fd, NULL, NULL);
             if (fd < 0) continue;
-            handle_client(fd); close(fd);
+            handle_client(fd, 0); close(fd);
+        }
+        if (g_lan_fd >= 0 && FD_ISSET(g_lan_fd, &fds)) {
+            int fd = accept(g_lan_fd, NULL, NULL);
+            if (fd >= 0) { handle_client(fd, 1); close(fd); }
         }
     }
     return NULL;
@@ -377,10 +443,17 @@ int airtizen_control_http_start(unsigned short port) {
     addr.sin_family = AF_INET; addr.sin_port = htons(port); addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
     if (bind(g_server_fd, (struct sockaddr *)&addr, sizeof(addr)) != 0 || listen(g_server_fd, 8) != 0 || pipe(g_stop) != 0) goto failed;
     g_port = port;
+    /* The phone remote's LAN interface, one port up; the receiver works without it. */
+    if ((g_lan_fd = socket(AF_INET, SOCK_STREAM, 0)) >= 0) {
+        setsockopt(g_lan_fd, SOL_SOCKET, SO_REUSEADDR, &on, sizeof(on));
+        addr.sin_port = htons((unsigned short)(port + 1)); addr.sin_addr.s_addr = htonl(INADDR_ANY);
+        if (bind(g_lan_fd, (struct sockaddr *)&addr, sizeof(addr)) != 0 || listen(g_lan_fd, 8) != 0) { close(g_lan_fd); g_lan_fd = -1; }
+    }
     if (pthread_create(&g_thread, NULL, server_thread, NULL) != 0) goto failed;
     g_started = 1; return 0;
 failed:
     close(g_server_fd); g_server_fd = -1;
+    if (g_lan_fd >= 0) { close(g_lan_fd); g_lan_fd = -1; }
     if (g_stop[0] >= 0) close(g_stop[0]);
     if (g_stop[1] >= 0) close(g_stop[1]);
     g_stop[0] = g_stop[1] = -1;
@@ -391,5 +464,6 @@ void airtizen_control_http_stop(void) {
     if (!g_started) return;
     (void)write(g_stop[1], &stop, 1); pthread_join(g_thread, NULL);
     close(g_server_fd); close(g_stop[0]); close(g_stop[1]);
-    g_server_fd = g_stop[0] = g_stop[1] = -1; g_started = 0;
+    if (g_lan_fd >= 0) close(g_lan_fd);
+    g_server_fd = g_lan_fd = g_stop[0] = g_stop[1] = -1; g_started = 0;
 }

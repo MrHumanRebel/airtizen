@@ -143,7 +143,47 @@ class GUI(unittest.TestCase):
             time.sleep(.1)
         self.assertEqual(status(), 'pcm')
 
-    def test_snapcast_toggle_and_server(self):
+    def test_phone_remote_pairs_and_presses_tv_controls(self):
+        """Phone remote: the TV shows a QR code; the phone page it opens drives the TV's own controls."""
+        tokens=[]
+        self.page.on('request',lambda r: tokens.append(r.url.rsplit('/',1)[1]) if '/phone/token/' in r.url else None)
+        # The packaged TV app reads its own remote.html; the sandboxed test frame needs CORS for it.
+        page=(ROOT/'app/remote.html').read_text()
+        self.page.route('**/remote.html',lambda route: route.fulfill(status=200,content_type='text/html',headers={'Access-Control-Allow-Origin':'*'},body=page))
+        self.open_panel('#nav-phone')
+        expect(self.ui.locator('#phone-toggle')).to_have_text('Phone remote: Off')
+        self.ui.locator('#phone-toggle').click()
+        expect(self.ui.locator('#phone-toggle')).to_have_text('Phone remote: On')
+        expect(self.ui.locator('#phone-url')).to_contain_text(':45111/phone')
+        self.assertEqual(self.ui.evaluate("getComputedStyle(document.getElementById('phone-qr')).visibility"),'visible')
+        token=[t for t in tokens if t!='0'][-1]
+        self.assertRegex(token,'^[0-9a-f]{32}$')
+        self.assertNotIn(token,self.ui.locator('#phone-panel').inner_text())  # only in the QR code
+        for selector in ('#phone-qr','#phone-toggle','#phone-new'):
+            box=self.ui.locator(selector).bounding_box(); self.assertLessEqual(box['y']+box['height'],1080,selector)
+        self.page.screenshot(path='/tmp/claude-1000/-home-g14-airtizen/d68fa318-bcff-4820-95a3-ae07006c6ac2/scratchpad/phone-panel.png')
+        phone=self.context.new_page(); phone.set_viewport_size({'width':390,'height':844})
+        phone.goto('http://127.0.0.1:45111/phone#'+token)
+        expect(phone.locator('#tv')).to_have_class('live')
+        self.assertNotIn(token,phone.url)  # the fragment is dropped from the address bar
+        phone.screenshot(path='/tmp/claude-1000/-home-g14-airtizen/d68fa318-bcff-4820-95a3-ae07006c6ac2/scratchpad/phone.png')
+        phone.locator('#tile-eq-panel').click()
+        expect(phone.locator('#controls button',has_text='EQ:')).to_have_text('EQ: Off')
+        phone.locator('#controls button',has_text='EQ:').click()
+        expect(self.ui.locator('#eq-toggle')).to_have_text('EQ: On')
+        expect(phone.locator('#controls button',has_text='EQ:')).to_have_text('EQ: On')
+        phone.screenshot(path='/tmp/claude-1000/-home-g14-airtizen/d68fa318-bcff-4820-95a3-ae07006c6ac2/scratchpad/phone-eq.png')
+        phone.locator('#close').click()
+        phone.locator('#tile-diagnostics').click()
+        expect(phone.locator('#controls')).to_contain_text('running')
+        phone.locator('#close').click()
+        # A new code locks the phone out.
+        self.ui.locator('#phone-new').click()
+        expect(phone.locator('#message')).to_contain_text('Pairing expired',timeout=8000)
+        self.ui.locator('#phone-toggle').click()
+        expect(self.ui.locator('#phone-toggle')).to_have_text('Phone remote: Off')
+
+
         """Receiver panel: Snapcast on asks the receiver to look for a server, or to connect to the one entered."""
         self.open_panel('#nav-receiver')
         expect(self.ui.locator('#snapcast-state')).to_have_text('Off')
@@ -284,14 +324,14 @@ class GUI(unittest.TestCase):
         self.page.keyboard.press('Enter')
         expect(self.ui.locator('#sidebar')).to_have_attribute('aria-hidden','false')
         self.assertEqual(self.focused(),'nav-home')
-        for _ in range(5): self.page.keyboard.press('ArrowDown')
+        for _ in range(6): self.page.keyboard.press('ArrowDown')
         self.assertEqual(self.focused(),'settings-action')
         self.page.keyboard.press('ArrowRight')
         self.assertTrue(self.ui.locator('#settings-overlay').is_visible())
         self.assertEqual(self.focused(),'style-elegant')
         self.page.keyboard.press('Escape')
         self.assertEqual(self.focused(),'settings-action')
-        for _ in range(4): self.page.keyboard.press('ArrowUp')
+        for _ in range(5): self.page.keyboard.press('ArrowUp')
         self.assertEqual(self.focused(),'nav-eq')
         self.page.keyboard.press('Enter')
         self.assertTrue(self.ui.locator('#eq-panel').is_visible())

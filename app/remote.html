@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0b0b0d">
+<title>AirTizen Remote</title>
+<style>
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body { margin:0; background:#0b0b0d; color:#f5f5f7; font:16px -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif; }
+  body { padding:calc(env(safe-area-inset-top) + 18px) 18px calc(env(safe-area-inset-bottom) + 24px); max-width:560px; margin:0 auto; }
+  header { display:flex; align-items:center; justify-content:space-between; margin-bottom:18px; }
+  h1 { font-size:22px; font-weight:600; margin:0; letter-spacing:-.2px; }
+  #tv { font-size:13px; color:rgba(235,235,245,.6); display:flex; align-items:center; gap:6px; }
+  #tv i { width:8px; height:8px; border-radius:50%; background:#636366; display:inline-block; }
+  #tv.live i { background:#30d158; }
+  .card { background:#1c1c1e; border-radius:20px; padding:16px; }
+  #now { display:flex; gap:14px; align-items:center; margin-bottom:16px; }
+  #art { width:72px; height:72px; border-radius:12px; background:#2c2c2e center/cover; flex:none; }
+  #now .meta { min-width:0; flex:1; }
+  #title { font-size:17px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #artist { font-size:14px; color:rgba(235,235,245,.6); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:2px; }
+  #transport { display:flex; gap:10px; margin-top:10px; }
+  #transport button { flex:1; min-width:0; height:40px; border-radius:20px; padding:0 8px; font-size:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #tiles { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:12px; }
+  .tile { min-width:0; background:#1c1c1e; border:0; color:inherit; text-align:left; border-radius:20px; padding:16px; min-height:112px; display:flex; flex-direction:column; justify-content:space-between; font:inherit; cursor:pointer; }
+  .tile:active { background:#2c2c2e; }
+  .tile svg { width:28px; height:28px; stroke:#0a84ff; fill:none; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+  .tile b { display:block; font-size:16px; font-weight:600; margin-top:12px; }
+  .tile span { display:block; font-size:13px; color:rgba(235,235,245,.6); margin-top:3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  button { background:#2c2c2e; color:#f5f5f7; border:0; font:inherit; font-size:15px; border-radius:14px; padding:12px 16px; cursor:pointer; }
+  button[aria-pressed="true"] { background:#0a84ff; color:#fff; }
+  #sheet { position:fixed; inset:0; background:rgba(0,0,0,.5); display:none; align-items:flex-end; justify-content:center; }
+  #sheet.open { display:flex; }
+  #panel { background:#1c1c1e; width:100%; max-width:560px; max-height:82vh; overflow:auto; border-radius:22px 22px 0 0; padding:18px 18px calc(env(safe-area-inset-bottom) + 24px); }
+  #panel h2 { font-size:20px; margin:4px 0 14px; display:flex; justify-content:space-between; align-items:center; }
+  #panel h2 button { font-size:14px; padding:8px 14px; }
+  #controls { display:flex; flex-wrap:wrap; gap:10px; }
+  #controls button { flex:1 1 calc(50% - 10px); text-align:left; }
+  .rows div { display:flex; justify-content:space-between; padding:10px 0; border-bottom:1px solid rgba(255,255,255,.08); font-size:15px; }
+  .rows span { color:rgba(235,235,245,.6); }
+  #message { margin:40px 8px; text-align:center; color:rgba(235,235,245,.7); line-height:1.5; display:none; }
+</style>
+</head>
+<body>
+<header><h1>AirTizen Remote</h1><div id="tv"><i></i><span id="tv-name">Connecting…</span></div></header>
+<p id="message"></p>
+<div id="main">
+  <div id="now" class="card"><div id="art"></div><div class="meta"><div id="title">Nothing playing</div><div id="artist"></div><div id="transport"></div></div></div>
+  <div id="tiles"></div>
+</div>
+<div id="sheet"><div id="panel"><h2><span id="panel-title"></span><button id="close">Done</button></h2><div id="controls"></div></div></div>
+<script>
+(function () {
+  'use strict';
+  var KEY = 'airtizen.remote.token', token = '', ui = null, status = null, openId = null, artVersion = -1;
+  var TILES = [
+    ['eq-panel', 'Equalizer', '<path d="M5 20V10M5 6V4M12 20v-4M12 12V4M19 20v-8M19 8V4M3 10h4M10 12h4M17 8h4"/>'],
+    ['codec-panel', 'Output', '<rect x="3" y="7" width="18" height="10" rx="2"/><path d="M7 12h.01M11 12h2M17 12h.01"/>'],
+    ['lights-panel', 'Lighting', '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.8.8 1 1.5 1 2.5h6c0-1 .2-1.7 1-2.5A6 6 0 0 0 12 3z"/>'],
+    ['receiver-panel', 'Receiver', '<path d="M5 17a9 9 0 1 1 14 0M8.5 14a5 5 0 1 1 7 0M12 13l4 7H8z"/>'],
+    ['settings-overlay', 'Settings', '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>'],
+    ['diagnostics', 'Diagnostics', '<path d="M3 12h4l3-7 4 14 3-7h4"/>']];
+  function $(id) { return document.getElementById(id); }
+  function el(tag, text) { var e = document.createElement(tag); if (text != null) e.textContent = text; return e; }
+  function call(method, path, cb) {
+    var xhr = new XMLHttpRequest();
+    xhr.open(method, path, true); xhr.timeout = 4000;
+    xhr.setRequestHeader('X-AirTizen-Remote', token);
+    xhr.onreadystatechange = function () {
+      if (xhr.readyState !== 4) return;
+      if (xhr.status === 401) { fail('Pairing expired. Scan the QR code on the TV again (Menu → Phone remote).'); return; }
+      var data = null; try { data = JSON.parse(xhr.responseText); } catch (ignore) {}
+      if (cb) cb(xhr.status === 200 ? data : null);
+    };
+    xhr.send(null);
+  }
+  function fail(text) { $('message').textContent = text; $('message').style.display = 'block'; $('main').style.display = 'none'; $('tv').className = ''; $('tv-name').textContent = 'Not paired'; }
+  function panel(id) { var i; if (!ui) return null; for (i = 0; i < ui.panels.length; i++) if (ui.panels[i].id === id) return ui.panels[i]; return null; }
+  function press(id) { call('POST', '/phone/click/' + id, function () { setTimeout(refresh, 450); }); }
+  function controlButton(c) {
+    var b = el('button', c.label); b.setAttribute('aria-pressed', c.pressed ? 'true' : 'false');
+    b.onclick = function () { if (/^(reset|clear)/i.test(c.label) && !confirm(c.label + '?')) return; press(c.id); };
+    return b;
+  }
+  function summary(id) {
+    var p = panel(id), i, on = [];
+    if (id === 'diagnostics') return status ? (status.status.connected ? (status.status.codec || 'Connected') : 'Idle') : '';
+    if (!p) return '';
+    for (i = 0; i < p.controls.length && on.length < 2; i++) if (p.controls[i].pressed) on.push(p.controls[i].label);
+    return on.length ? on.join(' · ') : (p.controls[0] ? p.controls[0].label : '');
+  }
+  function renderTiles() {
+    var box = $('tiles'), i, t, b;
+    if (!box.firstChild) for (i = 0; i < TILES.length; i++) {
+      t = TILES[i]; b = el('button'); b.className = 'tile'; b.id = 'tile-' + t[0];
+      b.innerHTML = '<svg viewBox="0 0 24 24">' + t[2] + '</svg><div><b></b><span></span></div>';
+      b.getElementsByTagName('b')[0].textContent = t[1];
+      b.onclick = (function (id, title) { return function () { openId = id; $('panel-title').textContent = title; $('sheet').className = 'open'; renderSheet(); }; })(t[0], t[1]);
+      box.appendChild(b);
+    }
+    for (i = 0; i < TILES.length; i++) $('tile-' + TILES[i][0]).getElementsByTagName('span')[0].textContent = summary(TILES[i][0]);
+  }
+  function renderSheet() {
+    var box = $('controls'), p, i, rows, s, n;
+    if (!openId) return;
+    box.innerHTML = '';
+    if (openId === 'diagnostics') {
+      if (!status) return;
+      s = status.status || {}; n = status.nowPlaying || {}; rows = el('div'); rows.className = 'rows'; rows.style.width = '100%';
+      [['Receiver', status.receiverName], ['Service', status.service], ['Sender', s.connected ? s.device : 'None'], ['Audio', s.audio], ['Codec', s.codec],
+       ['Sample rate', s.rate ? s.rate + ' Hz' : '—'], ['Output', (status.audio && status.audio.output || 'pcm').toUpperCase()],
+       ['Dropouts', status.audio && status.audio.gaps ? String(status.audio.gaps.underruns + status.audio.gaps.lost) : '0'], ['Track', n.title || '—']].forEach(function (r) {
+        var d = el('div'); d.appendChild(el('span', r[0])); d.appendChild(el('b', r[1] == null || r[1] === '' ? '—' : String(r[1]))); rows.appendChild(d);
+      });
+      box.appendChild(rows); return;
+    }
+    p = panel(openId);
+    if (!p) { box.appendChild(el('p', 'Open this TV page once to load its controls.')); return; }
+    for (i = 0; i < p.controls.length; i++) box.appendChild(controlButton(p.controls[i]));
+  }
+  function renderNow() {
+    var s = status && status.status || {}, n = status && status.nowPlaying || {}, t = panel('np-controls'), box = $('transport'), i;
+    $('title').textContent = s.connected && n.title ? n.title : s.connected ? (s.device || 'Connected') : 'Nothing playing';
+    $('artist').textContent = s.connected ? [n.artist, n.album].filter(function (x) { return x; }).join(' — ') : '';
+    if (n.artwork !== artVersion) { artVersion = n.artwork; $('art').style.backgroundImage = n.artwork ? 'url(/artwork/' + Number(n.artwork) + '?key=' + token + ')' : ''; }
+    box.innerHTML = '';
+    if (t) for (i = 0; i < t.controls.length; i++) {
+      var b = controlButton(t.controls[i]), glyph = { 'Previous': '\u23EE', 'Play or pause': '\u23EF', 'Next': '\u23ED' }[t.controls[i].label];
+      if (glyph) { b.setAttribute('aria-label', b.textContent); b.textContent = glyph; }
+      box.appendChild(b);
+    }
+  }
+  function refresh() {
+    call('GET', '/phone/ui', function (data) { if (data) ui = data; renderTiles(); renderSheet(); renderNow(); });
+    call('GET', '/status', function (data) {
+      if (!data) return;
+      status = data; $('tv').className = 'live'; $('tv-name').textContent = data.receiverName || 'AirTizen';
+      renderNow(); renderTiles(); if (openId === 'diagnostics') renderSheet();
+    });
+  }
+  $('close').onclick = function () { openId = null; $('sheet').className = ''; };
+  $('sheet').onclick = function (e) { if (e.target === $('sheet')) $('close').onclick(); };
+  if (/^#[0-9a-f]{32}$/.test(location.hash)) {
+    token = location.hash.slice(1);
+    try { localStorage.setItem(KEY, token); } catch (ignore) {}
+    if (history.replaceState) history.replaceState(null, '', location.pathname); /* keep the token out of shared links */
+  } else { try { token = localStorage.getItem(KEY) || ''; } catch (ignore2) {} }
+  if (!token) fail('Scan the QR code on the TV (Menu → Phone remote) to pair this phone.');
+  else { refresh(); setInterval(refresh, 1500); }
+})();
+</script>
+</body>
+</html>

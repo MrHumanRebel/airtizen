@@ -681,6 +681,8 @@
     else if (name === 'wled') { if (window.AirTizenWled) window.AirTizenWled.toggle(); else loadLights('wled'); }
     else if (name === 'wled-brightness' && window.AirTizenWled) window.AirTizenWled.nextBrightness();
     else if (name === 'wled-pick' && window.AirTizenWled) window.AirTizenWled.nextLight();
+    else if (name === 'phone' && window.AirTizenPhone) window.AirTizenPhone.toggle();
+    else if (name === 'phone-new' && window.AirTizenPhone) window.AirTizenPhone.renew();
     else if (name === 'snapcast') { snapcastOn = !snapcastOn; snapcastSend(); }
     else if (name === 'snapcast-save') snapcastSend();
     else if (name === 'fit') setFit(el.getAttribute('data-fit'));
@@ -768,6 +770,15 @@
     grain();
     setDeveloper(developer); updateClock();
     try { if ((localStorage.getItem('airtizen.lights') || '').charAt(0) === '1' || (localStorage.getItem('airtizen.wled') || '').charAt(0) === '1') loadLights(false); } catch (ignore6) {}
+    if (window.AirTizenPhone) window.AirTizenPhone.start(function (state) {
+      text('phone-toggle', 'Phone remote: ' + (state.on ? 'On' : 'Off'));
+      $('phone-toggle').setAttribute('aria-pressed', state.on ? 'true' : 'false');
+      setClass($('phone-pair'), 'off', !state.url);
+      text('phone-url', state.url ? state.base : state.on ? 'Starting…' : '');
+      text('phone-step', state.error || (state.url ? (state.lan ? 'Scan with the phone camera, or open this address:' : 'The network port for phones could not be opened.') :
+        'Control AirTizen from an iPhone or Android phone on the same network: equalizer, output, lighting, receiver and settings.'));
+      if (state.url && window.AirTizenQR) window.AirTizenQR.draw($('phone-qr'), state.url);
+    });
     try { var snap = /^([01])(?:,([\d.:]{7,21}))?$/.exec(localStorage.getItem('airtizen.snapcast') || ''); if (snap) { $('snapcast-host').value = snap[2] || ''; if (snap[1] === '1') { snapcastOn = true; snapcastSend(); } } } catch (ignore8) {}
     try { setFit(localStorage.getItem('airtizen.fit')); } catch (ignore5) { setFit('zoom'); }
     try { var out = /^(ac3|dts)-([24]\.1)$/.exec(localStorage.getItem('airtizen.output') || ''); if (out) { codec = out[1]; channels = out[2]; } out = /^(\d{1,5}),(\d{2,3}),(ms|m)$/.exec(localStorage.getItem('airtizen.output-tuning') || ''); if (out) { rearDelay = Math.min(40000, Number(out[1])); crossover = Math.max(40, Math.min(250, Number(out[2]))); delayUnit = out[3]; } } catch (ignore7) {}

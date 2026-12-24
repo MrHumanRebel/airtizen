@@ -91,6 +91,7 @@ add_library(airtizen_core STATIC
   src/airtizen_wled.c
   src/airtizen_dlna.c
   src/airtizen_snapcast.c
+  src/airtizen_phone.c
   src/airtizen_apple_challenge.c
   src/airtizen_json.c
   src/airtizen_alac.c
