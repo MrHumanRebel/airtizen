@@ -198,9 +198,16 @@ class Runtime(unittest.TestCase):
                 self.assertEqual(call(45111,'/phone/click/'+bad,'POST',remote)[0],400,bad)
             self.assertEqual(call(45111,'/phone/click/eq.31.240','POST',remote)[0],200)
             self.assertEqual(call(45111,'/phone/click/tune.30.140.0.1','POST',remote)[0],200)
+            # The measured curves: from a paired phone only, and the TV takes them once.
+            self.assertEqual(call(45111,'/phone/plot','POST',body=b'{"a":1}')[0],401)
+            self.assertEqual(call(45111,'/phone/plot','POST',remote,b'x'*16385)[0],413)
+            self.assertEqual(call(45111,'/phone/plot','POST',remote,b'{"a":1}')[0],200)
+            self.assertEqual(call(45111,'/phone/plot','GET',remote)[0],404)
+            self.assertEqual(call(45110,'/phone/plot',headers=control)[1],b'{"a":1}')
+            self.assertEqual(call(45110,'/phone/plot',headers=control)[0],404)
             self.assertEqual(call(45111,'/phone/click/eq-panel.4','POST')[0],401)
-            self.assertEqual(json.loads(call(45110,'/phone/pending',headers=control)[1]),{'clicks':['eq-panel.3','eq.31.240','tune.30.140.0.1'],'active':True,'code':info['code']})  # a phone just looked
-            self.assertEqual(json.loads(call(45110,'/phone/pending',headers=control)[1]),{'clicks':[],'active':True,'code':info['code']})
+            self.assertEqual(json.loads(call(45110,'/phone/pending',headers=control)[1]),{'clicks':['eq-panel.3','eq.31.240','tune.30.140.0.1'],'active':True,'code':info['code'],'plot':False})  # a phone just looked
+            self.assertEqual(json.loads(call(45110,'/phone/pending',headers=control)[1]),{'clicks':[],'active':True,'code':info['code'],'plot':False})
             # A computer signs in with the 6-digit code for the same token; wrong codes lock sign-in.
             self.assertRegex(info['code'],r'^\d{6}$')
             code,body,_=call(45111,'/phone/login/'+info['code'],'POST')

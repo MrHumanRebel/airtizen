@@ -146,9 +146,10 @@ static void handle_client(int fd, int lan) {
         }
         if(key && !strncmp(path,"/artwork/",9)){remote_ok=airtizen_phone_token_ok(key+5);*key=0;}
         if(!((!strcmp(method,"GET") && (!strcmp(path,"/status") || !strcmp(path,"/status?lite=1") || !strcmp(path,"/phone/ui") || !strncmp(path,"/artwork/",9)))
-             || (!strcmp(method,"POST") && (!strncmp(path,"/phone/click/",13) || !strncmp(path,"/remote/",8))))){
+             || (!strcmp(method,"POST") && (!strncmp(path,"/phone/click/",13) || !strcmp(path,"/phone/plot") || !strncmp(path,"/remote/",8))))){
             respond(fd,"404 Not Found","{\"ok\":false,\"error\":\"not_found\"}");return;
         }
+        if(!strcmp(path,"/phone/plot"))body_limit=16384;
     }
     else if(!strcmp(method,"POST"))body_limit=!strcmp(path,"/phone/page")?65536:!strcmp(path,"/phone/tls")?8192:!strcmp(path,"/phone/ui")?32768:!strcmp(path,"/mqtt")?512:!strcmp(path,"/peq")?2048:0;
     if(g_token[0] && !lan){
@@ -279,7 +280,8 @@ static void handle_client(int fd, int lan) {
             char *ui = NULL; size_t n = airtizen_phone_copy_ui(&ui);
             if (n) respond_bytes(fd, "200 OK", "application/json; charset=utf-8", ui, n, 0); else respond(fd, "503 Service Unavailable", "{\"ok\":false,\"error\":\"tv_page_not_ready\"}");
             free(ui);
-        } else if (lan) respond(fd, airtizen_phone_click(path + 13) ? "400 Bad Request" : "200 OK", "{\"ok\":true}");
+        } else if (lan && !strcmp(path, "/phone/plot")) respond(fd, body && !airtizen_phone_set_plot(body, (size_t)content_length) ? "200 OK" : "400 Bad Request", "{\"ok\":true}");
+        else if (lan) respond(fd, airtizen_phone_click(path + 13) ? "400 Bad Request" : "200 OK", "{\"ok\":true}");
         else if (!control) respond(fd, "403 Forbidden", "{\"ok\":false,\"error\":\"control_header_required\"}");
         else if (!strcmp(method, "POST") && !strncmp(path, "/phone/token/", 13)) {
             struct in_addr address; char ip[16] = "";
@@ -300,7 +302,11 @@ static void handle_client(int fd, int lan) {
             if (bundle) { memset(bundle, 0, strlen(bundle)); free(bundle); }
         } else if (!strcmp(method, "POST") && (!strcmp(path, "/phone/page") || !strcmp(path, "/phone/ui")))
             respond(fd, body && !(path[7] == 'p' ? airtizen_phone_set_page(body, (size_t)content_length) : airtizen_phone_set_ui(body, (size_t)content_length)) ? "200 OK" : "400 Bad Request", "{\"ok\":true}");
-        else if (!strcmp(method, "GET") && !strcmp(path, "/phone/pending")) { airtizen_phone_pending(out, sizeof(out)); respond(fd, "200 OK", out); }
+        else if (!strcmp(method, "GET") && !strcmp(path, "/phone/plot")) {
+            char *plot = NULL; size_t n = airtizen_phone_take_plot(&plot);
+            if (n) respond_bytes(fd, "200 OK", "application/json; charset=utf-8", plot, n, 0); else respond(fd, "404 Not Found", "{\"ok\":false}");
+            free(plot);
+        } else if (!strcmp(method, "GET") && !strcmp(path, "/phone/pending")) { airtizen_phone_pending(out, sizeof(out)); respond(fd, "200 OK", out); }
         else respond(fd, "404 Not Found", "{\"ok\":false,\"error\":\"not_found\"}");
         free(body); return;
     }

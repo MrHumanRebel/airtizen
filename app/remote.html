@@ -118,6 +118,8 @@
   #geq .band.sel i { background:#0a84ff; }
   #geq.off .band i { background:rgba(255,255,255,.22); }
   #geq-freq { display:flex; justify-content:space-between; font-size:11px; font-weight:500; color:var(--faint); margin:10px 2px 0; }
+  .plot { display:none; width:100%; height:230px; margin:14px 0 0; border-radius:18px; touch-action:pan-y; }
+  .measured .plot { display:block; }
   #trust { display:none; align-items:center; gap:12px; border-radius:22px; padding:12px 14px 12px 18px; margin:0 0 18px; font-size:14px; line-height:1.35; color:var(--soft); animation:rise .7s var(--ease) both; }
   #trust.on { display:flex; }
   #trust a { color:#fff; font-weight:600; text-decoration:none; }
@@ -164,6 +166,7 @@
 </main>
 <div id="sheet"><div id="panel" class="glass"><div id="grab"></div><div id="panel-head"><h2 id="panel-title"></h2><button id="close">Done</button></div><div id="controls"></div></div></div>
 <script>
+/*PLOT*/
 (function () {
   'use strict';
   var KEY = 'airtizen.remote.token', BANDS = 32, LIMIT = 120;
@@ -191,7 +194,7 @@
   function freq(band) { return 20 * Math.pow(1000, band / (BANDS - 1)); }
   function hz(band) { var f = freq(band); return f < 1000 ? (f < 100 ? Math.round(f) : Math.round(f / 5) * 5) + ' Hz' : (f < 10000 ? (Math.round(f / 100) / 10) : Math.round(f / 1000)) + ' kHz'; }
   function db(tenths) { return (tenths > 0 ? '+' : '') + (tenths / 10).toFixed(1) + ' dB'; }
-  function call(method, path, cb) {
+  function call(method, path, cb, body) {
     var xhr = new XMLHttpRequest();
     xhr.open(method, path, true); xhr.timeout = 4000;
     xhr.setRequestHeader('X-AirTizen-Remote', token);
@@ -201,7 +204,7 @@
       var data = null; try { data = JSON.parse(xhr.responseText); } catch (ignore) {}
       if (cb) cb(xhr.status === 200 ? data : null);
     };
-    xhr.send(null);
+    xhr.send(body || null);
   }
   /* No pairing yet, or a new code on the TV: scan the QR code, or sign in with the 6 digits. */
   var refreshTimer = null;
@@ -435,7 +438,7 @@
     for (i = 0; i < samples.length; i++) x.re[i] = samples[i];
     for (i = 0; i < sweep.length; i++) s.re[i] = sweep[i];
     fft(x.re, x.im); fft(s.re, s.im);
-    var high = responses(x, s, rate, 500, 4000), low = responses(x, s, rate, 40, 250); x = s = null;
+    var high = responses(x, s, rate, 500, 4000), low = responses(x, s, rate, 40, 250), wide = responses(x, s, rate, 40, 4600); x = s = null;
     function level(at) { return at < 0 || at >= n ? 0 : Math.sqrt(high.re[at] * high.re[at] + high.im[at] * high.im[at]); }
 
     /* Where the first round starts: the place where the most speakers answer on time. */
@@ -516,8 +519,44 @@
     found = [search(function (v) { return together(0, v); }), search(function (v) { return together(1, v); }), search(function (v) { return (together(0, v) + together(1, v)) / 2; })];
     if (Math.abs(found[2].v) < 0.5) return { error: 'quiet', speaker: 2 };
     if (Math.abs(found[0].d - found[1].d) > 1000 || found[0].v * found[1].v < 0) return { error: 'unsteady' };
-    return { front: Math.max(0, -found[2].d), sub: Math.max(0, found[2].d), rear: Math.max(0, Math.min(40000, Math.round(rear / 100) * 100)), rearInvert: rearInvert, subInvert: now.subInvert !== (found[2].v < 0),
+    var set = { front: Math.max(0, -found[2].d), sub: Math.max(0, found[2].d), rear: Math.max(0, Math.min(40000, Math.round(rear / 100) * 100)), rearInvert: rearInvert, subInvert: now.subInvert !== (found[2].v < 0),
       before: (together(0, 0) + together(1, 0)) / 2, after: Math.abs(found[2].v), clock: clock };
+    set.plot = curves();
+    return set;
+    /* What the microphone hears with the new settings, as phase against the fronts'
+     * arrival and level. Each speaker was measured alone; left and right are set to one
+     * arrival before they are added, or their sum would show combing, not the speakers. */
+    function curves() {
+      var middle = (offset(0) + offset(1)) / 2, moved = set.sub - set.front - had, sign = found[2].v < 0 ? -1 : 1, late = 0, turned = set.rearInvert !== now.rearInvert ? -1 : 1, lines = { front: [], sub: [], rear: [], sum: [], before: [] }, out = { crossover: now.crossover, phase: {}, level: {} }, k, f, name, zeroDb, tops = {};
+      /* About 1/6 octave: a window of 8.65 periods around `center` (us after the slot begins). */
+      function at(speaker, center, f) {
+        var half = Math.min(0.25, 8.65 / f), re = 0, im = 0, pass, i, t, w, p, cos, sin, origin;
+        for (pass = 0; pass < 2; pass++) for (origin = slotTime(speaker, pass) + center * 1e-6, i = Math.ceil((origin - half) * rate); i <= (origin + half) * rate; i++) {
+          t = i / rate - origin; w = 0.5 + 0.5 * Math.cos(Math.PI * t / half); p = -2 * Math.PI * f * t; cos = Math.cos(p) * w; sin = Math.sin(p) * w;
+          re += wide.re[i] * cos - wide.im[i] * sin; im += wide.re[i] * sin + wide.im[i] * cos;
+        }
+        return [re, im];
+      }
+      function add(a, b, scale) { return [a[0] + b[0] * scale, a[1] + b[1] * scale]; }
+      if (four) late = (offset(2) + offset(3) - 3000) / 2 + set.rear - now.rear - middle - REAR_LAG; /* what the rounding leaves */
+      for (k = 0; k <= 164; k++) {
+        f = 40 * Math.pow(2, k / 24);
+        lines.front.push(add(at(0, offset(0), f), at(1, offset(1), f), 1));
+        /* Both fronts send their bass to the subwoofer: twice what the sweep gave it. */
+        lines.sub.push(add([0, 0], at(2, middle - moved, f), 2 * sign));
+        lines.sum.push(add(lines.front[k], lines.sub[k], 1));
+        lines.before.push(add(lines.front[k], at(2, middle, f), 2));
+        if (four) lines.rear.push(add([0, 0], add(at(3, offset(2) - late, f), at(4, offset(3) - late, f), 1), turned));
+      }
+      function db(v) { return 10 * Math.log(v[0] * v[0] + v[1] * v[1] + 1e-30) / Math.LN10; }
+      zeroDb = lines.front.slice(70, 135).map(db).sort(function (a, b) { return a - b; })[32]; /* 0 dB: the fronts from 300 Hz to 2 kHz */
+      for (name in lines) if (lines[name].length) {
+        tops[name] = Math.max.apply(null, lines[name].map(db));
+        out.level[name] = lines[name].map(function (v) { return db(v) < tops[name] - 30 ? null : Math.round((db(v) - zeroDb) * 10) / 10; });
+        if (name !== 'sum' && name !== 'before') out.phase[name] = lines[name].map(function (v) { return db(v) < tops[name] - 24 ? null : Math.round(Math.atan2(v[1], v[0]) * 180 / Math.PI); });
+      }
+      return out;
+    }
   }
 
   /* One recording of the whole sweep, as { samples, rate }. A MediaRecorder runs on
@@ -546,6 +585,14 @@
     alignBox = el('div'); alignBox.id = 'align'; start.id = 'align-start'; undo.id = 'align-undo'; note.id = 'align-note'; note.setAttribute('role', 'status');
     start.appendChild(name); start.appendChild(side); undo.appendChild(el('span', 'name', 'Undo')); undo.style.display = 'none'; note.textContent = HELP;
     group.appendChild(start); group.appendChild(undo); alignBox.appendChild(group); alignBox.appendChild(note);
+    var plots = ['phase', 'level'].map(function (kind) { var c = el('canvas', 'plot'); c.id = 'plot-' + kind; c.setAttribute('role', 'img'); c.setAttribute('aria-label', kind === 'phase' ? 'Phase of each speaker over frequency' : 'Level of each speaker, and front and subwoofer together, over frequency'); alignBox.appendChild(c); return c; }), curves = null;
+    function draw(mark) { if (curves) { window.AirTizenPlot(plots[0], curves, 'phase', mark); window.AirTizenPlot(plots[1], curves, 'level', mark); } }
+    /* A finger on a curve reads the values there. */
+    plots.forEach(function (c) {
+      function read(e) { var r = c.getBoundingClientRect(); draw(Math.max(0, Math.min(164, Math.round((e.clientX - r.left - 36) / (r.width - 44) * 164)))); }
+      c.onpointerdown = read; c.onpointermove = read; c.onpointerleave = c.onpointercancel = function () { draw(-1); };
+    });
+    window.addEventListener('resize', function () { draw(-1); });
     function send(t) { call('POST', '/phone/click/tune.' + [t.front / 100, t.rear / 100, t.sub / 100].map(Math.round).join('.') + '.' + ((t.rearInvert ? 1 : 0) + (t.subInvert ? 2 : 0)), function () { setTimeout(refresh, 450); }); }
     undo.onclick = function () { send(old); undo.style.display = 'none'; note.textContent = 'The settings from before are back.'; };
     start.onclick = function () {
@@ -569,6 +616,10 @@
           var t = align(r.samples, r.rate, now, four), who = t.speaker === undefined ? '' : ' (' + NAMES[t.speaker] + ')';
           if (t.error) { finish(t.error === 'quiet' ? 'Not heard clearly' + who + '. Turn the decoder up a little, check that speaker, and try again. Nothing was changed.' : 'The two rounds did not agree: noise, a moved phone, or a dropout. Try again. Nothing was changed.'); return; }
           old = now; send(t); undo.style.display = '';
+          function ms(us) { return (us / 1000).toFixed(1) + ' ms'; }
+          curves = window.AirTizenAlign.last = t.plot; alignBox.className = 'measured'; draw(-1);
+          curves.summary = 'Front delay ' + ms(t.front) + ' · Sub delay ' + ms(t.sub) + ', ' + (t.subInvert ? 'inverted' : 'normal') + (four ? ' · Rear delay ' + ms(t.rear) + ', ' + (t.rearInvert ? 'inverted' : 'normal') : '') + '. In phase around the crossover: ' + Math.round(Math.max(0, t.before) * 100) + '% before, ' + Math.round(t.after * 100) + '% now.' + (four ? ' The rears are drawn without the 12 ms they play later on purpose.' : '');
+          call('POST', '/phone/plot', null, JSON.stringify(curves));
           finish('Set on the TV. Front and subwoofer in phase around the crossover: ' + Math.round(Math.max(0, t.before) * 100) + '% before, ' + Math.round(t.after * 100) + '% now.' + (four ? ' The rears play 12 ms after the fronts, as ambience should.' : ''));
         }, 60);
       }, function (error) { call('POST', '/phone/click/sweep.0'); finish(error && error.name === 'NotAllowedError' ? 'The microphone is not allowed for this page. Allow it in the browser and try again.' : 'The microphone did not start. Nothing was changed.'); });

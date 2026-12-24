@@ -94,6 +94,7 @@
       if (res && res.clicks) for (i = 0; i < res.clicks.length; i++) press(res.clicks[i]);
       /* A new sign-in code (too many wrong ones replace it): shown at once. */
       if (res && last && last.url && typeof res.code === 'string' && res.code !== last.code) { last.code = res.code; report(last); }
+      if (res && res.plot) request('GET', '/phone/plot', null, function (plot) { if (plot) global.AirTizenTuning.plot(plot); });
       /* Reading every control costs the TV's one page thread (which also feeds
        * Dolby/DTS): only while a phone looks, or once so the first look finds it. */
       if (!sentUi || (res && (res.active || res.clicks.length))) {
@@ -109,7 +110,9 @@
     xhr.onreadystatechange = function () {
       if (xhr.readyState !== 4) return;
       if (!xhr.responseText) { done(false); return; }
-      request('POST', '/phone/page', xhr.responseText, function (ok) { pageSent = !!ok; done(!!ok); });
+      /* The plot is the same code on both screens. */
+      var page = xhr.responseText.replace('/*PLOT*/', function () { return 'window.AirTizenPlot = ' + global.AirTizenPlot.toString() + ';'; });
+      request('POST', '/phone/page', page, function (ok) { pageSent = !!ok; done(!!ok); });
     };
     xhr.send(null);
   }
@@ -139,6 +142,60 @@
       if (pageSent) finish(); else sendPage(function () { finish(); });
     });
   }
+  /* A speaker measurement as Smaart shows one: kind 'phase' (degrees) or
+   * 'level' (dB) over frequency. data: from remote.html's align(): 24 points
+   * per octave from 40 Hz, null where there is too little sound to tell.
+   * mark: the point under a finger, or -1. Uses nothing outside itself: the
+   * phone's page gets this function's source. */
+  global.AirTizenPlot = function (canvas, data, kind, mark) {
+    var ratio = window.devicePixelRatio || 1, w = canvas.clientWidth, h = canvas.clientHeight, c = canvas.getContext('2d'), big = w > 700, font = big ? 18 : 11;
+    var left = big ? 64 : 36, top = big ? 44 : 38, right = w - (big ? 16 : 8), bottom = h - (big ? 32 : 20), phase = kind === 'phase', high = phase ? 180 : 12, low = phase ? -180 : -24;
+    /* Widest first: where curves lie on each other, as they should, each still shows. */
+    var LINES = [['sum', 'Front + Sub', '#ffffff', 7], ['before', 'Sum before', 'rgba(255,255,255,.5)', 2], ['front', 'Front', '#3987e5', 5], ['sub', 'Sub', '#c98500', 2.5], ['rear', 'Rear', '#199e70', 2.5]];
+    var set = data[kind], count = set.front.length, last = 40 * Math.pow(2, (count - 1) / 24), i, k, v, x, y, pen, old, list, at, label;
+    function px(f) { return left + Math.log(f / 40) / Math.log(last / 40) * (right - left); }
+    function py(value) { return top + (high - value) / (high - low) * (bottom - top); }
+    function line(x1, y1, x2, y2) { c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.stroke(); }
+    canvas.width = Math.round(w * ratio); canvas.height = Math.round(h * ratio);
+    c.scale(ratio, ratio); c.fillStyle = '#141416'; c.fillRect(0, 0, w, h);
+    c.font = font + 'px -apple-system, BlinkMacSystemFont, sans-serif'; c.textBaseline = 'middle'; c.lineWidth = 1;
+    list = phase ? [180, 90, 0, -90, -180] : [12, 6, 0, -6, -12, -18, -24];
+    c.textAlign = 'right';
+    for (i = 0; i < list.length; i++) { c.strokeStyle = list[i] ? 'rgba(255,255,255,.09)' : 'rgba(255,255,255,.28)'; line(left, py(list[i]), right, py(list[i])); c.fillStyle = 'rgba(235,235,245,.6)'; c.fillText((list[i] > 0 ? '+' : list[i] < 0 ? '−' : '') + Math.abs(list[i]) + (phase ? '°' : ''), left - 6, py(list[i])); }
+    list = [63, 125, 250, 500, 1000, 2000, 4000]; c.textAlign = 'center'; c.strokeStyle = 'rgba(255,255,255,.09)';
+    for (i = 0; i < list.length; i++) { line(px(list[i]), top, px(list[i]), bottom); c.fillText(list[i] < 1000 ? list[i] : list[i] / 1000 + 'k', px(list[i]), bottom + (big ? 18 : 11)); }
+    /* The crossover, where the curves have to meet. */
+    c.strokeStyle = 'rgba(255,255,255,.4)'; c.setLineDash([4, 4]); line(px(data.crossover), top, px(data.crossover), bottom); c.setLineDash([]);
+    c.lineJoin = 'round'; at = left;
+    c.save(); c.beginPath(); c.rect(left, top, right - left, bottom - top); c.clip();
+    for (k = 0; k < LINES.length; k++) {
+      if (!set[LINES[k][0]]) continue;
+      c.strokeStyle = LINES[k][2]; c.lineWidth = LINES[k][3] * (big ? 1 : 0.7); c.setLineDash(LINES[k][0] === 'before' ? [6, 5] : []);
+      c.beginPath(); pen = false; old = 0;
+      for (i = 0; i < count; i++) {
+        v = set[LINES[k][0]][i];
+        if (typeof v !== 'number') { pen = false; continue; }
+        x = px(40 * Math.pow(2, i / 24)); y = py(v);
+        if (pen && !(phase && Math.abs(v - old) > 180)) c.lineTo(x, y); else c.moveTo(x, y); /* a phase curve wraps at 180 degrees */
+        pen = true; old = v;
+      }
+      c.stroke();
+    }
+    c.setLineDash([]);
+    if (mark >= 0) { c.strokeStyle = 'rgba(255,255,255,.7)'; c.lineWidth = 1; x = px(40 * Math.pow(2, mark / 24)); line(x, top, x, bottom); }
+    c.restore();
+    /* Title and legend; under a finger the values there. */
+    c.textAlign = 'left'; c.fillStyle = 'rgba(235,235,245,.6)';
+    label = phase ? 'Phase' : 'Level, dB'; if (mark >= 0) label = Math.round(40 * Math.pow(2, mark / 24)) + ' Hz';
+    c.fillText(label, big ? left : 8, big ? 20 : 10); at = big ? left + c.measureText(label).width + 36 : 8; y = big ? 20 : 26;
+    for (k = 0; k < LINES.length; k++) {
+      if (!set[LINES[k][0]]) continue;
+      label = LINES[k][1]; v = set[LINES[k][0]][mark];
+      if (mark >= 0) label = LINES[k][1].replace('Front + Sub', 'Sum').replace('Sum before', 'Before') + ' ' + (typeof v === 'number' ? (phase ? v + '°' : v.toFixed(1)) : '–');
+      c.strokeStyle = LINES[k][2]; c.lineWidth = LINES[k][3] * (big ? 1 : 0.7); c.setLineDash(LINES[k][0] === 'before' ? [4, 3] : []); line(at, y, at + (big ? 28 : 12), y); c.setLineDash([]);
+      c.fillStyle = 'rgba(255,255,255,.88)'; at += big ? 38 : 16; c.fillText(label, at, y); at += c.measureText(label).width + (big ? 34 : 9);
+    }
+  };
   global.AirTizenPhone = {
     start: function (changed) {
       var saved = '';

@@ -299,6 +299,7 @@
       <button id="rear-polarity" data-action="rear-polarity" aria-pressed="false" disabled>Rear polarity: Normal</button>
       <button id="sub-polarity" data-action="sub-polarity" aria-pressed="false" disabled>Sub polarity: Normal</button>
       <button id="delay-unit" data-action="delay-unit" data-tune="delay" disabled>Step: 1 ms</button>
+      <button id="show-align" class="hidden" data-action="panel" data-panel="align-panel">Show measurement</button>
     </div>
     <h3>Test signal</h3>
     <div class="choices">
@@ -321,6 +322,14 @@
     <p class="muted">Align speakers on the phone remote (Audio output) measures the delays and polarities with the phone's microphone and sets them here.</p>
     <p id="codec-state" class="muted">Output: PCM stereo, as the TV plays it.</p>
     <p class="muted">On the TV: Sound Output to Optical or HDMI ARC, Digital Output Audio Format to Dolby Digital (DTS for DTS) or Auto. The TV's media player sends the bitstream on; the decoder's Dolby or DTS light shows when it works. Music then plays about half a second later. 4.1 adds rear ambience from the stereo difference; the right rear plays 3 ms after the left. Time alignment: delay the speakers nearer to you so every sound arrives together; the rear delay counts from the fronts (Front 3 ms and Rear 4 ms: the rears play 7 ms late). Speaker levels set the balance; the volume moves them all together. The crossover is Linkwitz-Riley: 12 dB per octave blends gently, 48 dB separates sharply. Polarity turns the rears or the subwoofer upside down, for the setting where the bass is fullest at your seat.</p>
+  </section>
+
+  <section id="align-panel" class="panel wide hidden" role="dialog" aria-labelledby="align-title">
+    <h2 id="align-title">Speaker alignment</h2>
+    <canvas id="align-phase" role="img" aria-label="Phase of the front, subwoofer and rear speakers over frequency"></canvas>
+    <canvas id="align-level" role="img" aria-label="Level of the front, subwoofer and rear speakers and of front and subwoofer together over frequency"></canvas>
+    <p id="align-summary" class="muted"></p>
+    <button data-action="panel" data-panel="codec-panel">Audio output</button>
   </section>
 
   <section id="lights-panel" class="panel hidden" role="dialog" aria-labelledby="lights-title">

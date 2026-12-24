@@ -5,6 +5,7 @@ import functools
 import http.server
 import threading
 import json
+import math
 import re
 import shutil
 from pathlib import Path
@@ -17,6 +18,7 @@ from browser_support import launch_browser
 from playwright.sync_api import sync_playwright, expect
 
 ROOT = Path(__file__).resolve().parents[1]
+SHOTS = tempfile.gettempdir()+'/'
 
 class GUI(unittest.TestCase):
     @classmethod
@@ -472,13 +474,30 @@ class GUI(unittest.TestCase):
         self.assertAlmostEqual(front,3000,delta=300); self.assertEqual(sub,0)
         self.assertAlmostEqual(rear,14000,delta=200)
         self.assertEqual((rear_inverted,sub_inverted),(True,False))
+        # The curves, on the phone and by themselves on the TV: front and subwoofer in phase, and a flat sum.
+        expect(phone.locator('#plot-phase')).to_be_visible()
+        expect(self.ui.locator('#align-panel')).to_be_visible(); expect(self.ui.locator('#align-summary')).to_contain_text('Front delay 3.0 ms')
+        plot=phone.evaluate("""() => AirTizenAlign.last"""); point=lambda hz: round(24*math.log2(hz/40))
+        self.assertEqual(sorted(plot['phase']),['front','rear','sub'])
+        for hz in (70,80,100,120,150):  # above, DTS carries no subwoofer sound
+            apart=(plot['phase']['front'][point(hz)]-plot['phase']['sub'][point(hz)]+540)%360-180
+            self.assertLess(abs(apart),15,hz)
+        for hz in (50,80,120,190,300,1000,3000): self.assertLess(abs(plot['level']['sum'][point(hz)]),2,hz)
+        self.assertLess(plot['level']['before'][point(120)],plot['level']['sum'][point(120)]-1)
+        for hz in (300,1000,3000):
+            apart=(plot['phase']['front'][point(hz)]-plot['phase']['rear'][point(hz)]+540)%360-180
+            self.assertLess(abs(apart),60,hz)
+        for el in self.ui.locator('#align-panel canvas, #align-panel button').all():
+            box=el.bounding_box(); self.assertLessEqual(box['y']+box['height'],1040)
+        self.page.screenshot(path=SHOTS+'tv-align.png'); phone.locator('#plot-level').scroll_into_view_if_needed(); phone.screenshot(path=SHOTS+'phone-align.png')
+        self.ui.locator('#align-panel button').click(); expect(self.ui.locator('#show-align')).to_be_visible()
         phone.locator('#align-undo').click()
         for _ in range(60):
             if not found()[3]: break
             time.sleep(.1)
         self.assertEqual(found(),(0,12000,0,False,False))
         context.close()
-        self.ui.locator('#phone-toggle').click()
+        self.open_panel('#nav-phone'); self.ui.locator('#phone-toggle').click()
 
     def test_snapcast_toggle_and_server(self):
         """Protocols panel: Snapcast on asks the receiver to look for a server, or to connect to the one entered."""

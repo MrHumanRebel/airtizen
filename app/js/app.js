@@ -234,6 +234,13 @@
     set: function (front, rear, sub, flags) {
       frontDelay = Math.min(20000, front); rearDelay = Math.min(40000, rear); subDelay = Math.min(20000, sub);
       rearInvert = !!(flags & 1); subInvert = !!(flags & 2); saveTuning();
+    },
+    /* The phone's measurement, shown at once; Audio output opens it again. */
+    plot: function (data) {
+      if (!data.phase || !data.level || !data.phase.front || !data.level.front) return;
+      visible($('show-align'), true); showPanel('align-panel');
+      window.AirTizenPlot($('align-phase'), data, 'phase', -1); window.AirTizenPlot($('align-level'), data, 'level', -1);
+      text('align-summary', String(data.summary || ''));
     }
   };
   /* Test signals for setting up the speakers (receiver-generated, -20 dBFS RMS,

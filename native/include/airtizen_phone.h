@@ -21,9 +21,13 @@ int airtizen_phone_set_ui(const char *json, size_t size);
 /* Copies (malloc, caller frees); 0 when not set. */
 size_t airtizen_phone_copy_page(char **out);
 size_t airtizen_phone_copy_ui(char **out);
+/* The curves of a speaker measurement (JSON), from the phone for the TV page,
+ * which takes them once (malloc, caller frees; 0 when there are none). */
+int airtizen_phone_set_plot(const char *json, size_t size);
+size_t airtizen_phone_take_plot(char **out);
 /* A control the phone pressed: "<panel-id>.<index>". 0, or -1. */
 int airtizen_phone_click(const char *id);
-/* {"clicks":["eq-panel.0",...],"active":bool,"code":"123456"}: the pressed controls since the last call. */
+/* {"clicks":["eq-panel.0",...],"active":bool,"code":"123456","plot":bool}: the pressed controls since the last call. */
 void airtizen_phone_pending(char *out, size_t capacity);
 #ifdef __cplusplus
 }
