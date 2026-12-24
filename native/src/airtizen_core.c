@@ -107,12 +107,20 @@ static void cb_connected(void *cls, const char *name, const char *id) {
     pthread_mutex_unlock(&g_lock);
     log_cb(NULL, RAOP_LOG_INFO, "Client connected");
 }
+/* Gapless: a FLUSH (senders send one on a track change too) keeps what is
+ * already queued, so the old track plays to its last sample, and the Dolby/DTS
+ * encoder keeps its stream: the TV's player never restarts. */
+static int g_gapless;
+void airtizen_core_set_gapless(int on) { pthread_mutex_lock(&g_audio_lock); g_gapless = on ? 1 : 0; pthread_mutex_unlock(&g_audio_lock); }
+int airtizen_core_gapless(void) { int on; pthread_mutex_lock(&g_audio_lock); on = g_gapless; pthread_mutex_unlock(&g_audio_lock); return on; }
+static void stop_audio(int always) {
+    pthread_mutex_lock(&g_audio_lock);
+    if (always || !g_gapless) { airtizen_audio_close(); airtizen_bitstream_reset(); }
+    pthread_mutex_unlock(&g_audio_lock);
+}
 static void cb_audio_flush(void *cls, void *session, const char *name, const char *id) {
     (void)cls; (void)session; (void)name; (void)id;
-    pthread_mutex_lock(&g_audio_lock);
-    airtizen_audio_close();
-    airtizen_bitstream_reset();
-    pthread_mutex_unlock(&g_audio_lock);
+    stop_audio(0);
     pthread_mutex_lock(&g_lock);
     snprintf(g_state.audio, sizeof(g_state.audio), "idle"); g_state.bitstream = 0;
     pthread_mutex_unlock(&g_lock);
@@ -124,7 +132,7 @@ static void cb_disconnected(void *cls, const char *name, const char *id) {
     last=g_sessions==0;
     if(last){g_state.connected=0;g_state.paired=0;g_state.device[0]=0;}
     pthread_mutex_unlock(&g_lock);
-    if(last){cb_audio_flush(cls,NULL,name,id);airtizen_metadata_reset();airtizen_dacp_clear();}
+    if(last){stop_audio(1);cb_audio_flush(cls,NULL,name,id);airtizen_metadata_reset();airtizen_dacp_clear();}
     log_cb(NULL,RAOP_LOG_INFO,"Client stream disconnected");
 }
 static void cb_video_flush(void *cls){(void)cls;airtizen_video_reset();}
@@ -226,7 +234,7 @@ void airtizen_core_feed_end(void) {
     int idle;
     pthread_mutex_lock(&g_lock); idle = !g_sessions; pthread_mutex_unlock(&g_lock);
     if (!idle) return;
-    cb_audio_flush(NULL, NULL, NULL, NULL);
+    stop_audio(1); cb_audio_flush(NULL, NULL, NULL, NULL);
     pthread_mutex_lock(&g_lock); g_state.connected = 0; g_state.device[0] = 0; pthread_mutex_unlock(&g_lock);
 }
 static void cb_video_process(void *cls, h264_decode_struct *data, const char *name, const char *id) {

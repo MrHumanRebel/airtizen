@@ -236,7 +236,7 @@ class GUI(unittest.TestCase):
         expect(self.ui.locator('#phone-toggle')).to_have_text('Phone remote: Off')
 
     def test_burn_in_gapless_and_update_check(self):
-        """Burn-in protection shifts and dims only when on; Gapless holds loudness across tracks; a newer GitHub release shows on Home."""
+        """Burn-in protection shifts and dims only when on; Gapless reaches the receiver; a newer GitHub release shows on Home."""
         self.open_panel('#settings-action')
         expect(self.ui.locator('#burnin-toggle')).to_have_text('Burn-in protection: Off')
         self.ui.evaluate('AirTizenBurnTick()')
@@ -252,12 +252,18 @@ class GUI(unittest.TestCase):
         expect(self.ui.locator('body')).not_to_have_class(re.compile(r'\bburn-dim\b'))
         self.ui.locator('#burnin-toggle').click()
         self.assertEqual(self.ui.evaluate("document.getElementById('shell').style.transform"),'')
-        # Gapless: loudness mode 2 in the settings sent to the receiver.
+        # Gapless: the receiver keeps queued audio and the Dolby stream across a FLUSH.
         self.open_panel('#nav-eq')
-        expect(self.ui.locator('#eq-gapless')).to_have_text('Gapless: Off')
-        self.ui.locator('#eq-gapless').click()
-        expect(self.ui.locator('#eq-gapless')).to_have_attribute('aria-pressed','true')
-        self.assertEqual(self.ui.evaluate('AirTizenEq.state().gapless'),True)
+        expect(self.ui.locator('#transition-toggle')).to_have_text('Track change: Off')
+        self.ui.locator('#transition-toggle').click()
+        expect(self.ui.locator('#transition-toggle')).to_have_text('Track change: Gapless')
+        for _ in range(40):
+            with urllib.request.urlopen('http://127.0.0.1:45110/status') as response: audio=json.load(response)['audio']
+            if audio.get('gapless'): break
+            time.sleep(.1)
+        self.assertTrue(audio['gapless'])
+        self.ui.locator('#transition-toggle').click()
+        expect(self.ui.locator('#transition-toggle')).to_have_text('Track change: Off')
         # Update check: a newer release is announced; the same one is not.
         latest={'tag':'v99.0.0'}
         self.page.route('https://api.github.com/**',lambda route: route.fulfill(status=200,content_type='application/json',headers={'Access-Control-Allow-Origin':'*'},body=json.dumps({'tag_name':latest['tag']})))
@@ -287,6 +293,21 @@ class GUI(unittest.TestCase):
         expect(self.ui.locator('#proto-phone')).to_have_text('Phone remote: On')
         self.ui.locator('#proto-phone').click()
         expect(self.ui.locator('#proto-phone')).to_have_text('Phone remote: Off')
+        # MQTT: on shows the broker fields; a broker nobody listens on is reported, the password never.
+        self.ui.locator('#mqtt-toggle').click()
+        expect(self.ui.locator('#mqtt-state')).to_contain_text('Broker: an IPv4 address')
+        self.ui.locator('#mqtt-broker').fill('127.0.0.1:1'); self.ui.locator('#mqtt-user').fill('ha'); self.ui.locator('#mqtt-pass').fill('hunter2')
+        self.ui.locator('#mqtt-save').click()
+        expect(self.ui.locator('#mqtt-state')).to_have_text(re.compile('Connecting|Error: broker not reachable'))
+        with urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:45110/mqtt',headers={'X-AirTizen-Control':'1'})) as response:
+            mqtt=response.read().decode()
+        self.assertIn('127.0.0.1:1',mqtt); self.assertNotIn('hunter2',mqtt)
+        for selector in ('#mqtt-toggle','#mqtt-pass','#mqtt-save'):
+            box=self.ui.locator(selector).bounding_box(); self.assertLessEqual(box['y']+box['height'],1080,selector)
+        self.page.screenshot(path='/tmp/claude-1000/-home-g14-airtizen/d68fa318-bcff-4820-95a3-ae07006c6ac2/scratchpad/protocols-mqtt.png')
+        self.ui.locator('#mqtt-toggle').click()
+        expect(self.ui.locator('#mqtt-toggle')).to_have_text('MQTT: Off')
+        expect(self.ui.locator('#mqtt-fields')).to_be_hidden()
         for selector in ('#dlna-toggle','#snapcast-toggle','#snapcast-save','#proto-phone'):
             box=self.ui.locator(selector).bounding_box(); self.assertLessEqual(box['y']+box['height'],1080,selector)
         self.page.screenshot(path='/tmp/claude-1000/-home-g14-airtizen/d68fa318-bcff-4820-95a3-ae07006c6ac2/scratchpad/protocols.png')

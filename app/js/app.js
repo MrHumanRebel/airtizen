@@ -275,6 +275,20 @@
     $('update-toggle').setAttribute('aria-pressed', on ? 'true' : 'false');
     if (on) checkUpdate(); else { visible($('update-note'), false); text('about-latest', '—'); }
   }
+  /* Track change: Off, or Gapless (a FLUSH lets queued audio play out; the
+   * Dolby/DTS stream is not restarted). The receiver may restart: sent again with each status. */
+  var gapless = false, gaplessSent = null;
+  function setGapless(on) {
+    gapless = on;
+    try { localStorage.setItem('airtizen.transition', on ? 'gapless' : 'off'); } catch (ignore) {}
+    text('transition-toggle', 'Track change: ' + (on ? 'Gapless' : 'Off'));
+    sendGapless(null);
+  }
+  function sendGapless(reported) {
+    if (reported === gapless || !window.AirTizenBridge || !window.AirTizenBridge.gapless) return;
+    if (reported === null && gaplessSent === gapless) return;
+    gaplessSent = gapless; window.AirTizenBridge.gapless(gapless, null);
+  }
   function setMeter(on) {
     setClass(document.body, 'meter-on', on);
     try { localStorage.setItem('airtizen.meter', on ? '1' : '0'); } catch (ignore) {}
@@ -557,6 +571,35 @@
     }
     window.AirTizenBridge.remote(command);
   }
+  /* ---------- MQTT (Home Assistant) ---------- */
+  var mqttOn = false, mqttPolled = 0;
+  var MQTT_STATES = { off: 'Off', connecting: 'Connecting…', connected: 'Connected', error: 'Error' };
+  function mqttRender(res) {
+    if (!res || !res.ok) { text('mqtt-state', 'Not available'); return; }
+    if (res.state === 'off' && mqttOn) { mqttSend(); return; } /* the receiver restarted */
+    text('mqtt-state', (MQTT_STATES[res.state] || res.state) + (res.state === 'connected' ? ' to ' + res.broker + ' · topic ' + res.base : '') + (res.error ? ': ' + res.error : ''));
+  }
+  function mqttSend() {
+    var broker = ($('mqtt-broker').value || '').replace(/\s+/g, ''), m = /^(\d{1,3}(?:\.\d{1,3}){3})(?::(\d{1,5}))?$/.exec(broker),
+      topic = ($('mqtt-topic').value || '').replace(/\s+/g, ''), user = $('mqtt-user').value || '', pass = $('mqtt-pass').value || '', saved;
+    text('mqtt-toggle', 'MQTT: ' + (mqttOn ? 'On' : 'Off'));
+    $('mqtt-toggle').setAttribute('aria-pressed', mqttOn ? 'true' : 'false');
+    visible($('mqtt-fields'), mqttOn);
+    if (mqttOn && !m) { text('mqtt-state', 'Broker: an IPv4 address, for example 192.168.1.10 or 192.168.1.10:1883'); return; }
+    if (topic && !/^[A-Za-z0-9_-]+(\/[A-Za-z0-9_-]+)*$/.test(topic)) { text('mqtt-state', 'Topic: letters, digits, _ - and /'); return; }
+    if (/[^\x20-\x7e]/.test(user + pass)) { text('mqtt-state', 'User and password: plain ASCII characters'); return; }
+    saved = { on: mqttOn, broker: broker, topic: topic, user: user, pass: pass };
+    try { localStorage.setItem('airtizen.mqtt', JSON.stringify(saved)); } catch (ignore) {}
+    mqttPolled = new Date().getTime();
+    if (window.AirTizenBridge && window.AirTizenBridge.mqtt)
+      window.AirTizenBridge.mqtt([mqttOn ? '1' : '0', m ? m[1] : '', m && m[2] ? m[2] : '', user, pass, topic].join('\n'), mqttRender);
+  }
+  function mqttPoll() {
+    var now = new Date().getTime();
+    if (!mqttOn || !window.AirTizenBridge || !window.AirTizenBridge.mqtt || now - mqttPolled < (panel === 'protocols-panel' ? 1500 : 10000)) return;
+    mqttPolled = now; window.AirTizenBridge.mqtt(null, mqttRender);
+  }
+
   /* ---------- Snapcast multiroom ---------- */
   var dlnaOn = true;
   function dlnaSend() {
@@ -609,6 +652,7 @@
     var video = window.AirTizenVideo && window.AirTizenVideo.isActive && window.AirTizenVideo.isActive();
     var playing = s.audio === 'playing' || s.audio === 'host_stub', name = res.receiverName || 'AirTizen TV';
     if (playing) burnWake();
+    if (res.audio && typeof res.audio.gapless === 'boolean' && res.audio.gapless !== gapless) { gaplessSent = null; sendGapless(null); }
     running = res.ok && res.service === 'running';
     lastResult = res;
     if (running && !wasRunning && window.AirTizenEq) window.AirTizenEq.resend();
@@ -631,7 +675,7 @@
     text('info-service', !res.ok ? 'Unavailable' : running ? 'Running' : res.service === 'failed' ? 'Failed' : 'Stopped');
     text('info-device', s.connected ? (s.device || 'AirPlay device') : 'None');
     text('info-audio', s.connected ? (quality(s) || s.audio) : '—');
-    snapcastPoll();
+    snapcastPoll(); mqttPoll();
     text('capability-note', !res.ok ? 'Waiting for the receiver…' : caps.mirroring ? (caps.photos ? 'Music · Screen mirroring · Video · Photos' : 'Screen mirroring and audio') : 'Audio receiver');
     if (caps.audioOutput === 'host_stub') text('capability-note', 'Host test mode · Audio output is silent; video uses the browser decoder.');
 
@@ -734,7 +778,6 @@
     else if (name === 'eq-preset' && eq) eq.nextPreset();
     else if (name === 'eq-headroom' && eq) eq.toggleHeadroom();
     else if (name === 'eq-loudness' && eq) eq.toggleLoudness();
-    else if (name === 'eq-gapless' && eq) eq.toggleGapless();
     else if (name === 'eq-boost' && eq) eq.nextBoost();
     else if (name === 'eq-reset' && eq) eq.reset();
     else if (name === 'remote') remote(el.getAttribute('data-command'));
@@ -742,6 +785,7 @@
     else if (name === 'style') setStyle(el.getAttribute('data-style'));
     else if (name === 'meter') setMeter(!hasClass(document.body, 'meter-on'));
     else if (name === 'burnin') setBurn(!burn.on);
+    else if (name === 'transition') setGapless(!gapless);
     else if (name === 'update-check') setUpdateCheck(!updateOn);
     else if (name === 'lights') { if (window.AirTizenLights) window.AirTizenLights.toggle(); else loadLights('govee'); }
     else if (name === 'lights-brightness' && window.AirTizenLights) window.AirTizenLights.nextBrightness();
@@ -754,6 +798,8 @@
     else if (name === 'dlna') { dlnaOn = !dlnaOn; dlnaSend(); }
     else if (name === 'snapcast') { snapcastOn = !snapcastOn; snapcastSend(); }
     else if (name === 'snapcast-save') snapcastSend();
+    else if (name === 'mqtt') { mqttOn = !mqttOn; mqttSend(); }
+    else if (name === 'mqtt-save') mqttSend();
     else if (name === 'fit') setFit(el.getAttribute('data-fit'));
     else if (name === 'codec') setCodec(el.getAttribute('data-codec'), channels, el);
     else if (name === 'channels') setCodec(codec, el.getAttribute('data-channels'));
@@ -853,6 +899,10 @@
       if (state.url && window.AirTizenQR) window.AirTizenQR.draw($('phone-qr'), state.url);
     });
     try { if (localStorage.getItem('airtizen.dlna') === '0') { dlnaOn = false; dlnaSend(); } } catch (ignore9) {}
+    try {
+      var mq = JSON.parse(localStorage.getItem('airtizen.mqtt') || 'null');
+      if (mq) { $('mqtt-broker').value = mq.broker || ''; $('mqtt-topic').value = mq.topic || ''; $('mqtt-user').value = mq.user || ''; $('mqtt-pass').value = mq.pass || ''; if (mq.on) { mqttOn = true; mqttSend(); } }
+    } catch (ignore10) {}
     try { var snap = /^([01])(?:,([\d.:]{7,21}))?$/.exec(localStorage.getItem('airtizen.snapcast') || ''); if (snap) { $('snapcast-host').value = snap[2] || ''; if (snap[1] === '1') { snapcastOn = true; snapcastSend(); } } } catch (ignore8) {}
     try { setFit(localStorage.getItem('airtizen.fit')); } catch (ignore5) { setFit('zoom'); }
     try { var out = /^(ac3|dts)-([24]\.1)$/.exec(localStorage.getItem('airtizen.output') || ''); if (out) { codec = out[1]; channels = out[2]; } out = /^(\d{1,5}),(\d{2,3}),(ms|m)$/.exec(localStorage.getItem('airtizen.output-tuning') || ''); if (out) { rearDelay = Math.min(40000, Number(out[1])); crossover = Math.max(40, Math.min(250, Number(out[2]))); delayUnit = out[3]; } } catch (ignore7) {}
@@ -863,6 +913,7 @@
     document.addEventListener('keydown', key, false);
     try { setBurn(localStorage.getItem('airtizen.burnin') === '1'); } catch (ignore7) { setBurn(false); }
     setInterval(burnTick, 60000);
+    try { setGapless(localStorage.getItem('airtizen.transition') === 'gapless'); } catch (ignore9) { setGapless(false); }
     try { setUpdateCheck(localStorage.getItem('airtizen.updates') !== '0'); } catch (ignore8) { setUpdateCheck(true); }
     setInterval(checkUpdate, 12 * 3600 * 1000);
     /* Mouse/pointer remotes: hovering moves the same focus the arrow keys move,

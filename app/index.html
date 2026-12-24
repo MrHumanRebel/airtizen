@@ -118,6 +118,17 @@
     </div>
     <div class="field"><label for="snapcast-host">Snapcast server (empty: found automatically)</label><input id="snapcast-host" type="text" maxlength="21" placeholder="192.168.1.10" autocomplete="off" spellcheck="false"><button id="snapcast-save" data-action="snapcast-save">Save server</button></div>
     <div class="proto">
+      <div class="proto-text"><b>MQTT · Home Assistant</b><span>Shows what plays and takes play, pause and skip; Home Assistant finds it by itself. <em id="mqtt-state">Off</em></span></div>
+      <button id="mqtt-toggle" data-action="mqtt" aria-pressed="false">MQTT: Off</button>
+    </div>
+    <div id="mqtt-fields" class="hidden">
+      <div class="field"><label for="mqtt-broker">Broker</label><input id="mqtt-broker" type="text" maxlength="21" placeholder="192.168.1.10:1883" autocomplete="off" spellcheck="false"></div>
+      <div class="field"><label for="mqtt-topic">Topic</label><input id="mqtt-topic" type="text" maxlength="48" placeholder="airtizen" autocomplete="off" spellcheck="false"></div>
+      <div class="field"><label for="mqtt-user">User</label><input id="mqtt-user" type="text" maxlength="64" autocomplete="off" spellcheck="false"></div>
+      <div class="field"><label for="mqtt-pass">Password</label><input id="mqtt-pass" type="password" maxlength="64" autocomplete="off"></div>
+      <button id="mqtt-save" data-action="mqtt-save">Save MQTT</button>
+    </div>
+    <div class="proto">
       <div class="proto-text"><b>Phone remote</b><span>Control AirTizen from a phone's browser. Pair it in Phone remote.</span></div>
       <button id="proto-phone" data-action="phone" aria-pressed="false">Phone remote: Off</button>
     </div>
@@ -142,7 +153,7 @@
       <button id="eq-toggle" data-action="eq-toggle" aria-pressed="false">EQ: Off</button>
       <button id="eq-preset" data-action="eq-preset">Preset: Flat</button>
       <button id="eq-loudness" data-action="eq-loudness">Loudness: Auto</button>
-      <button id="eq-gapless" data-action="eq-gapless" aria-pressed="false">Gapless: Off</button>
+      <button id="transition-toggle" data-action="transition">Track change: Off</button>
       <button id="eq-boost" data-action="eq-boost">Volume boost: Off</button>
       <button id="eq-headroom" data-action="eq-headroom">Level match: On</button>
       <button id="eq-reset" data-action="eq-reset">Reset</button>

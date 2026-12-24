@@ -358,6 +358,10 @@ button.nav.pressed { -webkit-animation:none; animation:none; }
 
 /* ---------- Settings: receiver name ---------- */
 .field { margin:26px 0 6px; }
+#mqtt-fields .field { display:inline-block; margin:14px 18px 4px 0; }
+#mqtt-fields .field input { width:340px; margin-right:0; }
+#mqtt-fields .field label { margin-bottom:6px; font-size:18px; }
+#mqtt-save { margin-top:14px; }
 .field label { display:block; margin-bottom:10px; font-size:20px; color:rgba(235,235,245,.6); }
 .field input { width:470px; height:64px; padding:0 24px; margin-right:14px; vertical-align:middle; border-radius:18px; font:500 24px "SamsungOneUI","Helvetica Neue",Helvetica,Arial,sans-serif;
   color:#f5f5f7; border:1px solid rgba(255,255,255,.14); background:rgba(0,0,0,.25); outline:none; }

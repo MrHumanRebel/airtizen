@@ -87,8 +87,8 @@
       xhr.setRequestHeader('Accept', 'application/json');
       if (method !== 'POST' && global.AirTizenControl) global.AirTizenControl.authorize(xhr);
       if (method === 'POST') xhr.setRequestHeader('X-AirTizen-Control', global.AirTizenControl ? global.AirTizenControl.header() : '1');
-      if (payload) xhr.setRequestHeader('Content-Type', 'application/json');
-      xhr.send(payload ? JSON.stringify(payload) : null);
+      if (payload) xhr.setRequestHeader('Content-Type', typeof payload === 'string' ? 'text/plain' : 'application/json');
+      xhr.send(payload ? (typeof payload === 'string' ? payload : JSON.stringify(payload)) : null);
     } catch (ex2) {
       done = true;
       clearTimeout(timer);
@@ -213,6 +213,13 @@
   };
 
   /* Snapcast client: "0", "1" or "1,a.b.c.d[:port]"; null only asks for its state. */
+  /* MQTT: six lines (on, broker, port, user, password, topic); null only asks for its state. */
+  NativeBridge.prototype.mqtt = function(settings, cb){
+    xhrJson(settings === null ? 'GET' : 'POST', '/mqtt', settings, function(res){ if (cb) cb(res || {ok:false}); });
+  };
+  NativeBridge.prototype.gapless = function(on, cb){
+    xhrJson('POST', '/gapless/' + (on ? '1' : '0'), null, function(res){ if (cb) cb(res || {ok:false}); });
+  };
   NativeBridge.prototype.dlna = function(on, cb){
     xhrJson('POST', '/dlna/' + (on ? '1' : '0'), null, function(res){ if (cb) cb(res || {ok:false}); });
   };

@@ -190,6 +190,24 @@ class Runtime(unittest.TestCase):
         self.assertEqual(post('/audio/variant/2',control),200)
         self.assertEqual(post('/audio/variant/0',control),200)
 
+    def test_mqtt_settings_route(self):
+        """MQTT: settings in the body, validated; the state never shows the password."""
+        def call(method, body=None, headers=None):
+            request=urllib.request.Request('http://127.0.0.1:45110/mqtt',data=body,method=method,headers=headers or {})
+            try:
+                with urllib.request.urlopen(request,timeout=3) as r: return r.status, json.loads(r.read())
+            except urllib.error.HTTPError as error: return error.code, None
+            except (ConnectionResetError, BrokenPipeError): return 413, None  # refused before the body was read
+        control={'X-AirTizen-Control':'1'}
+        self.assertEqual(call('POST',b'0\n\n\n\n\n')[0],403)
+        self.assertEqual(call('POST',b'1\nbroker.local\n1883\n\n\n',control)[0],400)
+        self.assertEqual(call('POST',b'x'*600,control)[0],413)
+        status,state=call('POST',b'1\n127.0.0.1\n1\nha\nhunter2\nhome/tv',control)
+        self.assertEqual(status,200); self.assertNotIn('hunter2',json.dumps(state))
+        self.assertEqual(state['broker'],'127.0.0.1:1'); self.assertEqual(state['base'],'home/tv')
+        status,state=call('POST',b'0\n\n\n\n\n',control)
+        self.assertEqual((status,state['state']),(200,'off'))
+
     def test_dlna_turns_off_and_on(self):
         """Protocols: DLNA off stops the renderer and frees its port; on starts it again."""
         def post(path):

@@ -80,6 +80,17 @@ int main(void) {
         { unsigned g; unsigned long long first, last; char codec[8];
           assert(airtizen_bitstream_stream(&g,&first,&last,codec,sizeof(codec)) && last==1 && !strcmp(codec,"ac3")); }
         airtizen_core_snapshot(&state);assert(state.bitstream);
+        /* A FLUSH (a track change, a skip): off, the output and the Dolby stream restart;
+         * Gapless, both keep going. */
+        { unsigned g, g2; unsigned long long first, last; char codec[8];
+          assert(airtizen_bitstream_stream(&g,&first,&last,codec,sizeof(codec)));
+          airtizen_core_set_gapless(1); assert(airtizen_core_gapless()); closes=0;
+          callbacks.audio_flush(NULL,NULL,"Phone",NULL);
+          assert(closes==0 && airtizen_bitstream_stream(&g2,&first,&last,codec,sizeof(codec)) && g2==g);
+          airtizen_core_set_gapless(0);
+          callbacks.audio_flush(NULL,NULL,"Phone",NULL);
+          assert(closes==1 && !airtizen_bitstream_stream(&g2,&first,&last,codec,sizeof(codec)));
+          for (i = 0; i < 10; ++i) callbacks.audio_process(NULL,&audio,"Phone",NULL); }
         /* Mirroring audio (AAC-ELD) stays PCM at its own rate. */
         callbacks.audio_format(NULL,8); received_bytes=0;
         callbacks.audio_process(NULL,&audio,"Phone",NULL);

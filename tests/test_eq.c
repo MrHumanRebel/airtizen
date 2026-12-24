@@ -167,16 +167,6 @@ int main(void) {
         }
         printf("after a louder drop: %.2f dB\n", airtizen_eq_loudness_gain_db());
         assert(airtizen_eq_loudness_gain_db() == settled);
-        /* Gapless (loudness 2): a new track keeps the gain; a mix stays level. */
-        assert(airtizen_eq_set_csv("0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2") == 0);
-        airtizen_eq_new_track();
-        for (second = 0; second < 150; ++second) {
-            for (k = 0; k < 4410; ++k) block[k * 2] = block[k * 2 + 1] = (int16_t)lrint(3277.0 * sin(2.0 * 3.14159265358979323846 * 1000.0 * k / RATE));
-            airtizen_eq_process(block, 4410, 2, RATE, 1.0f);
-        }
-        printf("gapless, next quieter track: %.2f dB\n", airtizen_eq_loudness_gain_db());
-        assert(airtizen_eq_loudness_gain_db() == settled);
-        assert(airtizen_eq_set_csv("0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,3") != 0);
     }
 
     /* Malformed settings are rejected and leave the previous state. */

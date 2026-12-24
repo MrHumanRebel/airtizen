@@ -91,6 +91,7 @@ add_library(airtizen_core STATIC
   src/airtizen_wled.c
   src/airtizen_dlna.c
   src/airtizen_snapcast.c
+  src/airtizen_mqtt.c
   src/airtizen_phone.c
   src/airtizen_apple_challenge.c
   src/airtizen_json.c
@@ -212,6 +213,10 @@ if(BUILD_TESTING AND NOT AIRTIZEN_BUILD_TIZEN_SERVICE AND NOT AIRTIZEN_BUILD_NAC
   target_link_libraries(airtizen_snapcast_test PRIVATE Threads::Threads m PkgConfig::AIRTIZEN_AVCODEC)
   target_compile_options(airtizen_snapcast_test PRIVATE -UNDEBUG)
   add_test(NAME snapcast_client COMMAND airtizen_snapcast_test)
+  add_executable(airtizen_mqtt_test ../tests/test_mqtt.c)
+  target_link_libraries(airtizen_mqtt_test PRIVATE Threads::Threads)
+  target_compile_options(airtizen_mqtt_test PRIVATE -UNDEBUG)
+  add_test(NAME mqtt_client COMMAND airtizen_mqtt_test)
   set_tests_properties(govee_album_lights PROPERTIES TIMEOUT 60)
   add_executable(airtizen_dacp_test ../tests/test_dacp.c src/airtizen_dacp.c)
   target_link_libraries(airtizen_dacp_test PRIVATE Threads::Threads)

@@ -33,6 +33,9 @@ int airtizen_core_feed(const int16_t *pcm, size_t frames, int channels, int rate
 void airtizen_core_feed_end(void);
 /* Append an already redacted operational diagnostic to the bounded log. */
 void airtizen_core_note(const char *message);
+/* Gapless: a FLUSH lets queued audio play out and keeps the bitstream encoder running. */
+void airtizen_core_set_gapless(int on);
+int airtizen_core_gapless(void);
 #ifdef __cplusplus
 }
 #endif
