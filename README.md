@@ -264,4 +264,9 @@ More: [production readiness](docs/PRODUCTION_READINESS.md), [mirroring validatio
 
 AirTizen's own code is MIT licensed. The bundled third-party components have their own licenses, and the combined native binary is not MIT-only. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-AirTizen is an independent project. It is not affiliated with or endorsed by Apple or Samsung. AirPlay, iPhone, iPad and Mac are trademarks of Apple Inc. Samsung and Tizen are trademarks of Samsung Electronics.
+AirTizen is an independent project. It is not affiliated with, endorsed, certified or licensed by Apple, Samsung, Dolby, DTS or any other company named here.
+
+- AirPlay, iPhone, iPad, Mac and macOS are trademarks of Apple Inc. Samsung and Tizen are trademarks of Samsung Electronics Co., Ltd.
+- Dolby, Dolby Digital and the double-D symbol are trademarks of Dolby Laboratories Licensing Corporation. DTS is a trademark of DTS, Inc. AirTizen is not a Dolby- or DTS-certified product: its AC-3, E-AC-3 and DTS streams come from FFmpeg's open-source encoders, and the names only describe the formats the receiving decoder accepts.
+- Logitech is a trademark of Logitech. Android, YouTube and Google are trademarks of Google LLC. Windows is a trademark of Microsoft Corporation. Govee is a trademark of Shenzhen Intellirocks Tech. Co., Ltd. Home Assistant is a trademark of the Open Home Foundation. GitHub is a trademark of GitHub, Inc. UPnP is a trademark of the Open Connectivity Foundation. Mbed TLS is a trademark of Arm Limited. Wi-Fi is a trademark of the Wi-Fi Alliance.
+- All other names are the property of their owners and are used only to describe compatibility.

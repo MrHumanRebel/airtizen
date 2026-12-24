@@ -39,6 +39,14 @@ Pepper 47 `examples/api/video_decode/video_decode.cc` example, copyright
 reference example; the release's NaCl runtime archive includes its library
 sources, public headers and SDK notices.
 
-`scripts/build-media-deps.sh` builds a minimal static FFmpeg 7.1.5 dependency from the official FFmpeg repository, commit `3a0867c2bfda4a4d4309ca1a8cbdc6175e67f587`. The codeload archive SHA-256 is `83220fe0807da10df19714176f02ec3d3812ef0e055f69e940d01b3ad1379cdb`. It enables AAC/ALAC/H.264 decoding, H.264 parsing and MP4 muxing, without GPL/nonfree configuration flags. FFmpeg's applicable LGPL notices and source are in the downloaded source tree (`COPYING.LGPLv2.1`, `LICENSE.md` and individual headers).
+`scripts/build-media-deps.sh` builds a minimal static FFmpeg 7.1.5 dependency from the official FFmpeg repository, commit `3a0867c2bfda4a4d4309ca1a8cbdc6175e67f587`. The codeload archive SHA-256 is `83220fe0807da10df19714176f02ec3d3812ef0e055f69e940d01b3ad1379cdb`. It enables AAC/ALAC/FLAC/H.264 decoding, AC-3/E-AC-3/DTS encoding, H.264/FLAC parsing and MP4 muxing, without GPL/nonfree configuration flags. FFmpeg's applicable LGPL notices and source are in the downloaded source tree (`COPYING.LGPLv2.1`, `LICENSE.md` and individual headers).
 
 Before distributing a statically linked native binary, provide the corresponding dependency source, build configuration, notices and any object/relinking material required by the applicable licenses. This build script is reproducibility evidence, not a completed redistribution compliance assessment. The receiver is now distributed inside the WGT; FDK is used only by host encoder tests, not linked into the NaCl module. The workflow includes GPLv3, FFmpeg and Samsung NaCl notices in the WGT and publishes receiver, FFmpeg and NaCl runtime source archives with build scripts. The combined binary includes GPLv3 PlayFair; the repository MIT license does not cover the entire binary. Donor provenance and a complete redistribution audit remain outstanding.
+
+## Mbed TLS
+
+`third_party/mbedtls` is Mbed TLS 3.6.8 (commit `82e69999f91126589a28b70dd75b69fbcabe2711`), library sources and headers only, unmodified. Mbed TLS is dual-licensed Apache-2.0 OR GPL-2.0-or-later; AirTizen uses it under Apache-2.0. The licence text is `third_party/mbedtls/LICENSE`, included in the WGT as `licenses/MbedTLS.txt`. AirTizen's build configuration is `native/mbedtls/airtizen_mbedtls_config.h`. It serves only the phone remote's HTTPS.
+
+## Trademarks and codecs
+
+Dolby, Dolby Digital and the double-D symbol are trademarks of Dolby Laboratories Licensing Corporation; DTS is a trademark of DTS, Inc. AirTizen is not licensed or certified by either. Its AC-3, E-AC-3 and DTS bitstreams are produced by FFmpeg's LGPL encoders listed above; the format names are used only to describe what the external decoder receives. Other trademarks are listed at the end of the README.

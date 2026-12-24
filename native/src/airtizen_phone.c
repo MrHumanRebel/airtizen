@@ -3,12 +3,14 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #define CLICKS 64 /* one EQ sweep across all 32 bands between two TV polls */
 static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
 static char g_token[33], *g_page, *g_ui, g_clicks[CLICKS][40];
 static size_t g_page_size, g_ui_size;
 static int g_click_count;
+static time_t g_seen; /* a phone's last look: the TV page reads its controls only while one looks */
 
 int airtizen_phone_set_token(const char *token) {
     size_t i;
@@ -47,7 +49,7 @@ static size_t copy_out(char *slot, size_t slot_size, char **out) {
 int airtizen_phone_set_page(const char *html, size_t size) { return keep(&g_page, &g_page_size, html, size); }
 int airtizen_phone_set_ui(const char *json, size_t size) { return keep(&g_ui, &g_ui_size, json, size); }
 size_t airtizen_phone_copy_page(char **out) { return copy_out(g_page, g_page_size, out); }
-size_t airtizen_phone_copy_ui(char **out) { return copy_out(g_ui, g_ui_size, out); }
+size_t airtizen_phone_copy_ui(char **out) { g_seen = time(NULL); return copy_out(g_ui, g_ui_size, out); }
 int airtizen_phone_click(const char *id) {
     const char *dot = id ? strchr(id, '.') : NULL, *p; size_t len;
     if (!dot || dot == id || !dot[1] || (len = strlen(id)) >= sizeof(g_clicks[0])) return -1;
@@ -72,7 +74,7 @@ void airtizen_phone_pending(char *out, size_t capacity) {
     pthread_mutex_lock(&g_lock);
     o = (size_t)snprintf(out, capacity, "{\"clicks\":[");
     for (k = 0; k < g_click_count && o < capacity; ++k) o += (size_t)snprintf(out + o, capacity - o, "%s\"%s\"", k ? "," : "", g_clicks[k]);
-    if (o < capacity) snprintf(out + o, capacity - o, "]}");
+    if (o < capacity) snprintf(out + o, capacity - o, "],\"active\":%s}", g_seen && time(NULL) - g_seen < 5 ? "true" : "false");
     g_click_count = 0;
     pthread_mutex_unlock(&g_lock);
 }

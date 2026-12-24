@@ -31,10 +31,10 @@
 #define MSG_NOSIGNAL 0 /* NaCl: no SIGPIPE */
 #endif
 #define CA_NAME "CN=AirTizen local CA,O=AirTizen"
-#define CONNECTIONS 8
+#define CONNECTIONS 24 /* a few phones, each with its browser's parallel connections */
 #define HEAD_MAX 16384
 #define BODY_MAX 65536
-#define IDLE_S 20
+#define IDLE_S 10
 
 static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
 static int g_rng_ready, g_running, g_listen = -1, g_stop[2] = { -1, -1 }, g_connections;
@@ -301,7 +301,9 @@ static void *connection(void *arg) {
     return NULL;
 }
 static void *listener(void *unused) {
+    pthread_attr_t attr;
     (void)unused;
+    pthread_attr_init(&attr); pthread_attr_setstacksize(&attr, 256 * 1024);
     for (;;) {
         fd_set r; int fd, max = g_listen > g_stop[0] ? g_listen : g_stop[0], busy; pthread_t t;
         FD_ZERO(&r); FD_SET(g_listen, &r); FD_SET(g_stop[0], &r);
@@ -309,13 +311,14 @@ static void *listener(void *unused) {
         if (FD_ISSET(g_stop[0], &r)) break;
         if ((fd = accept(g_listen, NULL, NULL)) < 0) continue;
         pthread_mutex_lock(&g_lock); busy = g_connections >= CONNECTIONS; if (!busy) ++g_connections; pthread_mutex_unlock(&g_lock);
-        if (busy || pthread_create(&t, NULL, connection, (void *)(intptr_t)fd)) {
+        if (busy || pthread_create(&t, &attr, connection, (void *)(intptr_t)fd)) {
             close(fd);
             if (!busy) { pthread_mutex_lock(&g_lock); --g_connections; pthread_mutex_unlock(&g_lock); }
             continue;
         }
         pthread_detach(t);
     }
+    pthread_attr_destroy(&attr);
     return NULL;
 }
 int airtizen_tls_start(unsigned short port, unsigned short back) {

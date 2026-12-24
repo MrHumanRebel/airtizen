@@ -47,7 +47,7 @@
   /* The heading above a control, so the phone can group them as the TV does. */
   function section(el, root) {
     var heads = root.getElementsByTagName('h3'), out = '', i;
-    for (i = 0; i < heads.length; i++) if (heads[i].compareDocumentPosition(el) & 4) out = heads[i].textContent;
+    for (i = 0; i < heads.length && heads[i].compareDocumentPosition(el) & 4; i++) out = heads[i].textContent;
     return out;
   }
   /* choice: one of several (style, codec); toggle: on or off; down/value/up: a stepper. */
@@ -88,9 +88,13 @@
     request('GET', '/phone/pending', null, function (res) {
       var i;
       if (res && res.clicks) for (i = 0; i < res.clicks.length; i++) press(res.clicks[i]);
-      ui = snapshot();
-      if (ui !== sentUi) request('POST', '/phone/ui', ui, function (ok) { if (ok) sentUi = ui; });
-      pollTimer = setTimeout(tick, 400);
+      /* Reading every control costs the TV's one page thread (which also feeds
+       * Dolby/DTS): only while a phone looks, or once so the first look finds it. */
+      if (!sentUi || (res && (res.active || res.clicks.length))) {
+        ui = snapshot();
+        if (ui !== sentUi) request('POST', '/phone/ui', ui, function (ok) { if (ok) sentUi = ui; });
+      }
+      pollTimer = setTimeout(tick, res && res.active ? 400 : 1500);
     });
   }
   function sendPage(done) {

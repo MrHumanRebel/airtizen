@@ -168,6 +168,13 @@ class Runtime(unittest.TestCase):
             for _ in range(3):
                 connection.request('GET','/status',headers=remote); response=connection.getresponse()
                 self.assertEqual((response.status,json.loads(response.read())['service']),(200,'running'))
+            # Several phones with the same code at once, each holding its connection open.
+            phones=[httpclient.HTTPSConnection(tls['address'],45111,timeout=5,context=tls['context']) for _ in range(6)]
+            for _ in range(2):
+                for phone in phones:
+                    phone.request('GET','/status',headers=remote); response=phone.getresponse()
+                    self.assertEqual(response.status,200); response.read()
+            for phone in phones: phone.close()
             connection.close()
             # Plain HTTP: on to https, except the CA to install.
             plain=httpclient.HTTPConnection(tls['address'],45111,timeout=5); plain.request('GET','/phone'); response=plain.getresponse()
@@ -191,8 +198,8 @@ class Runtime(unittest.TestCase):
                 self.assertEqual(call(45111,'/phone/click/'+bad,'POST',remote)[0],400,bad)
             self.assertEqual(call(45111,'/phone/click/eq.31.240','POST',remote)[0],200)
             self.assertEqual(call(45111,'/phone/click/eq-panel.4','POST')[0],401)
-            self.assertEqual(json.loads(call(45110,'/phone/pending',headers=control)[1]),{'clicks':['eq-panel.3','eq.31.240']})
-            self.assertEqual(json.loads(call(45110,'/phone/pending',headers=control)[1]),{'clicks':[]})
+            self.assertEqual(json.loads(call(45110,'/phone/pending',headers=control)[1]),{'clicks':['eq-panel.3','eq.31.240'],'active':True})  # a phone just looked
+            self.assertEqual(json.loads(call(45110,'/phone/pending',headers=control)[1]),{'clicks':[],'active':True})
             try: too_big=call(45110,'/phone/ui','POST',control,b'x'*40000)[0]
             except ConnectionResetError: too_big=413  # the receiver may answer and close before the body is sent
             self.assertEqual(too_big,413)
