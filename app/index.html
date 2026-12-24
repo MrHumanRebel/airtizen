@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=1920, height=1080, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' http://127.0.0.1:45110 https://api.github.com https://lrclib.net; img-src 'self' data: blob: http://127.0.0.1:45110; media-src blob: http: https:; style-src 'self'; script-src 'self'; object-src 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; font-src 'self' data:; connect-src 'self' http://127.0.0.1:45110 https://api.github.com https://lrclib.net; img-src 'self' data: blob: http://127.0.0.1:45110; media-src blob: http: https:; style-src 'self'; script-src 'self'; object-src 'self'">
   <title>AirTizen</title>
   <link rel="stylesheet" href="css/app.css">
 </head>
@@ -43,7 +43,7 @@
 
     <section id="now" class="hidden" aria-live="polite">
       <div id="vinyl" aria-hidden="true"><canvas id="viz-ring" width="480" height="480"></canvas><canvas class="disc" id="vinyl-disc" width="640" height="640"></canvas><img id="vinyl-label" src="assets/airtizen-logo.svg" alt=""><span class="spindle"></span></div>
-      <canvas id="viz-amp-back" width="760" height="16" aria-hidden="true"></canvas><div id="amp" aria-hidden="true"><canvas id="viz-amp" width="760" height="340"></canvas><div class="vu-window" id="vu-0"><canvas class="vu-needle" id="vu-needle-0" width="24" height="190"></canvas><canvas class="vu-glass" id="vu-glass-0" width="320" height="150"></canvas></div><span id="vu-peak-0"></span><div class="vu-window" id="vu-1"><canvas class="vu-needle" id="vu-needle-1" width="24" height="190"></canvas><canvas class="vu-glass" id="vu-glass-1" width="320" height="150"></canvas></div><span id="vu-peak-1"></span></div>
+      <canvas id="viz-amp-back" width="760" height="16" aria-hidden="true"></canvas><div id="amp" aria-hidden="true"><canvas id="viz-amp" width="760" height="340"></canvas><canvas class="vu-tube" id="vu-tube-0" width="60" height="94"></canvas><canvas class="vu-tube" id="vu-tube-1" width="60" height="94"></canvas><div class="vu-window" id="vu-0"><canvas class="vu-needle" id="vu-needle-0" width="24" height="190"></canvas><canvas class="vu-glass" id="vu-glass-0" width="320" height="150"></canvas></div><span id="vu-peak-0"></span><div class="vu-window" id="vu-1"><canvas class="vu-needle" id="vu-needle-1" width="24" height="190"></canvas><canvas class="vu-glass" id="vu-glass-1" width="320" height="150"></canvas></div><span id="vu-peak-1"></span></div>
       <div id="lyrics" aria-hidden="true"><div id="lyrics-lines"></div></div>
       <div id="lyrics-note" aria-live="polite"></div>
       <div class="art-wrap"><img id="cover-art" src="assets/airtizen-logo.svg" alt="Album artwork"><img id="cover-prev" alt=""><div class="art-shine"></div></div>

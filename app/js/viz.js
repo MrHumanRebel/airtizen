@@ -69,12 +69,6 @@
     g = ctx.createLinearGradient(0, 0, 0, VU_TOP); g.addColorStop(0, '#111113'); g.addColorStop(1, '#26262a');
     ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(30, 0); ctx.lineTo(w - 30, 0); ctx.quadraticCurveTo(w - 18, 0, w - 10, VU_TOP - 6);
     ctx.lineTo(w - 4, VU_TOP); ctx.lineTo(4, VU_TOP); ctx.lineTo(10, VU_TOP - 6); ctx.quadraticCurveTo(18, 0, 30, 0); ctx.closePath(); ctx.fill();
-    /* Ventilation slits on both sides of the slot. */
-    for (i = 0; i < 9; i++) for (k = 0; k < 2; k++) {
-      x = k ? w - 44 - i * 9 : 44 + i * 9; y = (k ? 1 : -1) * 3;
-      ctx.lineCap = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = '#040405'; ctx.beginPath(); ctx.moveTo(x - y, 8); ctx.lineTo(x, 22); ctx.stroke();
-      ctx.lineWidth = 0.7; ctx.strokeStyle = 'rgba(255,255,255,0.12)'; ctx.beginPath(); ctx.moveTo(x - y + 2, 8); ctx.lineTo(x + 2, 22); ctx.stroke();
-    }
     /* Recessed slot: black inside, a lit lower lip. */
     g = ctx.createLinearGradient(0, 11, 0, 21); g.addColorStop(0, '#000'); g.addColorStop(0.6, '#050505'); g.addColorStop(1, '#1a1a1c');
     ctx.fillStyle = g; rounded(ctx, 140, 11, 480, 10, 5); ctx.fill();
@@ -102,20 +96,20 @@
       /* The bezel's bevel: dark above, light below, and a thin polished inner frame. */
       g = ctx.createLinearGradient(0, m.y0 - 8, 0, m.y0 + VU_H + 8); g.addColorStop(0, 'rgba(0,0,0,0.9)'); g.addColorStop(0.5, 'rgba(255,255,255,0.07)'); g.addColorStop(1, 'rgba(255,255,255,0.3)');
       ctx.strokeStyle = g; ctx.lineWidth = 1.2; rounded(ctx, m.x0 - 7.5, m.y0 - 7.5, VU_W + 15, VU_H + 15, 12); ctx.stroke();
-      g = ctx.createLinearGradient(m.x0, m.y0, m.x0 + VU_W, m.y0 + VU_H); g.addColorStop(0, '#6d6860'); g.addColorStop(0.3, '#2b2926'); g.addColorStop(0.7, '#3a3733'); g.addColorStop(1, '#7d776c');
+      g = ctx.createLinearGradient(m.x0, m.y0, m.x0 + VU_W, m.y0 + VU_H); g.addColorStop(0, '#6a6a6f'); g.addColorStop(0.3, '#2a2a2c'); g.addColorStop(0.7, '#38383b'); g.addColorStop(1, '#7a7a80');
       ctx.strokeStyle = g; ctx.lineWidth = 1.5; rounded(ctx, m.x0 - 1.5, m.y0 - 1.5, VU_W + 3, VU_H + 3, 8); ctx.stroke();
       ctx.save(); rounded(ctx, m.x0, m.y0, VU_W, VU_H, 7); ctx.clip();
-      /* Warm backlit face. */
+      /* Smoked glass: the cover's colours behind the amplifier show through, dark enough for the scale. */
+      ctx.clearRect(m.x0, m.y0, VU_W, VU_H);
       g = ctx.createRadialGradient(m.cx, m.y0 + VU_H * 0.95, 10, m.cx, m.y0 + VU_H * 0.7, VU_W * 0.62);
-      g.addColorStop(0, '#5b4a35'); g.addColorStop(0.45, '#3a3128'); g.addColorStop(1, '#16130f');
+      g.addColorStop(0, 'rgba(10,10,13,0.36)'); g.addColorStop(0.5, 'rgba(10,10,13,0.48)'); g.addColorStop(1, 'rgba(6,6,8,0.72)');
       ctx.fillStyle = g; ctx.fillRect(m.x0, m.y0, VU_W, VU_H);
-      for (i = 0; i < 2600; i++) { ctx.fillStyle = rnd() < 0.5 ? 'rgba(255,240,210,0.035)' : 'rgba(0,0,0,0.06)'; ctx.fillRect(m.x0 + rnd() * VU_W, m.y0 + rnd() * VU_H, 1, 1); } /* paper */
       ctx.lineCap = 'butt';
       /* Mirror band under the scale, as on laboratory meters, and a second scale in percent of 0 VU. */
       g = ctx.createLinearGradient(m.x0, 0, m.x0 + VU_W, 0); g.addColorStop(0, 'rgba(210,205,195,0.10)'); g.addColorStop(0.45, 'rgba(235,230,220,0.34)'); g.addColorStop(1, 'rgba(210,205,195,0.10)');
       ctx.lineWidth = 5; ctx.strokeStyle = g; ctx.beginPath(); ctx.arc(m.cx, m.cy, m.r - 6, vuAngle(0), vuAngle(1)); ctx.stroke();
       ctx.lineWidth = 0.8; ctx.strokeStyle = 'rgba(236,227,207,0.5)'; ctx.beginPath(); ctx.arc(m.cx, m.cy, m.r - 14, vuAngle(0), vuAngle(VU_MARKS[7][1])); ctx.stroke();
-      ctx.font = '300 8px "Helvetica Neue", Helvetica, Arial, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = 'rgba(236,227,207,0.6)';
+      ctx.font = '400 9px Dial, Helvetica, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = 'rgba(236,227,207,0.6)';
       for (i = 0; i <= 10; i++) {
         label = i === 1 || i === 2 || i === 4 || i === 6 || i === 10; y = label ? 5 : 3;
         a = vuAngle(i ? vuDeflection(20 * Math.log(i / 10) / Math.LN10) : 0);
@@ -131,22 +125,22 @@
         ctx.beginPath(); ctx.moveTo(m.cx + Math.cos(a) * (m.r + 1), m.cy + Math.sin(a) * (m.r + 1));
         ctx.lineTo(m.cx + Math.cos(a) * (m.r + (major ? 11 : 6)), m.cy + Math.sin(a) * (m.r + (major ? 11 : 6))); ctx.stroke();
       }
-      ctx.font = '300 13px "Helvetica Neue", Helvetica, Arial, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.font = '400 14px Dial, Helvetica, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       for (i = 0; i < VU_MARKS.length; i++) {
         a = vuAngle(VU_MARKS[i][1]); label = VU_MARKS[i][0];
         ctx.fillStyle = label >= 0 ? '#ff5a3c' : '#ece3cf';
-        ctx.fillText((label > 0 ? '+' : '') + label, m.cx + Math.cos(a) * (m.r + 22), m.cy + Math.sin(a) * (m.r + 22));
+        ctx.fillText((label > 0 ? '+' : label < 0 ? '\u2212' : '') + Math.abs(label), m.cx + Math.cos(a) * (m.r + 22), m.cy + Math.sin(a) * (m.r + 22));
       }
-      ctx.fillStyle = '#ece3cf'; ctx.font = '500 15px "Helvetica Neue", Helvetica, Arial, sans-serif'; ctx.fillText('RMS', m.cx, m.y0 + 104);
-      ctx.fillStyle = 'rgba(236,227,207,0.7)'; ctx.font = '300 10px "Helvetica Neue", Helvetica, Arial, sans-serif'; ctx.fillText('+3 dB (AES-17)', m.cx, m.y0 + 121);
+      ctx.fillStyle = '#ece3cf'; ctx.font = '400 16px Dial, Helvetica, sans-serif'; ctx.fillText('RMS', m.cx, m.y0 + 104);
+      ctx.fillStyle = 'rgba(236,227,207,0.7)'; ctx.font = '400 11px Dial, Helvetica, sans-serif'; ctx.fillText('+3 dB (AES-17)', m.cx, m.y0 + 121);
       ctx.restore();
     }
     /* Engraved legend with hairline dividers. */
     ctx.textBaseline = 'middle'; ctx.strokeStyle = 'rgba(255,255,255,0.13)'; ctx.lineWidth = 1;
     [250, 497, 619].forEach(function (lx) { ctx.beginPath(); ctx.moveTo(lx + 0.5, 236); ctx.lineTo(lx + 0.5, 276); ctx.stroke(); });
-    ctx.fillStyle = 'rgba(0,0,0,0.8)'; ctx.font = '300 22px "Helvetica Neue", Helvetica, Arial, sans-serif'; spaced(ctx, 'AirTizen', 62, 255, 2.5); /* engraved: shadow above */
-    ctx.fillStyle = 'rgba(255,255,255,0.82)'; ctx.font = '300 22px "Helvetica Neue", Helvetica, Arial, sans-serif'; spaced(ctx, 'AirTizen', 62, 256, 2.5);
-    ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.font = '300 11px "Helvetica Neue", Helvetica, Arial, sans-serif'; spaced(ctx, 'STEREO VU METER', 286, 256, 3);
+    ctx.fillStyle = 'rgba(0,0,0,0.8)'; ctx.font = '400 24px Dial, Helvetica, sans-serif'; spaced(ctx, 'AirTizen', 62, 255, 2.5); /* engraved: shadow above */
+    ctx.fillStyle = 'rgba(255,255,255,0.82)'; ctx.font = '400 24px Dial, Helvetica, sans-serif'; spaced(ctx, 'AirTizen', 62, 256, 2.5);
+    ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.font = '400 12px Dial, Helvetica, sans-serif'; spaced(ctx, 'STEREO VU METER', 286, 256, 3);
     ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(255,255,255,0.55)';
     ctx.fillText('LEFT', 558, 245); ctx.fillText('RIGHT', 680, 245);
     /* Round metal feet and a soft contact shadow (no glow). */
@@ -161,10 +155,46 @@
       ctx.fillStyle = g; ctx.fillRect(x - 45, VU_FRONT + 6, 90, 1.2); /* polished ring */
     }
   }
+  /* One small power tube standing on the top face. */
+  function vuTubePaint(ctx, w, h) {
+    var g, k, size = 0.66, x = w / 2 / size, y = (h - 3) / size;
+    ctx.scale(size, size);
+    function across(half, stops) { var c = ctx.createLinearGradient(x - half, 0, x + half, 0), i; for (i = 0; i < stops.length; i += 2) c.addColorStop(stops[i], stops[i + 1]); return c; }
+    function oval(cy, rx, ry, fill) { ctx.save(); ctx.translate(x, cy); ctx.scale(1, ry / rx); ctx.beginPath(); ctx.arc(0, 0, rx, 0, 7); ctx.restore(); ctx.fillStyle = fill; ctx.fill(); }
+    function warm(cy, r, alpha) { var c = ctx.createRadialGradient(x, cy, 0, x, cy, r); c.addColorStop(0, 'rgba(255,196,110,' + alpha + ')'); c.addColorStop(0.35, 'rgba(255,132,40,' + alpha * 0.55 + ')'); c.addColorStop(1, 'rgba(255,100,20,0)'); ctx.fillStyle = c; ctx.fillRect(x - r, cy - r, 2 * r, 2 * r); }
+    function envelope() {
+      ctx.beginPath(); ctx.moveTo(x - 14, y - 22); ctx.bezierCurveTo(x - 15, y - 34, x - 22, y - 36, x - 22, y - 52); ctx.lineTo(x - 22, y - 92);
+      ctx.bezierCurveTo(x - 22, y - 112, x - 12, y - 113, x - 10, y - 122); ctx.quadraticCurveTo(x - 7, y - 131, x, y - 131); ctx.quadraticCurveTo(x + 7, y - 131, x + 10, y - 122);
+      ctx.bezierCurveTo(x + 12, y - 113, x + 22, y - 112, x + 22, y - 92); ctx.lineTo(x + 22, y - 52); ctx.bezierCurveTo(x + 22, y - 36, x + 15, y - 34, x + 14, y - 22); ctx.closePath();
+    }
+    /* Socket: shadow, brass ring, ceramic. */
+    oval(y - 1, 26, 6, 'rgba(0,0,0,0.6)'); oval(y - 3, 23, 5, across(23, [0, '#4a3a20', 0.3, '#d9b777', 0.6, '#8a6d3c', 1, '#3b2e1a'])); oval(y - 4, 20, 4, '#0b0b0c');
+    /* Bakelite base with a brass collar. */
+    ctx.fillStyle = across(16, [0, '#070708', 0.28, '#47474b', 0.5, '#1b1b1d', 1, '#050506']); ctx.beginPath(); ctx.moveTo(x - 16, y - 24); ctx.lineTo(x + 16, y - 24); ctx.lineTo(x + 16, y - 6); ctx.quadraticCurveTo(x, y - 1, x - 16, y - 6); ctx.closePath(); ctx.fill();
+    ctx.save(); envelope(); ctx.clip();
+    ctx.fillStyle = across(22, [0, 'rgba(18,18,22,0.62)', 0.5, 'rgba(18,18,22,0.34)', 1, 'rgba(18,18,22,0.68)']); ctx.fillRect(x - 24, y - 132, 48, 112);
+    warm(y - 34, 24, 0.38); warm(y - 99, 20, 0.32);
+    /* Support rods, anode with its ribs and wings, the heater seen through the slot. */
+    ctx.fillStyle = '#8d8d92'; ctx.fillRect(x - 9, y - 106, 1.2, 84); ctx.fillRect(x + 8, y - 106, 1.2, 84);
+    ctx.fillStyle = across(16, [0, '#1a1a1d', 0.18, '#5c5c62', 0.3, '#2b2b2f', 0.5, '#45454a', 0.7, '#26262a', 0.85, '#4b4b50', 1, '#141416']); ctx.fillRect(x - 16, y - 92, 32, 50);
+    for (k = 0; k < 6; k++) { ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.fillRect(x - 16, y - 87 + k * 8, 32, 1); ctx.fillStyle = 'rgba(255,255,255,0.1)'; ctx.fillRect(x - 16, y - 86 + k * 8, 32, 0.7); }
+    ctx.fillStyle = '#0a0705'; ctx.fillRect(x - 2.5, y - 89, 5, 44);
+    g = ctx.createLinearGradient(0, y - 89, 0, y - 45); g.addColorStop(0, '#e89a4a'); g.addColorStop(0.5, '#c4611c'); g.addColorStop(1, '#e89a4a'); ctx.fillStyle = g; ctx.fillRect(x - 0.9, y - 89, 1.8, 44);
+    /* Mica spacers and the glowing heater ends. */
+    oval(y - 94, 18, 2.6, 'rgba(222,214,196,0.5)'); oval(y - 40, 18, 2.6, 'rgba(222,214,196,0.45)');
+    ctx.fillStyle = '#f0bd78'; ctx.fillRect(x - 3.5, y - 100, 7, 1.6); ctx.fillRect(x - 3.5, y - 36, 7, 1.6);
+    /* The silver getter inside the dome. */
+    g = ctx.createLinearGradient(0, y - 131, 0, y - 104); g.addColorStop(0, 'rgba(214,218,226,0.85)'); g.addColorStop(0.45, 'rgba(120,124,134,0.6)'); g.addColorStop(1, 'rgba(60,62,70,0)'); ctx.fillStyle = g; ctx.fillRect(x - 24, y - 132, 48, 30);
+    /* Reflections on the glass. */
+    ctx.fillStyle = across(22, [0, 'rgba(255,255,255,0.04)', 0.1, 'rgba(255,255,255,0.42)', 0.2, 'rgba(255,255,255,0.05)', 0.86, 'rgba(255,255,255,0)', 0.93, 'rgba(255,255,255,0.2)', 1, 'rgba(255,255,255,0.03)']); ctx.fillRect(x - 24, y - 132, 48, 110);
+    ctx.restore();
+    g = ctx.createLinearGradient(0, y - 131, 0, y - 22); g.addColorStop(0, 'rgba(255,255,255,0.55)'); g.addColorStop(0.4, 'rgba(255,255,255,0.22)'); g.addColorStop(1, 'rgba(255,255,255,0.12)'); ctx.strokeStyle = g; ctx.lineWidth = 0.9; envelope(); ctx.stroke();
+    ctx.fillStyle = across(16.5, [0, '#4a3a20', 0.28, '#e6c68a', 0.55, '#94753f', 1, '#33270f']); ctx.fillRect(x - 16.5, y - 25, 33, 3.4);
+  }
   /* What lies over a needle: the cover of its bearing, the bezel's shadow, the glass. */
   function vuGlassPaint(ctx, w, h) {
     var g = ctx.createLinearGradient(0, h - 20, 0, h), cx = w / 2;
-    g.addColorStop(0, '#2b2824'); g.addColorStop(1, '#0d0c0b');
+    g.addColorStop(0, '#29292c'); g.addColorStop(1, '#0c0c0d');
     ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.moveTo(cx - 62, h); ctx.quadraticCurveTo(cx - 40, h - 23, cx, h - 23); ctx.quadraticCurveTo(cx + 40, h - 23, cx + 62, h); ctx.fill();
     ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(cx - 56, h); ctx.quadraticCurveTo(cx - 36, h - 19, cx, h - 19); ctx.quadraticCurveTo(cx + 36, h - 19, cx + 56, h); ctx.fill();
     ctx.strokeStyle = 'rgba(255,240,215,0.22)'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(cx - 56, h); ctx.quadraticCurveTo(cx - 36, h - 19, cx, h - 19); ctx.quadraticCurveTo(cx + 36, h - 19, cx + 56, h); ctx.stroke();
@@ -202,12 +232,16 @@
   }
   function vuText(db) { return db <= -60 ? '-inf' : (db > 0 ? '+' : '') + db.toFixed(1); }
   function vuDraw() {
-    var amp = document.getElementById('viz-amp'), back = document.getElementById('viz-amp-back'), k;
-    if (vuDrawn || !amp) return;
+    if (vuDrawn || !document.getElementById('viz-amp')) return;
     vuDrawn = true;
+    /* The dial's own typeface first; without it, the system's. */
+    if (document.fonts && document.fonts.load) document.fonts.load('400 14px Dial').then(vuStill, vuStill); else vuStill();
+  }
+  function vuStill() {
+    var amp = document.getElementById('viz-amp'), back = document.getElementById('viz-amp-back'), k;
     still(amp, 760, 340, vuPaint);
     back.getContext('2d').drawImage(amp, 0, 0, 760, VU_SPLIT, 0, 0, 760, VU_SPLIT); amp.getContext('2d').clearRect(0, 0, 760, VU_SPLIT);
-    for (k = 0; k < 2; k++) { still(document.getElementById('vu-needle-' + k), 24, 190, vuNeedlePaint); still(document.getElementById('vu-glass-' + k), VU_W, VU_H, vuGlassPaint); }
+    for (k = 0; k < 2; k++) { still(document.getElementById('vu-tube-' + k), 60, 94, vuTubePaint); still(document.getElementById('vu-needle-' + k), 24, 190, vuNeedlePaint); still(document.getElementById('vu-glass-' + k), VU_W, VU_H, vuGlassPaint); }
   }
   /* 20 positions a second; between them the compositor turns the needles
    * (a CSS transition, as the output meter), whatever this thread is doing. */

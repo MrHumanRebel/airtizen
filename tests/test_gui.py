@@ -993,17 +993,15 @@ class GUI(unittest.TestCase):
         expect(self.ui.locator('#viz-amp')).to_be_visible()
         expect(self.ui.locator('#viz')).to_be_hidden()
         # Levels with left louder than right: the left needle swings further.
-        self.ui.evaluate("""() => { var line = new Array(33).join('N'); window.vuFeed = setInterval(function () { AirTizenViz.levels(line + '|-5,-30,-160,-160,-260'); }, 50); }""")
-        # From rest to a steady tone: the needles glide, frame by frame, without a jump.
-        swing=self.ui.evaluate("""() => new Promise(done => { const out=[], from=performance.now(); const angle=k => { const m=new DOMMatrix(getComputedStyle(document.getElementById('vu-needle-'+k)).transform); return Math.atan2(m.b,m.a); };
-            (function take(){ out.push([performance.now()-from,angle(0),angle(1)]); if(performance.now()-from<1200) requestAnimationFrame(take); else done(out); })(); })""")
-        self.assertGreater(swing[-1][1],swing[-1][2]+0.3)
-        rise=swing[-1][1]-swing[0][1]; self.assertGreater(rise,0.8)
-        moving=[(b[0]-a[0],b[1]-a[1]) for a,b in zip(swing,swing[1:]) if 0.05<(a[1]-swing[0][1])/rise<0.95]
-        self.assertGreaterEqual(len(moving),8)
-        self.assertLess(max(step/max(ms,16) for ms,step in moving),0.012,moving)  # radians per ms
-        self.assertTrue(all(step>0 for _,step in moving),moving)
-        late=[a[1] for a in swing if a[0]>1000]; self.assertLess(max(late)-min(late),0.02)
+        # From rest to a steady tone: many small positions, and the compositor moves the needle between them.
+        swing=self.ui.evaluate("""() => new Promise(done => { const line='N'.repeat(32), out=[[],[]];
+            [0,1].forEach(k => { const el=document.getElementById('vu-needle-'+k); new MutationObserver(() => out[k].push(parseFloat(el.style.transform.slice(7)))).observe(el,{attributes:true,attributeFilter:['style']}); });
+            window.vuFeed=setInterval(() => AirTizenViz.levels(line+'|-5,-30,-160,-160,-260'),50); setTimeout(() => done(out),1500); })""")
+        self.assertGreater(swing[0][-1],swing[1][-1]+0.3)
+        way=[-0.8]+swing[0]; rise=way[-1]-way[0]; self.assertGreater(rise,0.8)
+        self.assertGreaterEqual(len(swing[0]),6); self.assertLess(max(b-a for a,b in zip(way,way[1:])),0.65*rise,way)
+        self.assertLess(max(way),way[-1]+0.05)  # a VU meter hardly overshoots
+        self.assertEqual(self.ui.evaluate("getComputedStyle(document.getElementById('vu-needle-0')).transitionDuration"),'0.09s')
         expect(self.ui.locator('#vu-peak-0')).to_have_text('PEAK  -0.5 dB'); expect(self.ui.locator('#vu-peak-0')).to_have_class('clip')
         # Only the needles move: the amplifier itself is not drawn again.
         self.ui.evaluate("() => { const p=CanvasRenderingContext2D.prototype, d=p.drawImage; window.vuDraws=0; p.drawImage=function(){ window.vuDraws++; return d.apply(this,arguments); }; }")
@@ -1012,6 +1010,12 @@ class GUI(unittest.TestCase):
         amp=self.ui.locator('#viz-amp').bounding_box(); art=self.ui.locator('.art-wrap').bounding_box()
         self.assertEqual((round(amp['width']),round(amp['height'])),(760,340))
         self.assertAlmostEqual(art['y']+art['height'],amp['y']+24,delta=1)  # the cover's foot is hidden in the slot
+        left,right=(self.ui.locator('#vu-tube-%d'%k).bounding_box() for k in (0,1))  # tubes beside the cover, never over it
+        self.assertLessEqual(left['x']+left['width'],art['x']); self.assertGreaterEqual(right['x'],art['x']+art['width'])
+        self.assertTrue(self.ui.evaluate("document.fonts.check('14px Dial') && Array.from(document.fonts).some(f => f.family==='Dial' && f.status==='loaded')"))
+        # The dials are smoked glass: neither opaque nor clear.
+        alpha=self.ui.evaluate("document.getElementById('viz-amp').getContext('2d').getImageData(100,180,1,1).data[3]")
+        self.assertTrue(70<alpha<200,alpha)
         # The output meter stays switchable in this style too.
         expect(self.ui.locator('#out-meter')).to_be_visible()
         # Badges wrap onto rows that never touch.
