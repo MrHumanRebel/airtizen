@@ -1002,17 +1002,21 @@ class GUI(unittest.TestCase):
         self.assertGreaterEqual(len(swing[0]),6); self.assertLess(max(b-a for a,b in zip(way,way[1:])),0.65*rise,way)
         self.assertLess(max(way),way[-1]+0.05)  # a VU meter hardly overshoots
         self.assertEqual(self.ui.evaluate("getComputedStyle(document.getElementById('vu-needle-0')).transitionDuration"),'0.09s')
-        expect(self.ui.locator('#vu-peak-0')).to_have_text('PEAK  -0.5 dB'); expect(self.ui.locator('#vu-peak-0')).to_have_class('clip')
+        expect(self.ui.locator('#vu-peak-0')).to_have_text('L -0.5'); expect(self.ui.locator('#vu-peak-0')).to_have_class('clip')
         # Only the needles move: the amplifier itself is not drawn again.
         self.ui.evaluate("() => { const p=CanvasRenderingContext2D.prototype, d=p.drawImage; window.vuDraws=0; p.drawImage=function(){ window.vuDraws++; return d.apply(this,arguments); }; }")
         self.ui.wait_for_timeout(300); self.assertEqual(self.ui.evaluate('window.vuDraws'),0)
         self.ui.evaluate('clearInterval(window.vuFeed)')
         amp=self.ui.locator('#viz-amp').bounding_box(); art=self.ui.locator('.art-wrap').bounding_box()
-        self.assertEqual((round(amp['width']),round(amp['height'])),(760,340))
+        self.assertEqual((round(amp['width']),round(amp['height'])),(760,380))
         self.assertAlmostEqual(art['y']+art['height'],amp['y']+24,delta=1)  # the cover's foot is hidden in the slot
-        left,right=(self.ui.locator('#vu-tube-%d'%k).bounding_box() for k in (0,1))  # tubes beside the cover, never over it
-        self.assertLessEqual(left['x']+left['width'],art['x']); self.assertGreaterEqual(right['x'],art['x']+art['width'])
         self.assertTrue(self.ui.evaluate("document.fonts.check('14px Dial') && Array.from(document.fonts).some(f => f.family==='Dial' && f.status==='loaded')"))
+        # Each needle turns on a pivot below the middle of its window, under the glass.
+        for k in (0,1):
+            window=self.ui.locator('#vu-%d'%k).bounding_box()
+            origin=self.ui.evaluate("k => { const e=document.getElementById('vu-needle-'+k), o=getComputedStyle(e).transformOrigin.split(' ').map(parseFloat); return [e.offsetLeft+o[0],e.offsetTop+o[1]]; }",k)
+            self.assertEqual(origin,[window['width']/2,164])
+            self.assertEqual(self.ui.locator('#vu-glass-%d'%k).bounding_box(),window)
         # The dials are smoked glass: neither opaque nor clear.
         alpha=self.ui.evaluate("document.getElementById('viz-amp').getContext('2d').getImageData(100,180,1,1).data[3]")
         self.assertTrue(70<alpha<200,alpha)
