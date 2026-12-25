@@ -1,5 +1,6 @@
 /* WGT-embedded receiver: PPAPI owns lifecycle/audio; nacl_io supplies sockets. */
 #include "airtizen_runtime.h"
+#include "airtizen_core.h"
 #include "airtizen_control_http.h"
 #include "airtizen_mdns.h"
 #include "airtizen_capabilities.h"
@@ -7,6 +8,7 @@
 #include "audio_queue.h"
 #include "airtizen_bitstream.h"
 #include "video_host.h"
+#include "es_video_host.h"
 #include <nacl_io/nacl_io.h>
 #include <ppapi/cpp/audio.h>
 #include <ppapi/cpp/video_decoder.h>
@@ -19,6 +21,7 @@
 #include <ppapi/cpp/var.h>
 #include <ppapi/utility/completion_callback_factory.h>
 #include <pthread.h>
+#include <atomic>
 #include <string.h>
 #include <stdio.h>
 #include <string>
@@ -91,26 +94,37 @@ class AudioHost {
 };
 AudioHost *audio_host;
 VideoHost *video_host;
+std::atomic<EsVideoHost *> es_video_host(NULL);
 
 class ReceiverInstance:public pp::Instance {
  public:
-  explicit ReceiverInstance(PP_Instance instance):pp::Instance(instance),audio_(this),started_(false),video_callbacks_(this),video_(this),status_callbacks_(this),last_post_(0),levels_on_(false),levels_loop_(false),levels_lit_(false){}
+  explicit ReceiverInstance(PP_Instance instance):pp::Instance(instance),audio_(this),started_(false),video_callbacks_(this),video_(this),es_video_(this,&ReceiverInstance::OnEsFallback,this),use_es_(false),video_enabled_(false),video_fit_(VideoHost::FIT_ZOOM),status_callbacks_(this),last_post_(0),levels_on_(false),levels_loop_(false),levels_lit_(false){}
   virtual bool Init(uint32_t argc,const char *argn[],const char *argv[]) {
     if(audio_host)return false; /* The core deliberately owns one receiver. */
-    std::string address,id,token;name_="AirTizen TV";
+    std::string address,id,token;name_="AirTizen TV";bool legacy_tv=false;
     for(uint32_t i=0;i<argc;++i) {
       if(!strcmp(argn[i],"receiver-ip"))address=argv[i];
       else if(!strcmp(argn[i],"receiver-token"))token=argv[i];
       else if(!strcmp(argn[i],"receiver-id"))id=argv[i];
       else if(!strcmp(argn[i],"receiver-name"))name_=argv[i];
-      else if(!strcmp(argn[i],"receiver-software-video")&&!strcmp(argv[i],"1")){airtizen_software_video_set(1);airtizen_tcp_accept_buffer=65536;}
+      else if(!strcmp(argn[i],"receiver-software-video")&&!strcmp(argv[i],"1"))legacy_tv=true;
+    }
+    if(legacy_tv) {
+      if(EsVideoHost::Available()) {
+        /* Tizen 2.4 lacks hardware PPB_VideoDecoder, but Samsung's ESPlayer
+         * decodes 1080p H.264 in hardware; keep software VideoHost as fallback. */
+        use_es_=true;
+      } else {
+        airtizen_software_video_set(1);
+        airtizen_tcp_accept_buffer=65536;
+      }
     }
     if(airtizen_control_http_set_token(token.c_str()))return false;
     if(airtizen_mdns_set_network(address.c_str(),id.c_str()))return false;
     if(airtizen_discovery_set_profile("native"))return false;
     if(nacl_io_init_ppapi(pp_instance(),pp::Module::Get()->get_browser_interface()))return false;
-    audio_host=&audio_;video_host=&video_;
-    if(pthread_create(&worker_,NULL,&ReceiverInstance::Start,this)){audio_host=NULL;return false;}
+    audio_host=&audio_;video_host=&video_;es_video_host.store(use_es_?&es_video_:NULL);
+    if(pthread_create(&worker_,NULL,&ReceiverInstance::Start,this)){audio_host=NULL;es_video_host.store(NULL);return false;}
     started_=true;
     pp::Module::Get()->core()->CallOnMainThread(500,status_callbacks_.NewCallback(&ReceiverInstance::PushStatus));
     return true;
@@ -121,13 +135,13 @@ class ReceiverInstance:public pp::Instance {
     if(message.AsString()=="airtizen-levels-on"){levels_on_=true;if(!levels_loop_){levels_loop_=true;PushLevels(PP_OK);}return;}
     if(message.AsString()=="airtizen-levels-off"){levels_on_=false;return;}
     /* While the direct decoder presents video, fallback fMP4 is built lazily. */
-    if(message.AsString()=="airtizen-video-on"){airtizen_video_set_lazy(1);video_.Enable(true);return;}
-    if(message.AsString()=="airtizen-video-off"){video_.Enable(false);airtizen_video_set_lazy(0);return;}
+    if(message.AsString()=="airtizen-video-on"){video_enabled_=true;airtizen_video_set_lazy(1);if(use_es_)es_video_.Enable(true);else video_.Enable(true);return;}
+    if(message.AsString()=="airtizen-video-off"){video_enabled_=false;es_video_.Enable(false);video_.Enable(false);airtizen_video_set_lazy(0);return;}
     if(message.AsString()=="airtizen-video-pace-menu"){video_.SetPace(0.12);return;}
     if(message.AsString()=="airtizen-video-pace-full"){video_.SetPace(0.01);return;}
-    if(message.AsString()=="airtizen-video-fit-original"){video_.SetFit(VideoHost::FIT_ORIGINAL);return;}
-    if(message.AsString()=="airtizen-video-fit-zoom"){video_.SetFit(VideoHost::FIT_ZOOM);return;}
-    if(message.AsString()=="airtizen-video-fit-stretch"){video_.SetFit(VideoHost::FIT_STRETCH);return;}
+    if(message.AsString()=="airtizen-video-fit-original"){video_fit_=VideoHost::FIT_ORIGINAL;es_video_.SetFit(video_fit_);video_.SetFit(video_fit_);return;}
+    if(message.AsString()=="airtizen-video-fit-zoom"){video_fit_=VideoHost::FIT_ZOOM;es_video_.SetFit(video_fit_);video_.SetFit(video_fit_);return;}
+    if(message.AsString()=="airtizen-video-fit-stretch"){video_fit_=VideoHost::FIT_STRETCH;es_video_.SetFit(video_fit_);video_.SetFit(video_fit_);return;}
     if(message.AsString()!="airtizen-probe-video")return;
     if(!pp::Module::Get()->GetBrowserInterface(PPB_VIDEODECODER_INTERFACE)) {
       PostMessage(pp::Var("airtizen-video-probe:interface-unavailable"));return;
@@ -144,12 +158,43 @@ class ReceiverInstance:public pp::Instance {
   virtual ~ReceiverInstance(){
     status_callbacks_.CancelAll();
     video_callbacks_.CancelAll();probe_decoder_=pp::VideoDecoder();probe_graphics_=pp::Graphics3D();
+    if(es_video_host.load()==&es_video_)es_video_host.store(NULL);
+    es_video_.Shutdown();
     video_.Shutdown();if(video_host==&video_)video_host=NULL;
     audio_.Shutdown();
     if(started_){pthread_join(worker_,NULL);airtizen_runtime_stop();airtizen_control_http_stop();}
     if(audio_host==&audio_)audio_host=NULL;
   }
  private:
+  static void OnEsFallback(void *opaque, int code) {
+    static_cast<ReceiverInstance*>(opaque)->SwitchToSoftwareVideo(code);
+  }
+  void SwitchToSoftwareVideo(int code) {
+    if(!use_es_)return;
+    use_es_=false;
+    es_video_host.store(NULL);
+    airtizen_software_video_set(1);
+    airtizen_tcp_accept_buffer=65536;
+    std::vector<uint8_t> avcc;
+    std::deque<std::vector<uint8_t> > frames;
+    es_video_.TakeReplay(avcc,frames);
+    char note[96];
+    snprintf(note,sizeof(note),"ESPlayer hardware video failed (code=%d); falling back to software decoder",code);
+    airtizen_core_note(note);
+    video_.SetFit(video_fit_);
+    if(video_enabled_) {
+      video_.Enable(true);
+      if(!avcc.empty()) {
+        std::vector<uint8_t> annexb(avcc.size()+2048);
+        size_t n=airtizen_h264_config(&avcc[0],avcc.size(),&annexb[0],annexb.size());
+        if(n) {
+          video_.Configure(&annexb[0],n);
+          for(size_t i=0;i<frames.size();++i)
+            if(!frames[i].empty())video_.Frame(&frames[i][0],frames[i].size());
+        }
+      }
+    }
+  }
   /* Push status to the page when something visible changed, instead of the
    * page polling over HTTP. A short "same" heartbeat every 2 s tells the page
    * that the push channel is alive. Runs on the main thread, never blocks. */
@@ -190,7 +235,7 @@ class ReceiverInstance:public pp::Instance {
     return NULL;
   }
   AudioHost audio_;pthread_t worker_;bool started_;std::string name_;
-  pp::CompletionCallbackFactory<ReceiverInstance> video_callbacks_;pp::Graphics3D probe_graphics_;pp::VideoDecoder probe_decoder_;VideoHost video_;
+  pp::CompletionCallbackFactory<ReceiverInstance> video_callbacks_;pp::Graphics3D probe_graphics_;pp::VideoDecoder probe_decoder_;VideoHost video_;EsVideoHost es_video_;bool use_es_,video_enabled_;VideoHost::Fit video_fit_;
   pp::CompletionCallbackFactory<ReceiverInstance> status_callbacks_;std::string last_status_;double last_post_;
   bool levels_on_,levels_loop_,levels_lit_;
 };
@@ -198,10 +243,10 @@ class ReceiverModule:public pp::Module {
  public: virtual pp::Instance *CreateInstance(PP_Instance instance){return new ReceiverInstance(instance);}
 };
 }
-extern "C" void airtizen_nacl_video_configure(const uint8_t *data,size_t size){if(video_host)video_host->Configure(data,size);}
-extern "C" void airtizen_nacl_video_frame(const uint8_t *data,size_t size){if(video_host)video_host->Frame(data,size);}
-extern "C" void airtizen_nacl_video_wait(void){if(video_host)video_host->Wait();}
-extern "C" void airtizen_nacl_video_reset(void){if(video_host)video_host->Reset();}
+extern "C" void airtizen_nacl_video_configure(const uint8_t *data,size_t size){EsVideoHost *es=es_video_host.load();if(es)es->Configure(data,size);else if(video_host)video_host->Configure(data,size);}
+extern "C" void airtizen_nacl_video_frame(const uint8_t *data,size_t size,uint64_t pts_us){EsVideoHost *es=es_video_host.load();if(es)es->Frame(data,size,pts_us);else if(video_host)video_host->Frame(data,size);}
+extern "C" void airtizen_nacl_video_wait(void){if(!es_video_host.load() && video_host)video_host->Wait();}
+extern "C" void airtizen_nacl_video_reset(void){EsVideoHost *es=es_video_host.load();if(es)es->Reset();else if(video_host)video_host->Reset();}
 extern "C" uint64_t airtizen_nacl_now_us(void){return static_cast<uint64_t>(pp::Module::Get()->core()->GetTimeTicks()*1000000.0);}
 extern "C" int airtizen_audio_open(int rate,int channels,int bits){return audio_host?audio_host->Open(rate,channels,bits):-1;}
 extern "C" int airtizen_audio_write(const void *pcm,const void *dry,size_t bytes){return audio_host?audio_host->Write(pcm,dry,bytes):-1;}

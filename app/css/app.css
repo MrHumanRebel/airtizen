@@ -11,6 +11,11 @@ button { font-family:inherit; }
 /* ---------- Backdrop ---------- */
 #shell { position:absolute; left:0; top:0; width:1920px; height:1080px; overflow:hidden; }
 #backdrop, #ambient-base, .ambient, #ambient-shade { position:absolute; left:0; top:0; width:1920px; height:1080px; }
+#backdrop { z-index:1; }
+/* Samsung ESPlayer renders hardware video behind the page (Tizen 2.4). */
+html.es-video-active, body.es-video-active { background:transparent !important; }
+body.es-video-active #backdrop, body.es-video-active #home, body.es-video-active #now,
+body.es-video-active #topbar, body.es-video-active #shell > footer { visibility:hidden; }
 #ambient-base { background:radial-gradient(ellipse 1200px 860px at 20% 8%,#2c2c30 0%,rgba(44,44,48,0) 72%),
   radial-gradient(ellipse 1000px 760px at 90% 105%,#1c1c1f 0%,rgba(28,28,31,0) 70%),
   linear-gradient(160deg,#141416 0%,#0a0a0b 60%,#000 100%); }

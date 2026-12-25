@@ -11,7 +11,7 @@
 #include <string.h>
 #ifdef __native_client__
 extern void airtizen_nacl_video_configure(const uint8_t *,size_t);
-extern void airtizen_nacl_video_frame(const uint8_t *,size_t);
+extern void airtizen_nacl_video_frame(const uint8_t *,size_t,uint64_t);
 extern void airtizen_nacl_video_reset(void);
 extern void airtizen_nacl_video_wait(void);
 #endif
@@ -229,7 +229,7 @@ int airtizen_video_frame(const uint8_t *data,size_t size,uint64_t pts) {
     result=lazy ? lazy_store_locked(data,size,pts,key) : mux_frame_locked(data,size,pts,key);
     if (result==-1) { fail_locked();goto end; }
 #ifdef __native_client__
-    if (result>0) airtizen_nacl_video_frame(data,size);
+    if (result>0) airtizen_nacl_video_frame(data,size,pts);
 #endif
 end:
     pthread_mutex_unlock(&lock);

@@ -165,9 +165,11 @@ int main(void) {
         assert(airtizen_software_video_fps("MacBookPro18,3") == 15 && airtizen_software_video_fps(NULL) == 15);
     }
 
-    /* avcC to Annex-B conversion applies the rewrite to the SPS only. */
+    /* avcC to Annex-B conversion applies the rewrite to the SPS only, and
+     * round-tripping back to avcC preserves dimensions and profile for ESPlayer. */
     {
-        uint8_t avcc[256], annexb[512]; size_t pps_size; const uint8_t *pps = NULL;
+        uint8_t avcc[256], annexb[512], avcc2[512]; size_t pps_size, avcc2_size; const uint8_t *pps = NULL;
+        unsigned prof = 0, w = 0, h = 0;
         for (i = 0; i + 4 < size; ++i) if (!raw[i] && !raw[i + 1] && raw[i + 2] == 1 && (raw[i + 3] & 31) == 8) { pps = raw + i + 3; break; }
         assert(pps);
         for (pps_size = 1; pps + pps_size + 3 < raw + size && !(!pps[pps_size] && !pps[pps_size + 1]); ++pps_size) {}
@@ -177,10 +179,37 @@ int main(void) {
         i = airtizen_h264_config(avcc, n, annexb, sizeof(annexb));
         assert(i == 4 + rewritten + 4 + pps_size);
         assert(!memcmp(annexb + 4, out, rewritten) && !memcmp(annexb + 8 + rewritten, pps, pps_size));
+        avcc2_size = airtizen_h264_config_avcc(annexb, i, avcc2, sizeof(avcc2), &prof, &w, &h);
+        assert(avcc2_size > 11 && prof == 66 && w == 320 && h == 180);
+        assert(avcc2[0] == 1 && avcc2[4] == 0xff && avcc2[5] == 0xe1);
+        /* High-profile 1920x1080 SPS (coded 1920x1088, bottom crop 4 -> 1080). */
+        {
+            static const uint8_t sps1080[] = {
+                0x67, 0x64, 0x00, 0x28, 0xac, 0xd9, 0x40, 0x78,
+                0x02, 0x27, 0xe5, 0xc0, 0x44, 0x00, 0x00, 0x03,
+                0x00, 0x04, 0x00, 0x00, 0x03, 0x00, 0xf0, 0x3c,
+                0x60, 0xc6, 0x58
+            };
+            unsigned p1080 = 0, w1080 = 0, h1080 = 0;
+            assert(airtizen_h264_sps_info(sps1080, sizeof(sps1080), &p1080, &w1080, &h1080) == 0);
+            assert(p1080 == 100 && w1080 == 1920 && h1080 == 1080);
+        }
+        /* Annex-B access unit -> AVCC conversion detects IDR and round-trips via airtizen_h264_frame. */
+        {
+            uint8_t frame_in[18] = {0,0,0,1,0x65,0x88,0x84, 0,0,1,0x06,0x05,0x01};
+            uint8_t frame_avcc[32]; int key = 0;
+            size_t flen = airtizen_h264_annexb_to_avcc(frame_in, 13, frame_avcc, sizeof(frame_avcc), &key);
+            assert(flen == 4 + 3 + 4 + 3 && key == 1);
+            assert(airtizen_h264_frame(frame_avcc, flen) == 0);
+            assert(!memcmp(frame_avcc, "\0\0\0\1\x65\x88\x84\0\0\0\1\x06\x05\x01", 14));
+        }
     }
 
     /* Truncated or random input never crashes and is rejected or bounded. */
-    for (n = 0; n < sps_size; ++n) (void)airtizen_h264_sps_low_latency(sps, n, out, sizeof(out));
+    for (n = 0; n < sps_size; ++n) {
+        (void)airtizen_h264_sps_low_latency(sps, n, out, sizeof(out));
+        (void)airtizen_h264_sps_info(sps, n, NULL, NULL, NULL);
+    }
     srand(7);
     for (n = 0; n < 20000; ++n) {
         uint8_t junk[64]; size_t len = 4 + (size_t)rand() % 60;
@@ -188,6 +217,7 @@ int main(void) {
         junk[0] = 0x67;
         rewritten = airtizen_h264_sps_low_latency(junk, len, out, sizeof(out));
         assert(rewritten <= sizeof(out));
+        (void)airtizen_h264_sps_info(junk, len, NULL, NULL, NULL);
     }
     free(stream); free(raw);
     puts("low-latency SPS ok");

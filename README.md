@@ -123,15 +123,13 @@ Other Tizen TVs with NaCl support (2017–2018 models) are likely to work. Pleas
 
 ### Tizen 2.4 (2016 TVs)
 
-These TVs have no hardware H.264 decoder for NaCl apps, so mirroring is decoded in software. On Tizen 2.x only, AirTizen therefore:
+These TVs lack a hardware `PPB_VideoDecoder` for NaCl apps (hardware-only fails with `code=-12`), so on Tizen 2.x only AirTizen:
 
 - goes on when the TV refuses the multicast TTL (`mdns_ttl_failed_errno_22`);
-- allows the software decoder (hardware only fails with `code=-12`);
-- declares limited-range colour, because the decoder refuses the full range iPhones send (`code=-15`); the picture is a little more contrasty;
-- asks an iPhone or iPad for 24 fps and other senders for 15, and slows the connection down while frames wait, so the delay stays below about a second;
-- shows the video plugin full screen before the first picture, and restarts itself after a decoder error once the sender has left.
+- decodes mirroring in hardware at 1080p / 30 fps through Samsung's `PPB_MediaPlayer_Samsung` + `PPB_ESDataSource_Samsung` (`1.0`) elementary-stream player, rendering behind the transparent page while menus and overlays remain visible on top;
+- automatically falls back to software `PPB_VideoDecoder` if the Samsung media player interface is unavailable or returns an error (rewriting full-range SPS to limited range to avoid `code=-15`, capping to 24/15 fps, throttling TCP receive buffers, and restarting once idle after a decoder error).
 
-Limits: 1080p at about 13–23 fps, depending on the picture; the first 2–3 seconds lag while the decoder starts. Other TVs use none of this.
+Other TVs use none of this.
 
 ## Installation
 

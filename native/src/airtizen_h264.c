@@ -171,3 +171,150 @@ int airtizen_h264_frame(uint8_t *data,size_t size) {
     }
     return 0;
 }
+
+int airtizen_h264_sps_info(const uint8_t *nal, size_t size, unsigned *profile, unsigned *width, unsigned *height) {
+    uint8_t rbsp[512];
+    size_t length = 0, i, zeros;
+    bit_reader r;
+    uint32_t prof, chroma = 1, separate = 0, mbs_w, mbs_h, frame_only;
+    uint32_t crop_l = 0, crop_r = 0, crop_t = 0, crop_b = 0;
+    uint32_t chroma_type, crop_x, crop_y, coded_w, coded_h, trim_x, trim_y;
+    if (!nal || size < 4 || size > sizeof(rbsp) || (nal[0] & 31) != 7) return -1;
+    for (i = 1, zeros = 0; i < size; ++i) {
+        if (zeros >= 2 && nal[i] == 3) { zeros = 0; continue; }
+        zeros = nal[i] ? 0 : zeros + 1; rbsp[length++] = nal[i];
+    }
+    r.data = rbsp; r.bits = length * 8; r.pos = 0; r.error = 0;
+    prof = rbits(&r, NULL, 8); rbits(&r, NULL, 16); rue(&r, NULL);
+    if (prof == 100 || prof == 110 || prof == 122 || prof == 244 || prof == 44 || prof == 83 ||
+        prof == 86 || prof == 118 || prof == 128 || prof == 138 || prof == 139 || prof == 134 || prof == 135) {
+        chroma = rue(&r, NULL);
+        if (chroma > 3) return -1;
+        if (chroma == 3) separate = rbits(&r, NULL, 1);
+        rue(&r, NULL); rue(&r, NULL); rbits(&r, NULL, 1);
+        if (rbits(&r, NULL, 1))
+            for (i = 0; i < (chroma == 3 ? 12U : 8U); ++i)
+                if (rbits(&r, NULL, 1)) scaling_list(&r, NULL, i < 6 ? 16 : 64);
+    }
+    rue(&r, NULL);
+    switch (rue(&r, NULL)) {
+    case 0: rue(&r, NULL); break;
+    case 1: {
+        uint32_t cycle;
+        rbits(&r, NULL, 1); rue(&r, NULL); rue(&r, NULL);
+        cycle = rue(&r, NULL);
+        if (cycle > 255) return -1;
+        for (i = 0; i < cycle; ++i) rue(&r, NULL);
+        break;
+    }
+    case 2: break;
+    default: return -1;
+    }
+    rue(&r, NULL); rbits(&r, NULL, 1);
+    mbs_w = rue(&r, NULL); mbs_h = rue(&r, NULL);
+    frame_only = rbits(&r, NULL, 1);
+    if (!frame_only) rbits(&r, NULL, 1);
+    rbits(&r, NULL, 1);
+    if (rbits(&r, NULL, 1)) {
+        crop_l = rue(&r, NULL); crop_r = rue(&r, NULL);
+        crop_t = rue(&r, NULL); crop_b = rue(&r, NULL);
+    }
+    if (r.error || mbs_w > 511 || mbs_h > 511) return -1;
+    chroma_type = separate ? 0 : chroma;
+    crop_x = (chroma_type == 1 || chroma_type == 2) ? 2 : 1;
+    crop_y = (chroma_type == 1 ? 2 : 1) * (2 - frame_only);
+    coded_w = (mbs_w + 1) * 16;
+    coded_h = (2 - frame_only) * (mbs_h + 1) * 16;
+    if (crop_l > coded_w || crop_r > coded_w || crop_t > coded_h || crop_b > coded_h) return -1;
+    trim_x = (crop_l + crop_r) * crop_x;
+    trim_y = (crop_t + crop_b) * crop_y;
+    if (trim_x >= coded_w || trim_y >= coded_h) return -1;
+    coded_w -= trim_x; coded_h -= trim_y;
+    if (coded_w < 16 || coded_h < 16 || coded_w > 4096 || coded_h > 2160) return -1;
+    if (profile) *profile = (unsigned)prof;
+    if (width) *width = (unsigned)coded_w;
+    if (height) *height = (unsigned)coded_h;
+    return 0;
+}
+
+static size_t annexb_start(const uint8_t *data, size_t size, size_t pos, size_t *prefix) {
+    while (pos + 3 <= size) {
+        if (!data[pos] && !data[pos + 1]) {
+            if (data[pos + 2] == 1) { *prefix = 3; return pos; }
+            if (pos + 4 <= size && !data[pos + 2] && data[pos + 3] == 1) { *prefix = 4; return pos; }
+        }
+        ++pos;
+    }
+    *prefix = 0;
+    return size;
+}
+
+size_t airtizen_h264_config_avcc(const uint8_t *annexb, size_t size, uint8_t *out, size_t capacity,
+                                 unsigned *profile, unsigned *width, unsigned *height) {
+    const uint8_t *sps[8], *pps[8];
+    size_t sps_len[8], pps_len[8];
+    unsigned sps_count = 0, pps_count = 0, i;
+    size_t pos = 0, prefix = 0, used;
+    if (!annexb || !out || size < 8 || capacity < 11) return 0;
+    pos = annexb_start(annexb, size, 0, &prefix);
+    while (prefix) {
+        size_t nal_start = pos + prefix, next_prefix = 0;
+        size_t nal_end = annexb_start(annexb, size, nal_start, &next_prefix);
+        size_t nal_len = nal_end - nal_start;
+        if (nal_len > 0 && nal_len <= 65535) {
+            unsigned type = annexb[nal_start] & 31;
+            if (type == 7 && sps_count < 8) { sps[sps_count] = annexb + nal_start; sps_len[sps_count++] = nal_len; }
+            else if (type == 8 && pps_count < 8) { pps[pps_count] = annexb + nal_start; pps_len[pps_count++] = nal_len; }
+        }
+        pos = nal_end; prefix = next_prefix;
+    }
+    if (!sps_count || !pps_count || sps_len[0] < 4) return 0;
+    if (airtizen_h264_sps_info(sps[0], sps_len[0], profile, width, height) != 0) return 0;
+    out[0] = 1;
+    out[1] = sps[0][1];
+    out[2] = sps[0][2];
+    out[3] = sps[0][3];
+    out[4] = 0xff;
+    out[5] = (uint8_t)(0xe0 | sps_count);
+    used = 6;
+    for (i = 0; i < sps_count; ++i) {
+        if (used + 2 + sps_len[i] > capacity) return 0;
+        out[used++] = (uint8_t)(sps_len[i] >> 8);
+        out[used++] = (uint8_t)(sps_len[i] & 0xff);
+        memcpy(out + used, sps[i], sps_len[i]); used += sps_len[i];
+    }
+    if (used + 1 > capacity) return 0;
+    out[used++] = (uint8_t)pps_count;
+    for (i = 0; i < pps_count; ++i) {
+        if (used + 2 + pps_len[i] > capacity) return 0;
+        out[used++] = (uint8_t)(pps_len[i] >> 8);
+        out[used++] = (uint8_t)(pps_len[i] & 0xff);
+        memcpy(out + used, pps[i], pps_len[i]); used += pps_len[i];
+    }
+    return used;
+}
+
+size_t airtizen_h264_annexb_to_avcc(const uint8_t *annexb, size_t size, uint8_t *out, size_t capacity, int *is_key) {
+    size_t pos, prefix = 0, used = 0;
+    int key = 0;
+    if (is_key) *is_key = 0;
+    if (!annexb || !out || size < 4) return 0;
+    pos = annexb_start(annexb, size, 0, &prefix);
+    while (prefix) {
+        size_t nal_start = pos + prefix, next_prefix = 0;
+        size_t nal_end = annexb_start(annexb, size, nal_start, &next_prefix);
+        size_t nal_len = nal_end - nal_start;
+        if (nal_len > 0) {
+            if (nal_len > 0x7fffffffU || used + 4 + nal_len > capacity) return 0;
+            if ((annexb[nal_start] & 31) == 5) key = 1;
+            out[used++] = (uint8_t)(nal_len >> 24);
+            out[used++] = (uint8_t)((nal_len >> 16) & 0xff);
+            out[used++] = (uint8_t)((nal_len >> 8) & 0xff);
+            out[used++] = (uint8_t)(nal_len & 0xff);
+            memcpy(out + used, annexb + nal_start, nal_len); used += nal_len;
+        }
+        pos = nal_end; prefix = next_prefix;
+    }
+    if (is_key) *is_key = key;
+    return used;
+}
