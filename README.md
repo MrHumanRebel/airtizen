@@ -135,13 +135,24 @@ Other TVs use none of this.
 
 You need a computer on the same network as the TV.
 
-### Windows: AirTizen Installer
+### AirTizen Installer
 
-`AirTizen-Installer.exe` (on the [release page](https://github.com/MrHumanRebel/airtizen/releases) from the release after 3.1.0) needs no Tizen Studio and no setup. It finds the Samsung TVs on your network, downloads the latest AirTizen and installs it on the TV you choose. If a TV still needs Developer Mode, it shows the steps and the address to enter. It can also install another `.wgt` file.
+The installer needs no Tizen Studio and no setup. It finds the Samsung TVs on your network, downloads the latest AirTizen and installs or updates it on the TV you choose. If a TV still needs Developer Mode, it shows the steps and the address to enter. It can also install another `.wgt` file.
 
-The program is not code-signed, so Windows may show a SmartScreen warning the first time: **More info → Run anyway**. To build it yourself on Windows, run `powershell -ExecutionPolicy Bypass -File installer/build.ps1` (`-Test` runs its self-test).
+<img src="docs/screenshots/installer.jpg" alt="AirTizen Installer with one TV ready to install and one that needs Developer Mode" width="560">
 
-The steps below are for macOS, Linux, or installing with Samsung's own tools. They take about 10 minutes the first time.
+| System | Download | First start |
+|---|---|---|
+| Windows 10, 11 | [AirTizen-Installer.exe](https://github.com/MrHumanRebel/airtizen/raw/main/installer/bin/AirTizen-Installer.exe) | If SmartScreen warns: **More info → Run anyway** |
+| macOS 12 or later (Intel, Apple silicon) | [AirTizen-Installer-macos.zip](https://github.com/MrHumanRebel/airtizen/raw/main/installer/bin/AirTizen-Installer-macos.zip) | If macOS blocks it: **System Settings → Privacy & Security → Open Anyway**. Allow access to the local network |
+| Linux x86-64 | [AirTizen-Installer-linux-x86_64.tar.gz](https://github.com/MrHumanRebel/airtizen/raw/main/installer/bin/AirTizen-Installer-linux-x86_64.tar.gz) | Unpack and run `AirTizen-Installer` |
+| Linux ARM64 | [AirTizen-Installer-linux-arm64.tar.gz](https://github.com/MrHumanRebel/airtizen/raw/main/installer/bin/AirTizen-Installer-linux-arm64.tar.gz) | Unpack and run `AirTizen-Installer` |
+
+On macOS and Linux its window opens in your browser; it can be reached only from your own computer. The warnings appear because the programs are not signed with a paid certificate.
+
+### Manual installation with Tizen Studio
+
+The steps below use Samsung's own tools instead of the installer. They take about 10 minutes the first time.
 
 ### 1. Download
 
@@ -284,7 +295,9 @@ Host audio is a silent test sink.
 
 ### Releases
 
-GitHub Actions builds, signs and verifies the package when a `vX.Y.Z` tag is pushed, or on demand; the test suites run locally before every push. A manual run on `main` publishes an experimental prerelease. External dependencies (Samsung SDK, FFmpeg, Tizen CLI) are cached. A release carries the signed `AirTizen.wgt` and `AirTizen-Installer.exe` (GitHub lists their SHA-256). Its source is this repository at the release tag; the bundled FFmpeg is upstream n7.1.5 (commit `3a0867c2bfda4a4d4309ca1a8cbdc6175e67f587`) with one DTS table entry corrected by `scripts/patch-ffmpeg-dts-lfe.py`. Other pushes and pull requests do not start a build.
+GitHub Actions builds, signs and verifies the package when a `vX.Y.Z` tag is pushed, or on demand; the test suites run locally before every push. A manual run on `main` publishes an experimental prerelease. External dependencies (Samsung SDK, FFmpeg, Tizen CLI) are cached. A release carries only the signed `AirTizen.wgt` (GitHub lists its SHA-256). Its source is this repository at the release tag; the bundled FFmpeg is upstream n7.1.5 (commit `3a0867c2bfda4a4d4309ca1a8cbdc6175e67f587`) with one DTS table entry corrected by `scripts/patch-ffmpeg-dts-lfe.py`. Other pushes and pull requests do not start a build.
+
+The installers are kept ready-made in `installer/bin` and are not part of a release. After a change in `installer/`, start the **Build the AirTizen installers** workflow by hand: it builds all three platforms and commits them there. Locally: `installer/build.ps1` on Windows (`-Test` runs its self-test), `installer/unix/build.sh` with [Go](https://go.dev/dl/) for Linux and macOS (tests on Linux: `go test` in `installer/unix`).
 
 The default package is signed with the public AirTizen community author and the Samsung SDK public distributor, like other sideloaded Tizen apps. Optional private signing identities are described in [BUILD_GITHUB_ACTIONS.md](docs/BUILD_GITHUB_ACTIONS.md).
 
@@ -296,7 +309,7 @@ The WGT contains the TV UI (`app/`, ES5 for Tizen 2.4 and 3.0) and a statically 
 - `native/`: receiver, control API, mDNS, EQ and PPAPI audio/video hosts
 - `third_party/AirPlayServerLib/`: bundled receiver, codec and crypto sources
 - `tests/`: native, protocol, browser and packaging tests
-- `installer/`: Windows installer (C#, WPF)
+- `installer/`: Windows installer (C#, WPF) and, in `unix/`, the Linux and macOS one (Go)
 - `scripts/`: build, versioning, staging, signing and install helpers
 
 More: [production readiness](docs/PRODUCTION_READINESS.md), [mirroring validation](docs/DIRECT_VIDEO_VALIDATION.md), [photo protocol](docs/PHOTO_PROTOCOL.md), [release notes](docs/RELEASE_NOTES.md).

@@ -226,7 +226,7 @@ namespace AirTizen.Installer
             Headline();
         }
 
-        void Headline()
+        public void Headline()
         {
             Part<TextBlock>("ListTitle").Text = searching ? "Searching for TVs…" : Cards.Count == 0 ? "No TV found" : Cards.Count == 1 ? "1 TV on your network" : Cards.Count + " TVs on your network";
             Part<Button>("Search").IsEnabled = !searching;

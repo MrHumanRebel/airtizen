@@ -221,6 +221,13 @@ namespace AirTizen.Installer
                 await System.Threading.Tasks.Task.Delay(300);
                 save("done");
                 Check(card.Count(c => c.Mood == "Good") == 2 && card.Count(c => c.Mood == "Bad") == 1, "the window shows two installs and one failure");
+                main.Cards.Clear();
+                main.Cards.Add(new TvCard(new TvInfo { Ip = "192.168.1.40", Name = "Living Room TV", Model = "UE65MU6100", State = TvState.Ready }));
+                main.Cards.Add(new TvCard(new TvInfo { Ip = "192.168.1.43", Name = "Bedroom TV", Model = "UE43RU7100", LocalIp = "192.168.1.20", State = TvState.DeveloperModeOff }));
+                main.Headline();
+                main.Window.Height = 620;
+                await System.Threading.Tasks.Task.Delay(300);
+                save("readme");
                 main.Window.Close();
             };
             new Application().Run(main.Window);

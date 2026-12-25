@@ -1,6 +1,6 @@
 # Builds AirTizen-Installer.exe with the C# compiler that is part of Windows; nothing to install.
 # -Test builds and runs the self-test instead; -Draw <folder> also saves pictures of the window.
-param([string]$Out = "$PSScriptRoot\AirTizen-Installer.exe", [switch]$Test, [string]$Draw)
+param([string]$Out = "$PSScriptRoot\bin\AirTizen-Installer.exe", [switch]$Test, [string]$Draw)
 $ErrorActionPreference = 'Stop'
 $net = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
 $refs = 'System.Core', 'System.Xml', 'System.Xml.Linq', 'System.IO.Compression', 'System.Web.Extensions', 'System.Xaml', 'WPF\WindowsBase', 'WPF\PresentationCore', 'WPF\PresentationFramework' |

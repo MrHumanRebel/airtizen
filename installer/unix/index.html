@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AirTizen Installer</title>
+<link rel="icon" href="icon.png">
+<style>
+* { box-sizing:border-box; }
+body { margin:0; background:#1c1c1e; color:#f5f5f7; font:14px/1.4 system-ui,-apple-system,"Segoe UI",Cantarell,Ubuntu,sans-serif; }
+main { max-width:620px; margin:0 auto; padding:32px 28px; }
+header { display:flex; align-items:center; gap:18px; }
+header img { width:64px; height:64px; }
+header div { flex:1; min-width:0; }
+h1 { font-size:24px; line-height:1.2; font-weight:600; margin:0; }
+h2 { font-size:16px; font-weight:600; margin:0; flex:1; }
+h3 { font-size:16px; font-weight:600; margin:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+p { margin:0; }
+.soft { color:#aeaeb2; }
+.small { font-size:13px; }
+button { font:inherit; font-size:13px; font-weight:600; color:#f5f5f7; background:#3a3a3c; border:0; border-radius:9px; padding:9px 20px; cursor:pointer; }
+button:hover { opacity:.86; }
+button:active { opacity:.7; }
+button:disabled { opacity:.4; cursor:default; }
+button:focus-visible,input:focus-visible { outline:2px solid #98989d; outline-offset:2px; }
+button.primary { background:#f5f5f7; color:#1d1d1f; min-width:96px; flex:none; }
+button.quiet { background:none; color:#c7c7cc; font-weight:400; padding:4px 8px; }
+.row { display:flex; align-items:center; gap:14px; }
+#bar { margin:28px 0 10px; }
+.card { background:#2c2c2e; border-radius:14px; padding:16px 18px; margin-bottom:10px; }
+.card .row > div { flex:1; min-width:0; }
+.status { position:relative; padding-left:17px; margin-top:10px; font-size:13px; }
+.status::before { content:""; position:absolute; left:0; top:6px; width:8px; height:8px; border-radius:4px; background:#8e8e93; }
+.good::before { background:#30d158; }
+.attention::before { background:#ffd60a; }
+.bad::before { background:#ff453a; }
+.steps { margin:8px 0 0 17px; padding-left:18px; color:#c7c7cc; font-size:13px; line-height:1.65; }
+.after { margin:0 0 0 17px; color:#c7c7cc; font-size:13px; line-height:1.65; }
+progress { display:block; width:100%; height:4px; margin:14px 0 2px; border:0; border-radius:2px; overflow:hidden; background:#48484a; -webkit-appearance:none; appearance:none; }
+progress::-webkit-progress-bar { background:#48484a; }
+progress::-webkit-progress-value { background:#f5f5f7; }
+progress::-moz-progress-bar { background:#f5f5f7; }
+form { display:flex; gap:10px; margin-top:20px; }
+input[type=text] { flex:1; min-width:0; font:inherit; font-size:13px; color:#f5f5f7; background:#2c2c2e; border:0; border-radius:9px; padding:9px 14px; }
+input::placeholder { color:#98989d; opacity:1; }
+[hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <img src="icon.png" alt="">
+    <div><h1>AirTizen Installer</h1><p id="source" class="soft" aria-live="polite"></p></div>
+    <button id="choose">Choose file…</button><input id="file" type="file" accept=".wgt" hidden>
+  </header>
+  <div id="bar" class="row"><h2 id="count" aria-live="polite"></h2><button id="search" class="quiet">Search again</button></div>
+  <p id="empty" class="soft" hidden>Turn the TV on and check that it is on the same network as this computer. A TV on another part of the network can be added by its address below.</p>
+  <div id="list"></div>
+  <form id="add"><input id="ip" type="text" maxlength="15" aria-label="IP address of the TV" placeholder="TV not listed? Type its IP address"><button>Add TV</button></form>
+  <p id="note" class="soft small" aria-live="polite" style="margin-top:8px"></p>
+</main>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const post = (path, body) => fetch(path, { method: 'POST', body }).then(r => r.json());
+const restart = 'Hold the power button on the remote until the TV turns off and on again.';
+const status = {
+  ready: 'Ready', off: 'Waiting for the TV to come back…',
+  needsRestart: 'Restart the TV to finish turning on Developer mode',
+  otherComputer: 'The TV is set up for another computer',
+  modeOff: 'Turn on Developer mode on the TV'
+};
+let shown = '';
+
+function make(tag, className, text) {
+  const e = document.createElement(tag);
+  if (className) e.className = className;
+  if (text) e.textContent = text;
+  return e;
+}
+
+function card(tv) {
+  const box = make('section', 'card'), row = make('div', 'row'), head = make('div');
+  head.append(make('h3', '', tv.Name), make('p', 'soft small', tv.Model ? tv.Model + '  ·  ' + tv.IP : tv.IP));
+  row.append(head);
+  if (tv.State === 'ready' && !tv.Busy) {
+    const go = make('button', 'primary', tv.Failure ? 'Try again' : tv.Done ? 'Reinstall' : 'Install');
+    go.setAttribute('aria-label', go.textContent + ' on ' + tv.Name);
+    go.dataset.key = 'go' + tv.ID;
+    go.onclick = () => post('install', new URLSearchParams({ id: tv.ID })).then(update);
+    row.append(go);
+  }
+  const mood = tv.Failure ? 'bad' : tv.Busy || tv.State === 'off' ? '' : tv.State === 'ready' ? 'good' : 'attention';
+  box.append(row, make('p', 'status ' + mood, tv.Message || tv.Failure || status[tv.State]));
+  if (tv.Busy) {
+    const bar = make('progress');
+    bar.max = 100; bar.value = tv.Percent;
+    bar.setAttribute('aria-label', 'Install progress');
+    box.append(bar);
+  } else if (tv.State === 'needsRestart') {
+    box.append(make('p', 'after', restart));
+  } else if (tv.State === 'modeOff' || tv.State === 'otherComputer') {
+    const steps = make('ol', 'steps');
+    steps.append(make('li', '', 'On the TV, open Apps and press 1 2 3 4 5 on the remote.'),
+      make('li', '', "Set Developer mode to On and enter this computer's address: " + tv.LocalIP), make('li', '', restart));
+    box.append(steps, make('p', 'after', 'This page notices when the TV is ready.'));
+  }
+  if (tv.Failure && tv.Log) {
+    const copy = make('button', 'quiet', 'Copy details');
+    copy.style.margin = '6px 0 0 9px';
+    copy.dataset.key = 'log' + tv.ID;
+    copy.onclick = () => navigator.clipboard.writeText(tv.Log).then(() => { copy.textContent = 'Copied'; });
+    box.append(copy);
+  }
+  return box;
+}
+
+function draw(s) {
+  $('source').textContent = s.source;
+  $('count').textContent = s.searching ? 'Searching for TVs…' : !s.tvs.length ? 'No TV found' : s.tvs.length === 1 ? '1 TV on your network' : s.tvs.length + ' TVs on your network';
+  $('search').disabled = s.searching;
+  $('empty').hidden = s.searching || s.tvs.length > 0;
+  const now = JSON.stringify(s.tvs);
+  if (now === shown) return; // keep focus and selection while nothing changes
+  shown = now;
+  const key = document.activeElement && document.activeElement.dataset.key;
+  $('list').replaceChildren(...s.tvs.map(card));
+  if (key) for (const b of $('list').querySelectorAll('button')) if (b.dataset.key === key) b.focus();
+}
+
+let failures = 0;
+async function update() {
+  try {
+    draw(await (await fetch('state')).json());
+    failures = 0;
+  } catch (e) {
+    if (++failures === 3) {
+      $('count').textContent = 'The installer was closed. Start it again to continue.';
+      $('list').replaceChildren(); $('note').textContent = shown = '';
+      $('add').hidden = $('search').hidden = $('choose').hidden = $('empty').hidden = true;
+    }
+  }
+}
+
+$('search').onclick = () => post('search').then(update);
+$('choose').onclick = () => $('file').click();
+$('file').onchange = async () => {
+  const file = $('file').files[0];
+  if (!file) return;
+  $('note').textContent = await post('file?name=' + encodeURIComponent(file.name), file);
+  $('file').value = '';
+  update();
+};
+$('add').onsubmit = async e => {
+  e.preventDefault();
+  $('note').textContent = 'Looking for the TV…';
+  const answer = await post('add', new URLSearchParams({ ip: $('ip').value }));
+  $('note').textContent = answer;
+  if (!answer) $('ip').value = '';
+  update();
+};
+update();
+(async () => { for (;;) { await new Promise(r => setTimeout(r, 500)); await update(); if (failures >= 3) return; } })();
+</script>
+</body>
+</html>
