@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Reissue the deliberately public sideload identity under the official SDK CA.
-Preserves AirTizen's RSA key; never use this helper for private signing identities.
+Preserves AirTizen's RSA key, but TVs refuse the result as an update of an installed copy:
+kept as the record of how the current certificate was made. Never use this helper for private signing identities.
 """
 import argparse
 from pathlib import Path

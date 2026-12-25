@@ -4,7 +4,6 @@ import argparse
 import base64
 import xml.etree.ElementTree as ET
 from zipfile import ZipFile
-from datetime import datetime, timezone
 import hashlib
 from pathlib import Path
 from cryptography import x509
@@ -14,6 +13,9 @@ from cryptography.hazmat.primitives.serialization import pkcs12
 from cryptography.x509.oid import ExtendedKeyUsageOID
 
 KEY_SHA256 = '8ccd12c0ccec96b46ffb80f62b9309bc58e4f1f165f2ea6ebd38442e596d63c0'
+# TVs refuse an update whose author certificate differs from the installed copy's, even with the
+# same key (install failed[118], UE65MU6100, 2026-12-25). Never reissue it, not even when it ends.
+LEAF_SHA256 = '200c458f222065ccd8a17bff3795ce2ed561f54a91ccbd8d72f616adf8b264d5'
 CA_SHA256 = '2c81253e50c19d8d3b8f365de5208b00bfbda34cc2fac71ef021190516eb5944'
 
 
@@ -25,10 +27,8 @@ def check(path, package=None):
     if ca.fingerprint(hashes.SHA256()).hex() != CA_SHA256 or leaf.issuer != ca.subject:
         raise ValueError('Public author is not issued by the expected Tizen Developers CA')
     ca.public_key().verify(leaf.signature, leaf.tbs_certificate_bytes, padding.PKCS1v15(), leaf.signature_hash_algorithm)
-    now = datetime.now(timezone.utc)
-    for certificate in (leaf, ca):
-        if not certificate.not_valid_before_utc <= now < certificate.not_valid_after_utc:
-            raise ValueError('Public author SDK chain expired/not yet valid; renew the official identity')
+    if leaf.fingerprint(hashes.SHA256()).hex() != LEAF_SHA256:
+        raise ValueError('Public author certificate changed; installed copies could not be updated')
     if leaf.extensions.get_extension_for_class(x509.BasicConstraints).value.ca:
         raise ValueError('Author must be an end-entity certificate')
     if not leaf.extensions.get_extension_for_class(x509.KeyUsage).value.digital_signature:
@@ -57,4 +57,4 @@ if __name__ == '__main__':
     parser.add_argument("--package",type=Path)
     args=parser.parse_args()
     check(args.identity,args.package)
-    print('Default public author SDK chain, dates and code-signing purpose verified')
+    print('Default public author SDK chain, pinned certificate and code-signing purpose verified')

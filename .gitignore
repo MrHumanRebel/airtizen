@@ -5,6 +5,7 @@ app/release/
 tizen-studio/
 tizen-studio-data/
 *.wgt
+installer/*.exe
 .DS_Store
 
 __pycache__/

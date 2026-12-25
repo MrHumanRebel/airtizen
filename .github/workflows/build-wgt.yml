@@ -145,8 +145,26 @@ jobs:
             app/release/SOURCE-README.txt
           if-no-files-found: error
 
+  windows-installer:
+    if: github.event_name == 'release' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Test and build the installer with the compiler in Windows
+        shell: powershell
+        run: |
+          installer/build.ps1 -Test
+          if ($LASTEXITCODE) { exit 1 }
+          installer/build.ps1
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: windows-installer
+          path: installer/AirTizen-Installer.exe
+          if-no-files-found: error
+
   release:
-    needs: [signed-wgt]
+    needs: [signed-wgt, windows-installer]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -159,7 +177,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.signed-wgt.outputs.version }}
           RUN_ID: ${{ github.run_id }}
-        run: gh run download "$RUN_ID" --name "AirTizen-$VERSION-signed-wgt" --dir release
+        run: |
+          gh run download "$RUN_ID" --name "AirTizen-$VERSION-signed-wgt" --dir release
+          gh run download "$RUN_ID" --name windows-installer --dir release
       - name: Publish experimental release without moving existing tags
         env:
           GH_TOKEN: ${{ github.token }}
@@ -172,9 +192,9 @@ jobs:
           cd release
           sha256sum -c SHA256SUMS
           cd ..
-          # Only the package goes on the release page (GitHub shows each asset's
+          # Only the package and the Windows installer go on the release page (GitHub shows each asset's
           # SHA-256); checksums and source bundles stay in the run's artifact.
-          files=(release/AirTizen.wgt)
+          files=(release/AirTizen.wgt release/AirTizen-Installer.exe)
           if [ "$EVENT" = release ]; then
             # Attach to the release the user published; its tag, title and notes stay as they are.
             gh release upload "$RELEASE_TAG" "${files[@]}" --clobber

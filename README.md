@@ -133,7 +133,15 @@ Other TVs use none of this.
 
 ## Installation
 
-You need a computer on the same network as the TV. Installation takes about 10 minutes the first time.
+You need a computer on the same network as the TV.
+
+### Windows: AirTizen Installer
+
+`AirTizen-Installer.exe` (on the [release page](https://github.com/MrHumanRebel/airtizen/releases) from the release after 3.1.0) needs no Tizen Studio and no setup. It finds the Samsung TVs on your network, downloads the latest AirTizen and installs it on the TV you choose. If a TV still needs Developer Mode, it shows the steps and the address to enter. It can also install another `.wgt` file.
+
+The program is not code-signed, so Windows may show a SmartScreen warning the first time: **More info → Run anyway**. To build it yourself on Windows, run `powershell -ExecutionPolicy Bypass -File installer/build.ps1` (`-Test` runs its self-test).
+
+The steps below are for macOS, Linux, or installing with Samsung's own tools. They take about 10 minutes the first time.
 
 ### 1. Download
 
@@ -276,7 +284,7 @@ Host audio is a silent test sink.
 
 ### Releases
 
-GitHub Actions builds, signs and verifies the package when a `vX.Y.Z` tag is pushed, or on demand; the test suites run locally before every push. A manual run on `main` publishes an experimental prerelease. External dependencies (Samsung SDK, FFmpeg, Tizen CLI) are cached. A release carries only the signed `AirTizen.wgt` (GitHub lists its SHA-256). Its source is this repository at the release tag; the bundled FFmpeg is upstream n7.1.5 (commit `3a0867c2bfda4a4d4309ca1a8cbdc6175e67f587`) with one DTS table entry corrected by `scripts/patch-ffmpeg-dts-lfe.py`. Other pushes and pull requests do not start a build.
+GitHub Actions builds, signs and verifies the package when a `vX.Y.Z` tag is pushed, or on demand; the test suites run locally before every push. A manual run on `main` publishes an experimental prerelease. External dependencies (Samsung SDK, FFmpeg, Tizen CLI) are cached. A release carries the signed `AirTizen.wgt` and `AirTizen-Installer.exe` (GitHub lists their SHA-256). Its source is this repository at the release tag; the bundled FFmpeg is upstream n7.1.5 (commit `3a0867c2bfda4a4d4309ca1a8cbdc6175e67f587`) with one DTS table entry corrected by `scripts/patch-ffmpeg-dts-lfe.py`. Other pushes and pull requests do not start a build.
 
 The default package is signed with the public AirTizen community author and the Samsung SDK public distributor, like other sideloaded Tizen apps. Optional private signing identities are described in [BUILD_GITHUB_ACTIONS.md](docs/BUILD_GITHUB_ACTIONS.md).
 
@@ -288,6 +296,7 @@ The WGT contains the TV UI (`app/`, ES5 for Tizen 2.4 and 3.0) and a statically 
 - `native/`: receiver, control API, mDNS, EQ and PPAPI audio/video hosts
 - `third_party/AirPlayServerLib/`: bundled receiver, codec and crypto sources
 - `tests/`: native, protocol, browser and packaging tests
+- `installer/`: Windows installer (C#, WPF)
 - `scripts/`: build, versioning, staging, signing and install helpers
 
 More: [production readiness](docs/PRODUCTION_READINESS.md), [mirroring validation](docs/DIRECT_VIDEO_VALIDATION.md), [photo protocol](docs/PHOTO_PROTOCOL.md), [release notes](docs/RELEASE_NOTES.md).
