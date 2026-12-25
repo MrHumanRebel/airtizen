@@ -178,7 +178,7 @@
       points.push(y(response(list, Math.max(10, Math.min(f, RATE * 0.49)))));
     }
     gradient = ctx.createLinearGradient(0, 0, 0, CURVE_H);
-    gradient.addColorStop(0, 'rgba(100,190,255,0.6)'); gradient.addColorStop(0.5, 'rgba(100,190,255,0.1)'); gradient.addColorStop(1, 'rgba(100,190,255,0.6)');
+    gradient.addColorStop(0, 'rgba(' + ink + '0.34)'); gradient.addColorStop(0.5, 'rgba(' + ink + '0.04)'); gradient.addColorStop(1, 'rgba(' + ink + '0.34)');
     ctx.beginPath(); ctx.moveTo(0, MID);
     for (k = 0; k < points.length; k++) ctx.lineTo(k * 4, points[k]);
     ctx.lineTo(CURVE_W, MID); ctx.closePath(); ctx.fillStyle = gradient; ctx.fill();

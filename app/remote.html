@@ -8,48 +8,43 @@
 <meta name="theme-color" content="#000000">
 <title>AirTizen Remote</title>
 <style>
-  /* Liquid glass: translucent layers over the cover's colours, with a light edge and spring motion. */
+  /* The TV's own material: flat translucent fills with one light edge over a still picture of the cover's colours.
+   * No blur, no backdrop filter, no motion of its own: a phone left on this page draws nothing. */
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   html { background:#05050a; overflow-x:hidden; }
   html, body { margin:0; min-height:100%; color:#fff; font:17px -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif; -webkit-font-smoothing:antialiased; -webkit-user-select:none; user-select:none; }
   body { padding:calc(env(safe-area-inset-top) + 12px) 16px calc(env(safe-area-inset-bottom) + 32px); overflow-x:hidden; }
-  :root { --spring:cubic-bezier(.32,1.42,.5,1); --ease:cubic-bezier(.2,.9,.25,1); --soft:rgba(255,255,255,.62); --faint:rgba(255,255,255,.42); }
+  :root { --spring:cubic-bezier(.3,1.2,.5,1); --ease:cubic-bezier(.2,.9,.25,1); --soft:rgba(255,255,255,.62); --faint:rgba(255,255,255,.5); }
   #bg { position:fixed; inset:0; z-index:-2; overflow:hidden; pointer-events:none; }
-  #backdrop, #mesh { position:absolute; inset:-20%; }
-  #mesh { background:radial-gradient(70% 45% at 50% 0%, #2c2c30 0, #0b0b0d 70%); }
-  #backdrop { background:center/cover; filter:blur(90px) saturate(1.2) brightness(.7); opacity:0; transition:opacity 1.2s; animation:drift 40s ease-in-out infinite alternate; }
-  #backdrop.on { opacity:.6; }
-  body:after { content:''; position:fixed; inset:0; z-index:-1; background:linear-gradient(rgba(0,0,0,0), rgba(0,0,0,.35) 60%, rgba(0,0,0,.65)); pointer-events:none; }
-  @keyframes drift { from { transform:scale(1.05); } to { transform:scale(1.15) translate(2%,1%); } }
-  .glass { position:relative; background:rgba(255,255,255,.065);
-    -webkit-backdrop-filter:blur(34px) saturate(150%); backdrop-filter:blur(34px) saturate(150%);
-    box-shadow:inset 0 .5px 0 rgba(255,255,255,.28), inset 0 0 0 .5px rgba(255,255,255,.08), 0 12px 36px rgba(0,0,0,.28); }
-  .glass:before { content:''; position:absolute; inset:0; border-radius:inherit; pointer-events:none; background:linear-gradient(rgba(255,255,255,.05), transparent 40%); }
+  #bg { background:radial-gradient(90% 60% at 50% 0%, #2c2c30 0, #0b0b0d 75%); }
+  #backdrop { position:absolute; left:0; top:0; width:100%; height:100%; opacity:0; transition:opacity .8s; }
+  #backdrop.on { opacity:1; }
+  .glass { position:relative; background:rgba(255,255,255,.09); box-shadow:inset 0 .5px 0 rgba(255,255,255,.26), inset 0 0 0 .5px rgba(255,255,255,.08); }
   main { max-width:520px; margin:0 auto; }
   header { display:flex; align-items:center; justify-content:space-between; margin-bottom:22px; animation:rise .7s var(--ease) both; }
   header b { font-size:28px; font-weight:700; letter-spacing:-.6px; }
   #tv { display:flex; align-items:center; gap:7px; height:34px; padding:0 14px; border-radius:17px; font-size:14px; font-weight:500; color:var(--soft); }
-  #tv i { width:7px; height:7px; border-radius:50%; background:#8e8e93; transition:background .4s, box-shadow .4s; }
+  #tv i { width:7px; height:7px; border-radius:50%; background:#8e8e93; transition:background .4s; }
   #tv.live i { background:#30d158; }
   @keyframes rise { from { opacity:0; transform:translateY(18px) scale(.98); } }
   #now { border-radius:34px; padding:16px 16px 6px; animation:rise .8s .05s var(--ease) both; }
   #art { width:100%; aspect-ratio:1; border-radius:20px; background:rgba(255,255,255,.05) center/cover; box-shadow:0 18px 44px rgba(0,0,0,.4); position:relative; overflow:hidden; transition:transform .6s var(--spring); }
   #art.swap { animation:swap .7s var(--ease); }
-  @keyframes swap { from { opacity:.2; transform:scale(.94); filter:blur(8px); } }
+  @keyframes swap { from { opacity:.2; transform:scale(.96); } }
   #art.paused { transform:scale(.9); }
+  #art[style*="url"]:before { display:none !important; }
   #art:empty:before { content:''; position:absolute; inset:38%; border-radius:50%; border:1.5px solid rgba(255,255,255,.14); }
   #meta { margin:18px 6px 0; min-height:62px; }
   #title { font-size:22px; font-weight:700; letter-spacing:-.4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   #artist { font-size:17px; color:var(--soft); margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  #quality { display:inline-block; margin-top:9px; font-size:11px; font-weight:700; letter-spacing:.8px; text-transform:uppercase; color:var(--soft); }
-  #quality:not(:empty) { padding:4px 9px; border-radius:7px; background:rgba(255,255,255,.1); box-shadow:inset 0 0 0 .5px rgba(255,255,255,.2); }
+  #quality { display:inline-block; margin-top:9px; font-size:13px; font-weight:500; color:var(--faint); }
   #transport { display:flex; align-items:center; justify-content:center; gap:34px; margin:14px 0 12px; }
   #transport button { width:58px; height:58px; padding:0; border:0; border-radius:50%; background:none; color:#fff; display:flex; align-items:center; justify-content:center; transition:transform .45s var(--spring), background .2s; }
   #transport button:active { transform:scale(.86); background:rgba(255,255,255,.14); }
   #transport button.main { width:76px; height:76px; background:rgba(255,255,255,.94); }
   #transport svg { width:32px; height:32px; fill:#fff; }
   #transport .main svg { width:34px; height:34px; fill:#111; }
-  h3 { margin:28px 18px 9px; font-size:13px; font-weight:600; letter-spacing:.5px; text-transform:uppercase; color:var(--faint); }
+  h3 { margin:28px 18px 9px; font-size:15px; font-weight:600; color:var(--soft); }
   .group { border-radius:26px; overflow:hidden; }
   main .group { animation:rise .8s var(--ease) both; }
   #group-sound { animation-delay:.12s; } #group-tv { animation-delay:.18s; }
@@ -62,7 +57,7 @@
   .row .name { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .row .value { flex:none; max-width:55%; color:var(--soft); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .row .chev { flex:none; width:8px; height:13px; border:solid rgba(255,255,255,.32); border-width:2.5px 2.5px 0 0; transform:rotate(45deg) scale(.75); margin-left:-4px; }
-  .row.action .name { color:#0a84ff; }
+  .row.action .name { color:#64a8ff; }
   .row.danger .name { color:#ff6961; }
   .switch { flex:none; width:58px; height:32px; border-radius:16px; background:rgba(120,120,128,.36); position:relative; transition:background .3s; box-shadow:inset 0 0 0 .5px rgba(255,255,255,.15); }
   .switch:after { content:''; position:absolute; top:2px; left:2px; width:38px; height:28px; border-radius:14px; background:#fff; box-shadow:0 3px 10px rgba(0,0,0,.28), inset 0 -1px 0 rgba(0,0,0,.06); transition:transform .45s var(--spring), width .2s; }
@@ -74,7 +69,7 @@
   #sheet.open { background:rgba(0,0,0,.35); visibility:visible; transition:background .35s; }
   #panel { position:absolute; left:8px; right:8px; bottom:8px; max-width:544px; margin:0 auto; max-height:calc(100% - env(safe-area-inset-top) - 28px); overflow-y:auto; overflow-x:hidden; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; border-radius:38px;
     padding:8px 16px calc(env(safe-area-inset-bottom) + 22px); transform:translateY(110%); transition:transform .55s var(--spring);
-    background:rgba(30,30,32,.72); }
+    background:#232325; }
   #sheet.open #panel { transform:none; }
   #panel.drag { transition:none; }
   #grab { width:38px; height:5px; border-radius:3px; background:rgba(255,255,255,.32); margin:2px auto 10px; }
@@ -87,7 +82,7 @@
   #controls.enter > * { animation:rise .55s var(--ease) both; }
   #controls.enter > *:nth-child(2) { animation-delay:.05s; } #controls.enter > *:nth-child(3) { animation-delay:.1s; } #controls.enter > *:nth-child(4) { animation-delay:.15s; }
   .row.off { opacity:.38; pointer-events:none; }
-  .row .check { flex:none; width:20px; height:20px; stroke:#0a84ff; fill:none; stroke-width:2.6; stroke-linecap:round; stroke-linejoin:round; opacity:0; transform:scale(.4); transition:opacity .2s, transform .45s var(--spring); }
+  .row .check { flex:none; width:20px; height:20px; stroke:#fff; fill:none; stroke-width:2.6; stroke-linecap:round; stroke-linejoin:round; opacity:0; transform:scale(.4); transition:opacity .2s, transform .45s var(--spring); }
   .row[aria-checked="true"] .check { opacity:1; transform:none; }
   .row.stepper { cursor:default; }
   .row.stepper:active { background:none; transform:none; }
@@ -112,10 +107,10 @@
   #geq .grid { position:absolute; left:0; right:0; height:1px; background:rgba(255,255,255,.08); pointer-events:none; }
   #geq .grid.zero { background:rgba(255,255,255,.28); }
   #geq .band { flex:1; position:relative; border-radius:4px; transition:background .2s; }
-  #geq .band.sel { background:rgba(10,132,255,.16); }
-  #geq .band i { position:absolute; left:0; right:0; border-radius:2px; background:rgba(255,255,255,.78); transition:top .12s, height .12s; }
-  #geq .band.down i { background:rgba(255,255,255,.45); }
-  #geq .band.sel i { background:#0a84ff; }
+  #geq .band.sel { background:rgba(255,255,255,.12); }
+  #geq .band i { position:absolute; left:0; right:0; border-radius:2px; background:rgba(255,255,255,.62); transition:top .12s, height .12s; }
+  #geq .band.down i { background:rgba(255,255,255,.42); }
+  #geq .band.sel i { background:#fff; }
   #geq.off .band i { background:rgba(255,255,255,.22); }
   #geq-freq { display:flex; justify-content:space-between; font-size:11px; font-weight:500; color:var(--faint); margin:10px 2px 0; }
   a.row { text-decoration:none; }
@@ -128,7 +123,7 @@
   #trust span { flex:1; }
   #trust button { flex:none; width:30px; height:30px; border:0; border-radius:50%; background:rgba(255,255,255,.12); color:#fff; font-size:16px; line-height:1; }
   /* Sign-in with the TV's 6-digit code, for a computer that cannot scan the QR code. */
-  #login { display:none; margin:18vh 8px 0; padding:30px 26px 26px; border-radius:30px; text-align:center; animation:rise .7s var(--ease) both; }
+  #login { display:none; margin:18vh 8px 18px; padding:30px 26px 26px; border-radius:30px; text-align:center; animation:rise .7s var(--ease) both; }
   #login h2 { margin:0 0 8px; font-size:24px; font-weight:700; letter-spacing:-.3px; }
   #login p { margin:0 0 22px; color:var(--soft); line-height:1.45; font-size:15px; }
   #code { display:block; box-sizing:border-box; width:100%; max-width:300px; margin:0 auto; height:64px; padding:0 0 0 .55em; border:0; border-radius:18px; outline:none; color:#fff;
@@ -145,7 +140,7 @@
 </style>
 </head>
 <body>
-<div id="bg"><div id="mesh"></div><div id="backdrop"></div></div>
+<div id="bg"><canvas id="backdrop" width="32" height="48"></canvas></div>
 <main>
   <header><b>Remote</b><div id="tv" class="glass"><i></i><span id="tv-name">Connecting…</span></div></header>
   <form id="login" class="glass" autocomplete="off">
@@ -243,7 +238,7 @@
     xhr.send(null);
     return false;
   };
-  function connect() { refresh(); refreshTimer = setInterval(refresh, 1200); }
+  function connect() { refresh(); refreshTimer = setInterval(function () { if (!document.hidden) refresh(); }, 1200); }
   function panel(id) { var k; if (!ui) return null; for (k = 0; k < ui.panels.length; k++) if (ui.panels[k].id === id) return ui.panels[k]; return null; }
   function press(id) { call('POST', '/phone/click/' + id, function () { setTimeout(refresh, 450); }); }
   /* "Loudness: Auto" -> name and value; On/Off values become switches. */
@@ -801,6 +796,27 @@
     }
     if (openId === 'settings-overlay') { if (!backupBox) buildBackup(); box.appendChild(el('h3', '', 'Backup')); box.appendChild(backupBox); }
   }
+  /* The cover's colours behind the page: averaged down to 4x6 and widened again once per
+   * cover, as the TV does it; the browser stretches the small picture. */
+  function colours(url) {
+    var img = new Image(), back = $('backdrop');
+    back.className = '';
+    if (!url) return;
+    img.onload = function () {
+      var from = img, w = img.width, h = img.height;
+      if (Number(url.slice(9).split('?')[0]) !== artVersion) return;
+      [[64, 64], [16, 16], [4, 6], [8, 12], [16, 24], [32, 48]].forEach(function (size, k) {
+        var c = k === 5 ? back : el('canvas'), ctx;
+        c.width = size[0]; c.height = size[1]; ctx = c.getContext('2d'); ctx.drawImage(from, 0, 0, w, h, 0, 0, c.width, c.height);
+        from = c; w = c.width; h = c.height;
+      });
+      w = back.getContext('2d'); h = w.createLinearGradient(0, 0, 0, 48);
+      h.addColorStop(0, 'rgba(0,0,0,.42)'); h.addColorStop(1, 'rgba(0,0,0,.78)'); w.fillStyle = h; w.fillRect(0, 0, 32, 48);
+      back.className = 'on';
+    };
+    img.src = url;
+  }
+  var transportKey = '';
   function renderNow() {
     var s = status && status.status || {}, n = status && status.nowPlaying || {}, t = panel('np-controls'), box = $('transport'), k, c, b, art;
     $('title').textContent = s.connected && n.title ? n.title : s.connected ? (s.device || 'Connected') : 'Nothing playing';
@@ -808,11 +824,14 @@
     $('quality').textContent = s.connected && s.codec ? [s.codec, s.rate && s.rate !== '0' ? (s.rate / 1000) + ' kHz' : '', status.audio && status.audio.output && status.audio.output !== 'pcm' ? status.audio.output.toUpperCase() : ''].filter(function (x) { return x; }).join(' · ') : '';
     if (n.artwork !== artVersion) {
       artVersion = n.artwork; art = n.artwork ? 'url(/artwork/' + Number(n.artwork) + '?key=' + token + ')' : '';
-      $('art').style.backgroundImage = art; $('backdrop').style.backgroundImage = art; $('backdrop').className = art ? 'on' : '';
+      $('art').style.backgroundImage = art; colours(art ? '/artwork/' + Number(n.artwork) + '?key=' + token : '');
       $('art').className = ''; void $('art').offsetWidth; $('art').className = 'swap';
     }
     $('art').className = ($('art').className.indexOf('swap') >= 0 ? 'swap' : '') + (s.connected && s.audio !== 'playing' ? ' paused' : '');
-    box.innerHTML = '';
+    /* Rebuilt only when it changes: not under a finger, and not twice a second. */
+    c = (t ? t.controls.map(function (x) { return x.id + x.label; }).join() : '') + (s.audio === 'playing');
+    if (c === transportKey) return;
+    transportKey = c; box.innerHTML = '';
     if (t) for (k = 0; k < t.controls.length; k++) {
       c = t.controls[k]; b = el('button'); b.setAttribute('aria-label', c.label);
       if (/play/i.test(c.label)) { b.className = 'main'; b.innerHTML = s.audio === 'playing' ? GLYPHS.pause : GLYPHS.play; }

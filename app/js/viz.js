@@ -6,7 +6,7 @@
   'use strict';
   var BANDS = 32, target = [], level = [], soft = [], slow = [], i;
   var meter = false, meterDb = [-99, -99], meterHold = -99, meterAt = 0, meterText = '';
-  var style = 'elegant', wanted = false, sent = null, sentAt = 0, heardAt = 0, raf = 0, idle = 0, odd = false;
+  var style = 'elegant', wanted = false, sent = null, sentAt = 0, heardAt = 0, raf = 0, idle = 0, raw = [];
   var colors = ['hsl(0,0%,94%)', 'hsl(0,0%,64%)'], angle = 0, spinAt = 0;
   var RANGE = 18, top = 24, peak = [], loud = 0, ref = 46;
   /* Analog VU: needle position and speed per channel, the RMS it follows. */
@@ -358,6 +358,10 @@
     return any;
   }
 
+  /* What only depends on the bar's place, worked out once: no per-frame trigonometry. */
+  var uneven = [], ringSin = [], ringCos = [], hills = {};
+  for (i = 0; i < 48; i++) uneven[i] = 0.72 + 0.28 * Math.abs(Math.sin(i * 2.3)); /* reads as a live spectrum, not a smooth hill */
+  for (i = 0; i < 36; i++) { ringSin[i] = Math.sin((i + 0.5) / 36 * Math.PI); ringCos[i] = -Math.cos((i + 0.5) / 36 * Math.PI); }
   function bars(ctx, w, h, played) {
     /* 48 bars: fewer paths for the TV's canvas, still a live spectrum. */
     var n = 48, bw = 7, pitch = (w - bw) / (n - 1), pass, k, x, v, bh;
@@ -366,8 +370,7 @@
       for (k = 0; k < n; k++) {
         x = Math.round(k * pitch);
         if ((x < played) !== (pass === 0)) continue;
-        /* Uneven neighbours read as a live spectrum instead of a smooth hill. */
-        v = sample(level, k / (n - 1)) * (0.72 + 0.28 * Math.abs(Math.sin(k * 2.3)));
+        v = sample(level, k / (n - 1)) * uneven[k];
         bh = Math.max(3, Math.round(v * h));
         ctx.rect(x, (h - bh) >> 1, bw, bh);
       }
@@ -377,8 +380,8 @@
   }
   function fade(color, alpha) { return color.replace('hsl(', 'hsla(').replace(')', ',' + alpha + ')'); }
   function hill(ctx, w, h, list, shift, color) {
-    var n = 24, k, x, y, t, px = 0, py = h, g = ctx.createLinearGradient(0, 0, 0, h);
-    g.addColorStop(0, color); g.addColorStop(1, fade(color, 0.06));
+    var n = 24, k, x, y, t, px = 0, py = h, g = hills[color]; /* emptied when the cover's colours change */
+    if (!g) { g = hills[color] = ctx.createLinearGradient(0, 0, 0, h); g.addColorStop(0, color); g.addColorStop(1, fade(color, 0.06)); }
     ctx.beginPath(); ctx.moveTo(0, h);
     for (k = 0; k <= n; k++) {
       /* Neighbouring bands averaged: one rounded hill, no spikes. */
@@ -399,11 +402,11 @@
   }
   /* Radial bars around the record, mirrored left and right, bass on top. */
   function ring(ctx, w, h) {
-    var n = 36, u = w / 960, cx = w / 2, cy = h / 2, r0 = 344 * u, k, a, v, r1, s, c;
+    var n = 36, u = w / 960, cx = w / 2, cy = h / 2, r0 = 344 * u, k, v, r1, s, c;
     ctx.beginPath();
     for (k = 0; k < n; k++) {
-      a = (k + 0.5) / n * Math.PI; v = sample(level, k / (n - 1));
-      r1 = r0 + (4 + v * 64) * u; s = Math.sin(a); c = -Math.cos(a);
+      v = sample(level, k / (n - 1));
+      r1 = r0 + (4 + v * 64) * u; s = ringSin[k]; c = ringCos[k];
       ctx.moveTo(cx + s * r0, cy + c * r0); ctx.lineTo(cx + s * r1, cy + c * r1);
       ctx.moveTo(cx - s * r0, cy + c * r0); ctx.lineTo(cx - s * r1, cy + c * r1);
     }
@@ -437,13 +440,12 @@
   function frame() {
     raf = 0;
     if (!wanted || style === 'elegant' || style === 'vu') return;
-    odd = !odd;
-    if (odd) { raf = nextFrame(frame); return; } /* 30 fps on a 60 Hz panel */
     var moving = settle();
     draw();
     if (style === 'vinyl' && spin()) moving = true;
     /* Silent or paused: redraw twice a second so the progress still advances. */
-    if (moving) raf = nextFrame(frame); else idle = setTimeout(function () { idle = 0; kick(); }, 500);
+    /* 30 fps on a 60 Hz panel; the frame between is not even asked for. */
+    if (moving) raf = setTimeout(function () { raf = nextFrame(frame); }, 20); else idle = setTimeout(function () { idle = 0; kick(); }, 500);
   }
   function kick() {
     if (style === 'vu') { if (!vuTimer && wanted) vuTimer = setTimeout(vuTick, 0); return; }
@@ -470,7 +472,7 @@
     progress: function () { return 0; },
     /* One line from the receiver: '0'+level (0..63) per band. */
     levels: function (line) {
-      var k, raw = [], loudest = 0, v, gain;
+      var k, loudest = 0, v, gain;
       heardAt = Date.now();
       if (meter) meterShow(line.split('|')[1]);
       if (style === 'vu') {
@@ -504,7 +506,7 @@
     disc: disc,
     setStyle: function (name) { style = name; draw(); kick(); },
     setMeter: function (on) { meter = !!on; if (!meter) meterShow(''); },
-    setColors: function (a, b) { colors = [a, b]; if (wanted) draw(); },
+    setColors: function (a, b) { colors = [a, b]; hills = {}; if (wanted) draw(); },
     /* On while a visualizer is on screen; the module may load later, so a
      * silent "on" is repeated every few seconds. */
     show: function (on) {

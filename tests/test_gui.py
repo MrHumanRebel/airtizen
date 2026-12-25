@@ -270,6 +270,7 @@ class GUI(unittest.TestCase):
         expect(phone.locator('#trust')).to_be_visible()
         self.assertEqual(phone.locator('#trust-link').get_attribute('href'),'http://127.0.0.1:45111/ca.crt')
         phone.locator('#trust-close').click(); expect(phone.locator('#trust')).to_be_hidden()
+        self.assertEqual(phone.evaluate("[].filter.call(document.querySelectorAll('*'), e => /blur/.test(getComputedStyle(e).filter+getComputedStyle(e).backdropFilter)).length"),0)
         phone.screenshot(path='/tmp/claude-1000/-home-g14-airtizen/d68fa318-bcff-4820-95a3-ae07006c6ac2/scratchpad/phone.png')
         phone.locator('#tile-eq-panel').click()
         switch=phone.locator('#controls .row[aria-label^="EQ:"]')
@@ -653,8 +654,13 @@ class GUI(unittest.TestCase):
         self.assertIn('Host test mode',self.ui.locator('#capability-note').inner_text())
         self.open_panel('#nav-receiver')
         self.ui.get_by_role('button',name='Stop receiver',exact=True).click()
+        self.ui.get_by_role('button',name='Start receiver',exact=True).wait_for()  # the panel itself shows it
+        self.page.mouse.click(1910,1070)  # an open panel hides Home
         self.ui.get_by_role('heading',name='Receiver stopped',exact=True).wait_for()
+        self.open_panel('#nav-receiver')
         self.ui.get_by_role('button',name='Start receiver',exact=True).click()
+        self.ui.get_by_role('button',name='Stop receiver',exact=True).wait_for()
+        self.page.mouse.click(1910,1070)  # an open panel hides Home
         self.ui.get_by_role('heading',name='Receiver test mode').wait_for()
 
     def test_developer_toggle_and_logs(self):
@@ -1033,6 +1039,20 @@ class GUI(unittest.TestCase):
             self.assertLessEqual(box['y']+box['height'],1080)
         self.assertIsNone(self.ui.evaluate('window.injected'))
 
+    def test_idle_home_rests_and_panels_stand_alone(self):
+        """Nothing moves on an idle Home, no style sheet asks for a blur, and an open panel hides the text it would cut through."""
+        for sheet in ('app/css/app.css','app/remote.html'):
+            code=re.sub(r'/\*.*?\*/','',(ROOT/sheet).read_text(),flags=re.S)
+            self.assertNotRegex(code,r'backdrop-filter|filter:\s*blur|animation:[^;}]*infinite alternate',sheet)
+        self.assertNotIn('var(--',(ROOT/'app/css/app.css').read_text())  # Chromium 47 has no custom properties
+        self.page.wait_for_timeout(1500)  # the entrance
+        self.assertEqual(self.ui.evaluate("document.getAnimations().filter(a => a.playState === 'running').length"),0)
+        self.open_panel('#settings-action'); self.settle()
+        expect(self.ui.locator('#home')).to_be_hidden()
+        self.page.mouse.click(1910,1070)
+        expect(self.ui.locator('#sidebar')).to_have_attribute('aria-hidden','true')
+        expect(self.ui.locator('#home')).to_be_visible(); self.assertEqual(self.focused(),'menu-button')
+
     def test_lyrics_style_follows_the_song(self):
         """Lyrics: synced lines from LRCLIB beside the cover, the current one lit word by word; no lookup in other styles."""
         with urllib.request.urlopen('http://127.0.0.1:45110/status') as response:
@@ -1064,6 +1084,8 @@ class GUI(unittest.TestCase):
         now=self.ui.locator('#lyrics-lines .lyric.now')
         expect(now).to_have_text('Just lemme rock you till the break of day')
         self.assertIn('track_name=Rock%20Your%20Body',asked[0]); self.assertIn('duration=267',asked[0])
+        self.page.wait_for_timeout(900)  # the scroll
+        self.assertAlmostEqual(now.bounding_box()['y'],300,delta=2)  # the first line found is already in its place, not only the next one
         self.assertGreater(self.ui.locator('#lyrics-lines .lyric.now span.lit').count(),1)  # a second in: the first words
         self.assertLess(self.ui.locator('#lyrics-lines .lyric.now span.lit').count(),9)
         data['status']['audio']='playing'
@@ -1306,13 +1328,17 @@ class GUI(unittest.TestCase):
         self.open_panel('#settings-action');self.ui.locator('#theme-light').click()
         self.assertIn('light',self.ui.locator('body').get_attribute('class').split())
         self.ui.locator('#style-elegant').click()
+        self.ui.locator('#scrim').click(position={'x':1910,'y':1070})  # an open panel hides the layout
+        expect(self.ui.locator('.art-wrap')).to_be_visible()
         expect(self.ui.locator('#viz')).to_be_hidden();expect(self.ui.locator('#vinyl')).to_be_hidden()
-        self.ui.locator('#style-expand').click()  # record beside the cover, wave progress, no visualizer
+        self.open_panel('#settings-action');self.ui.locator('#style-expand').click()  # record beside the cover, wave progress, no visualizer
+        self.ui.locator('#scrim').click(position={'x':1910,'y':1070})  # an open panel hides the layout
         expect(self.ui.locator('#vinyl')).to_be_visible();expect(self.ui.locator('.art-wrap')).to_be_visible()
         self.assertGreater(self.ui.evaluate(lit,'vinyl-disc'),200000)  # the record is drawn, at its size here
         self.assertEqual(self.ui.evaluate("document.getElementById('vinyl-disc').width"),540)
         expect(self.ui.locator('#viz')).to_be_hidden();expect(self.ui.locator('.progress')).to_be_visible()
         expect(self.ui.locator('#out-meter')).to_be_hidden()  # optional, off by default
+        self.open_panel('#settings-action')
         self.ui.locator('#meter-toggle').click()
         expect(self.ui.locator('#meter-toggle')).to_have_attribute('aria-pressed','true')
         self.ui.locator('#scrim').click(position={'x':1910,'y':1070})

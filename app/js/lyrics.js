@@ -62,8 +62,9 @@
     if (found && found.syncedLyrics) { lines = parse(found.syncedLyrics); synced = lines.length > 0; }
     if (found && !synced && found.plainLyrics) lines = plain(found.plainLyrics);
     if (!found || !lines.length) { lines = []; synced = false; }
-    build();
+    /* Shown first: a hidden column has no line positions to scroll to. */
     report(lines.length ? (synced ? 'synced' : 'plain') : 'none');
+    build();
   }
   function report(state) { if (onState) onState(state); }
 

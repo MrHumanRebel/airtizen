@@ -66,6 +66,7 @@
   }
   function closePanel() {
     if (panel) visible($(panel), false);
+    setClass(document.body, 'panel-open', false);
     if (panel === 'codec-panel' && testSignal !== 'off') { testSignal = 'off'; sendTest(); } /* no noise left playing behind the menu */
     setDiagnostics(false);
     eachLight(function (L) { L.panel(false); });
@@ -97,7 +98,7 @@
     if (!menuOpen) openMenu();
     if (panel !== id) {
       closePanel();
-      panel = id; visible($(id), true); setDiagnostics(id === 'log-overlay');
+      panel = id; visible($(id), true); setClass(document.body, 'panel-open', true); setDiagnostics(id === 'log-overlay');
       eachLight(function (L) { L.panel(id === 'lights-panel'); });
       var nav = document.querySelector('#sidebar [data-panel="' + id + '"]');
       if (nav) setClass(nav, 'active', true);
