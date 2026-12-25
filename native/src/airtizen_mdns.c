@@ -1,6 +1,7 @@
 #include "airtizen_mdns.h"
 #include "airtizen_dacp.h"
 #include "airtizen_capabilities.h"
+void airtizen_core_note(const char *message);
 
 #include <arpa/inet.h>
 #include <pthread.h>
@@ -386,6 +387,7 @@ int airtizen_mdns_start(const char *device_name, const char *device_id, unsigned
     struct ip_mreq membership;
     int yes = 1;
     unsigned int ttl = 255;
+    int limited = 0;
     if (g_running) return 0;
     g_start_error[0] = 0;
     if (!device_name || !*device_name || strlen(device_name) > 48) return -1;
@@ -407,8 +409,12 @@ int airtizen_mdns_start(const char *device_name, const char *device_id, unsigned
     if (setsockopt(g_sock, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes)) != 0) { start_error("reuseaddr", errno); goto failed; }
     /* PPAPI UDP 1.2 requires multicast TTL to be set before Bind(). Linux
      * allows the opposite order, which hid this error in host socket tests. */
+    /* Tizen 2.4 has no such option (EINVAL). The default TTL still reaches every
+     * sender on the TV's own network, so go on, there also without the group or
+     * the interface. Any other error is a real one. */
     if (setsockopt(g_sock, IPPROTO_IP, IP_MULTICAST_TTL, &ttl, sizeof(ttl)) != 0) {
-        start_error("ttl", errno); goto failed;
+        if (errno != EINVAL) { start_error("ttl", errno); goto failed; }
+        limited = 1; airtizen_core_note("mDNS: this TV cannot set the multicast TTL; using its default");
     }
     memset(&addr, 0, sizeof(addr));
     addr.sin_family = AF_INET; addr.sin_port = htons(AIRTIZEN_MDNS_PORT);
@@ -418,10 +424,12 @@ int airtizen_mdns_start(const char *device_name, const char *device_id, unsigned
     inet_pton(AF_INET, AIRTIZEN_MDNS_GROUP, &membership.imr_multiaddr);
     membership.imr_interface = g_address;
     if (setsockopt(g_sock, IPPROTO_IP, IP_ADD_MEMBERSHIP, &membership, sizeof(membership)) != 0) {
-        start_error("join_group", errno); goto failed;
+        if (!limited) { start_error("join_group", errno); goto failed; }
+        airtizen_core_note("mDNS: multicast group not joined; announcements only");
     }
     if (setsockopt(g_sock, IPPROTO_IP, IP_MULTICAST_IF, &g_address, sizeof(g_address)) != 0) {
-        start_error("interface", errno); goto failed;
+        if (!limited) { start_error("interface", errno); goto failed; }
+        airtizen_core_note("mDNS: multicast interface not set; using the TV's default");
     }
     if (pipe(g_stop) != 0) { start_error("stop_pipe", errno); goto failed; }
     { int error = pthread_create(&g_thread, NULL, loop, NULL);

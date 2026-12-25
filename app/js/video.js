@@ -117,7 +117,42 @@
     mode = 'native-hls-fallback'; player = global.AirTizenHLSVideo;
     log('Direct video unavailable; HLS fallback: ' + reason); player.start(updateShared);
   }
+  /* Tizen 2.4 decodes in software and needs three things of its own. Its HLS
+   * player cannot take over after an error, so the app restarts by itself once
+   * the sender has left (the module goes first, or the TV may crash). */
+  var software = !!(global.AirTizenPlatform && global.AirTizenPlatform.softwareVideo), restarting = false, waits = 0;
+  function restartWhenIdle() {
+    if (restarting) return;
+    restarting = true;
+    (function whenFree() {
+      var status = global.AirTizenBridge && global.AirTizenBridge.lastStatus, box;
+      if (status && status.connected) { setTimeout(whenFree, 1000); return; }
+      box = document.getElementById('receiver-module');
+      if (box && box.parentNode) box.parentNode.removeChild(box);
+      setTimeout(function () { global.location.reload(); }, 1500);
+    })();
+  }
+  function softwareState(value) {
+    if (value.state === 'error') { restartWhenIdle(); return; }
+    if (value.state === 'initializing') waits = 0;
+    if (value.state === 'waiting' && !value.frames) {
+      if (++waits > 5) { restartWhenIdle(); useFallback('nothing shown'); return; }
+      /* A first picture the TV never confirmed: a new size makes it draw again. */
+      if (value.painting && module) {
+        var height = module.getAttribute('height') === '1080' ? '1079' : '1080';
+        module.setAttribute('height', height); container.style.height = height + 'px';
+      }
+    }
+    /* It confirms no picture drawn while the plugin is 1x1: full screen first. */
+    if (!/^(parked|closing|closed|idle)$/.test(value.state)) { active = true; size(!sharedActive); }
+  }
+  /* The page redraws as soon as the picture starts or stops. */
   function message(event) {
+    var before = active || !!player, bridge = global.AirTizenBridge;
+    handle(event);
+    if (before !== (active || !!player) && bridge && bridge.onPush && bridge.cached) bridge.onPush(bridge.cached);
+  }
+  function handle(event) {
     if (stopped || player || typeof event.data !== 'string') return;
     var value; try { value = JSON.parse(event.data); } catch (ignore) { return; }
     if (value.type !== 'airtizen-native-video') return;
@@ -126,6 +161,7 @@
       log('Video ' + value.state + ' code=' + value.code + ' decoded=' + value.decoded + ' pictures=' + value.pictures +
           ' shown=' + value.frames + ' queued=' + value.queuedFrames + ' ready=' + value.ready +
           ' decoding=' + value.decoding + ' painting=' + value.painting);
+    if (software) { softwareState(value); if (player) return; }
     if (value.state === 'playing') {
       active = true; size(!sharedActive);
       if (value.frames === 1) log('Direct hardware video playing');

@@ -1,6 +1,13 @@
 #include "airtizen_h264.h"
 #include <string.h>
 
+static int software_video;
+void airtizen_software_video_set(int enabled) { software_video = enabled != 0; }
+int airtizen_software_video(void) { return software_video; }
+/* Measured on a 2016 TV: 13-23 fps at 1920x1080. A phone held upright sends far
+ * smaller pictures. A Mac keeps to the rate it was given, so the TV can follow. */
+unsigned airtizen_software_video_fps(const char *model) { return model && !strncmp(model, "iP", 2) ? 24 : 15; }
+
 /* ---- Low-latency SPS rewrite ------------------------------------------------
  * Without VUI bitstream_restriction a decoder must assume max_num_reorder_frames
  * equals the whole DPB and may hold several decoded pictures before output.
@@ -86,7 +93,14 @@ size_t airtizen_h264_sps_low_latency(const uint8_t *nal, size_t size, uint8_t *o
         uint32_t nal_hrd, vcl_hrd;
         if (rbits(&r, &w, 1) && rbits(&r, &w, 8) == 255) rbits(&r, &w, 32);
         if (rbits(&r, &w, 1)) rbits(&r, &w, 1);
-        if (rbits(&r, &w, 1)) { rbits(&r, &w, 4); if (rbits(&r, &w, 1)) rbits(&r, &w, 24); }
+        if (rbits(&r, &w, 1)) {
+            /* video_format, then video_full_range_flag: iPhones send full range,
+             * which the software decoder refuses (PP_ERROR -15). Declared as
+             * limited range the picture is only a little more contrasty. */
+            unsigned full_range;
+            rbits(&r, &w, 3); full_range = rbits(&r, NULL, 1); wbit(&w, software_video ? 0 : full_range);
+            if (rbits(&r, &w, 1)) rbits(&r, &w, 24);
+        }
         if (rbits(&r, &w, 1)) { rue(&r, &w); rue(&r, &w); }
         if (rbits(&r, &w, 1)) { rbits(&r, &w, 32); rbits(&r, &w, 32); rbits(&r, &w, 1); }
         nal_hrd = rbits(&r, &w, 1); if (nal_hrd) hrd(&r, &w);

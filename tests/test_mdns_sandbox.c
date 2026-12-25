@@ -41,7 +41,7 @@ int __wrap_setsockopt(int fd, int level, int option, const void *value, socklen_
     if (option == IP_MULTICAST_TTL) {
         /* ppb_udp_socket.h: multicast TTL can ONLY be set before Bind().
          * Pepper maps PP_ERROR_FAILED to EPERM, matching the reported TV. */
-        if (bound || fail_ttl) { errno = EPERM; return -1; }
+        if (bound || fail_ttl) { errno = fail_ttl ? fail_ttl : EPERM; return -1; }
         assert(size == sizeof(unsigned int));
         ttl = *(const unsigned int *)value;
         assert(ttl == 255); return 0;
@@ -55,7 +55,7 @@ int __wrap_setsockopt(int fd, int level, int option, const void *value, socklen_
         if (fail_join) { errno = EACCES; return -1; }
         joined = 1; return 0;
     }
-    assert(option == IP_MULTICAST_IF && joined);
+    assert(option == IP_MULTICAST_IF && (joined || fail_ttl == EINVAL));
     assert(size == sizeof(struct in_addr));
     assert(ntohl(((const struct in_addr *)value)->s_addr) == 0xc0000214U);
     return 0;
@@ -94,7 +94,7 @@ ssize_t __wrap_sendto(int fd, const void *body, size_t size, int flags,
     unsigned i;
     uint32_t record_ttl = 0;
     (void)flags;
-    assert(fd == udp_fd && bound && joined && ttl == 255);
+    assert(fd == udp_fd && bound && (fail_ttl == EINVAL || (joined && ttl == 255)));
     assert(length == sizeof(*destination) && ntohs(destination->sin_port) == 5353);
     assert(ntohl(destination->sin_addr.s_addr) == 0xe00000fbU);
     assert(size > 12 && size <= 1400 && packet[2] == 0x84 && packet[7] == 7);
@@ -148,7 +148,7 @@ int main(void) {
     assert(airtizen_discovery_features() == AIRTIZEN_FEATURES);
     assert(airtizen_mdns_set_network("192.0.2.20", "020000000001") == 0);
     assert(airtizen_mdns_set_public_key(key) == 0);
-    fail_ttl = 1;
+    fail_ttl = EPERM;
     assert(airtizen_mdns_start("Sandbox TV", NULL, 5000) < 0);
     assert(!strcmp(airtizen_mdns_last_error(), "mdns_ttl_failed_errno_1"));
     expect_closed();
@@ -158,17 +158,19 @@ int main(void) {
     expect_closed();
     assert(!announcements && !goodbyes);
     fail_join = 0;
-    for (cycle = 0; cycle < 2; ++cycle) {
+    /* The third start is a Tizen 2.4 TV: no multicast TTL (EINVAL) and no group. */
+    for (cycle = 0; cycle < 3; ++cycle) {
         struct timespec deadline;
-        const char *receiver = cycle ? "123456789012345678901234567890123456789012345678" : "Sandbox TV";
+        const char *receiver = cycle == 1 ? "123456789012345678901234567890123456789012345678" : "Sandbox TV";
         int result;
-        expected_uxplay = (int)cycle;
-        assert(!airtizen_discovery_set_profile(cycle ? "uxplay-test" : "native"));
+        expected_uxplay = cycle == 1;
+        if (cycle == 2) { fail_ttl = EINVAL; fail_join = 1; }
+        assert(!airtizen_discovery_set_profile(cycle == 1 ? "uxplay-test" : "native"));
         result = airtizen_mdns_start(receiver, NULL, 5000);
         if (result) fprintf(stderr, "Discovery startup rejected: %s\n", airtizen_mdns_last_error());
         assert(result == 0);
         assert(airtizen_mdns_is_running() && !airtizen_mdns_last_error()[0]);
-        assert(airtizen_discovery_set_profile(cycle ? "native" : "uxplay-test") == -1);
+        assert(airtizen_discovery_set_profile(cycle == 1 ? "native" : "uxplay-test") == -1);
         clock_gettime(CLOCK_REALTIME, &deadline); deadline.tv_sec += 3;
         pthread_mutex_lock(&capture);
         while (announcements <= cycle) assert(pthread_cond_timedwait(&sent, &capture, &deadline) == 0);
@@ -177,6 +179,6 @@ int main(void) {
         expect_closed();
         assert(goodbyes == cycle + 1);
     }
-    puts("PPAPI lifecycle: pre-bind TTL255, membership, DNS records, goodbye, restart and fatal errors verified");
+    puts("PPAPI lifecycle: pre-bind TTL255, membership, DNS records, goodbye, restart, fatal errors and Tizen 2.4 limits verified");
     return 0;
 }

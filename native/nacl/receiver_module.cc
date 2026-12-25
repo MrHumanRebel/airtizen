@@ -23,6 +23,9 @@
 #include <stdio.h>
 #include <string>
 
+/* nacl_io (scripts/prepare-nacl-tcp.py): receive buffer of accepted connections. */
+extern "C" size_t airtizen_tcp_accept_buffer;
+
 namespace {
 class AudioHost {
  public:
@@ -100,6 +103,7 @@ class ReceiverInstance:public pp::Instance {
       else if(!strcmp(argn[i],"receiver-token"))token=argv[i];
       else if(!strcmp(argn[i],"receiver-id"))id=argv[i];
       else if(!strcmp(argn[i],"receiver-name"))name_=argv[i];
+      else if(!strcmp(argn[i],"receiver-software-video")&&!strcmp(argv[i],"1")){airtizen_software_video_set(1);airtizen_tcp_accept_buffer=65536;}
     }
     if(airtizen_control_http_set_token(token.c_str()))return false;
     if(airtizen_mdns_set_network(address.c_str(),id.c_str()))return false;
@@ -196,6 +200,7 @@ class ReceiverModule:public pp::Module {
 }
 extern "C" void airtizen_nacl_video_configure(const uint8_t *data,size_t size){if(video_host)video_host->Configure(data,size);}
 extern "C" void airtizen_nacl_video_frame(const uint8_t *data,size_t size){if(video_host)video_host->Frame(data,size);}
+extern "C" void airtizen_nacl_video_wait(void){if(video_host)video_host->Wait();}
 extern "C" void airtizen_nacl_video_reset(void){if(video_host)video_host->Reset();}
 extern "C" uint64_t airtizen_nacl_now_us(void){return static_cast<uint64_t>(pp::Module::Get()->core()->GetTimeTicks()*1000000.0);}
 extern "C" int airtizen_audio_open(int rate,int channels,int bits){return audio_host?audio_host->Open(rate,channels,bits):-1;}

@@ -22,6 +22,8 @@
 #include <stdio.h>
 #include <string.h>
 #include <new>
+#include <unistd.h>
+#include "airtizen_h264.h"
 class VideoHost {
  struct Packet {std::vector<uint8_t> bytes;double received;};
  public:
@@ -59,6 +61,16 @@ class VideoHost {
    try {Packet p;p.bytes.assign(data,data+size);p.received=pp::Module::Get()->core()->GetTimeTicks();RememberLocked(p);queue_.push_back(p);queued_bytes_+=size;PostLocked();}catch(const std::bad_alloc&){failed_=true;PostLocked();}
   }
   pthread_mutex_unlock(&mutex_);
+ }
+ /* Software decoding: hold the network reader back while frames wait here. The
+  * connection slows down and the sender skips frames, instead of the delay
+  * growing by seconds. At most 250 ms, so a stuck decoder blocks nothing. */
+ void Wait() {
+  for(int i=0;i<50;++i) {
+   pthread_mutex_lock(&mutex_);bool behind=enabled_&&!closing_&&!failed_&&queue_.size()>2;pthread_mutex_unlock(&mutex_);
+   if(!behind)return;
+   usleep(5000);
+  }
  }
  void Reset() {pthread_mutex_lock(&mutex_);reset_=true;configure_=false;ClearLocked();config_.clear();PostLocked();pthread_mutex_unlock(&mutex_);}
  /* How pictures squarer than the screen (an iPad in landscape) are shown:
@@ -213,7 +225,7 @@ class VideoHost {
    static const float vertices[]={-1,-1,-1,1,1,-1,1,1, 0,1,0,0,1,1,1,0};
    PP_Resource c=graphics_.pp_resource();gl_->GenBuffers(c,1,&buffer_);gl_->BindBuffer(c,GL_ARRAY_BUFFER,buffer_);gl_->BufferData(c,GL_ARRAY_BUFFER,sizeof(vertices),vertices,GL_STATIC_DRAW);
    decoder_=pp::VideoDecoder(instance_);if(decoder_.is_null()){Error(PP_ERROR_NOINTERFACE);return;}
-   decoder_.Initialize(graphics_,PP_VIDEOPROFILE_H264HIGH,PP_HARDWAREACCELERATION_ONLY,0,callbacks_.NewCallback(&VideoHost::Initialized));
+   decoder_.Initialize(graphics_,PP_VIDEOPROFILE_H264HIGH,airtizen_software_video()?PP_HARDWAREACCELERATION_WITHFALLBACK:PP_HARDWAREACCELERATION_ONLY,0,callbacks_.NewCallback(&VideoHost::Initialized));
    Message("initializing");
    pp::Module::Get()->core()->CallOnMainThread(2000,callbacks_.NewCallback(&VideoHost::Heartbeat));return;
   }
