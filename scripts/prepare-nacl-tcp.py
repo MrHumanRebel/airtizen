@@ -10,7 +10,7 @@ def patch(source):
         raise ValueError('Unexpected Pepper47 TCP buffer size; review SDK changes')
     # Outside the anonymous namespace: the receiver sets it before it listens.
     source = source.replace('namespace nacl_io {', 'extern "C" { size_t airtizen_tcp_accept_buffer = 0; }\n\nnamespace nacl_io {', 1)
-    old = ('    : SocketNode(filesystem, socket),\n'
+    old = ('    : SocketNode(SOCK_STREAM, filesystem, socket),\n'
            '      emitter_(new TcpEventEmitter(kDefaultFifoSize, kDefaultFifoSize)),\n')
     if source.count(old) != 1 or source.count('airtizen_tcp_accept_buffer') != 1:
         raise ValueError('Unexpected Pepper47 accepted TCP socket')
