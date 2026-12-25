@@ -109,7 +109,7 @@ Reported by users in [Issues](https://github.com/MrHumanRebel/airtizen/issues) a
 | TV | Year, Tizen | Report |
 |---|---|---|
 | Samsung UE65MU6100 | 2017, 3.0 | Works (the developer's TV) |
-| Samsung UE55KU6100 | 2016, 2.4 | Music, photos, mirroring from iPhone and Mac at 1080p, decoded in software: see [Tizen 2.4](#tizen-24-2016-tvs). Tested with these changes on 2.5.3; this 3.x version is not tested on the TV yet |
+| Samsung UE55KU6100 | 2016, 2.4 | Music, photos, mirroring from iPhone and Mac at 1080p, decoded in software: see [Tizen 2.4](#tizen-24-2016-tvs). Mirroring tested with this 3.x version; music and photos with the same changes on 2.5.3 |
 | Samsung QE49Q7CAM (Q7C) | 2017, 3.0 | Mirroring works, direct hardware decoding ([#27](https://github.com/MrHumanRebel/airtizen/pull/27)) |
 | Samsung UN43MU6100 | 2017, 3.0 | Music, mirroring from iPhone, iPad and Mac work ([#31](https://github.com/MrHumanRebel/airtizen/pull/31)) |
 | Samsung MU8500 (Series 8) | 2017, 3.0 | Works after installing with Apps2Samsung 3.0.0 ([#26](https://github.com/MrHumanRebel/airtizen/issues/26)) |
