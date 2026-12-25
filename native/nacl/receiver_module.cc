@@ -136,7 +136,7 @@ class ReceiverInstance:public pp::Instance {
     if(message.AsString()=="airtizen-levels-off"){levels_on_=false;return;}
     /* While the direct decoder presents video, fallback fMP4 is built lazily. */
     if(message.AsString()=="airtizen-video-on"){video_enabled_=true;airtizen_video_set_lazy(1);if(use_es_)es_video_.Enable(true);else video_.Enable(true);return;}
-    if(message.AsString()=="airtizen-video-off"){video_enabled_=false;es_video_.Enable(false);video_.Enable(false);airtizen_video_set_lazy(0);return;}
+    if(message.AsString()=="airtizen-video-off"){video_enabled_=false;if(use_es_)es_video_.Enable(false);video_.Enable(false);airtizen_video_set_lazy(0);return;}
     if(message.AsString()=="airtizen-video-pace-menu"){video_.SetPace(0.12);return;}
     if(message.AsString()=="airtizen-video-pace-full"){video_.SetPace(0.01);return;}
     if(message.AsString()=="airtizen-video-fit-original"){video_fit_=VideoHost::FIT_ORIGINAL;es_video_.SetFit(video_fit_);video_.SetFit(video_fit_);return;}

@@ -1208,7 +1208,7 @@ class GUI(unittest.TestCase):
         self.ui.evaluate("""() => { AirTizenVideo.stop();
             const box=document.createElement('div'),embed=document.createElement('embed');box.id='receiver-module';box.style.width='1px';box.appendChild(embed);document.body.appendChild(box);
             embed.postMessage=function(){};AirTizenEmbedded.phase='loaded';AirTizenVideo.start();
-            window.native=function(state,frames){embed.dispatchEvent(new MessageEvent('message',{data:JSON.stringify({type:'airtizen-native-video',state:state,frames:frames,code:0})}));}; }""")
+            window.native=function(state,frames,backend){embed.dispatchEvent(new MessageEvent('message',{data:JSON.stringify({type:'airtizen-native-video',state:state,frames:frames,code:0,backend:backend})}));}; }""")
         return data
 
     def test_now_playing_waits_for_the_first_picture(self):
@@ -1222,6 +1222,9 @@ class GUI(unittest.TestCase):
         expect(now).to_be_hidden(); expect(module).to_have_css('width','1px')
         self.ui.evaluate("native('playing',1)")
         expect(module).to_have_css('width','1920px'); expect(now).to_be_hidden()
+        # Picture in front of the page, as ever: nothing of the Tizen 2.4 hardware plane.
+        expect(module).to_have_css('z-index','5')
+        self.assertEqual(self.ui.evaluate("[document.documentElement.className,document.getElementById('backdrop').style.zIndex,/es-video/.test(document.body.className)]"),['','',False])
         self.ui.evaluate("native('parked',1)")
         expect(module).to_have_css('left','-1920px')
         # Music comes up at once, also in the same session, and stays through a pause.
@@ -1234,6 +1237,33 @@ class GUI(unittest.TestCase):
         data['status']['connected']=True
         self.ui.wait_for_timeout(3000); expect(now).to_be_hidden()
         expect(now).to_be_visible(timeout=5000)
+
+    def test_pushed_status_does_not_skip_the_discovery_restore(self):
+        self.assertEqual(self.ui.evaluate("""() => new Promise(done => { const b=AirTizenBridge;
+            b.discoveryRestoreAttempted=false; b.fresh=false; b.pushAt=Date.now(); b.cachedAt=Date.now(); b.cached=b.cached||{ok:true,status:{}};
+            b.status(function(){ done(b.discoveryRestoreAttempted); }); })"""),True)
+
+    def test_tizen_2_4_hardware_plane_behind_the_page(self):
+        data=self.direct_video('2.4'); module=self.ui.locator('#receiver-module')
+        shows=lambda: self.ui.evaluate("getComputedStyle(document.body).backgroundColor==='rgba(0, 0, 0, 0)' && [].every.call(document.querySelectorAll('#backdrop *,#home,#topbar,#shell>footer'),function(e){return getComputedStyle(e).visibility==='hidden';})")
+        data['status']['connected']=True; data['video']['mime']='video/mp4'
+        expect(self.ui.locator('#connection-state')).to_have_text('Connected')
+        self.ui.evaluate("document.getElementById('shell').querySelector('#backdrop').classList.add('has-art');native('initializing',0,'esplayer')")
+        expect(module).to_have_css('width','1920px'); self.assertFalse(shows())
+        self.ui.evaluate("native('playing',1,'esplayer')")
+        self.ui.wait_for_timeout(1500)
+        self.assertTrue(shows()); expect(module).to_have_css('z-index','0')
+        # The menu stays usable in front of the picture.
+        self.ui.locator('#menu-button').evaluate('e=>e.click()')
+        expect(self.ui.locator('#sidebar')).to_be_visible()
+        self.ui.evaluate("native('idle',0,'esplayer')")
+        self.assertFalse(shows())
+        # A failure hands over to the software decoder, in front of the page.
+        self.ui.evaluate("native('playing',2,'esplayer');native('es-error',0,'esplayer')")
+        self.assertFalse(shows()); expect(module).to_have_css('left','-1920px')
+        self.ui.evaluate("native('playing',1)")
+        expect(module).to_have_css('left','0px'); expect(module).to_have_css('z-index','5')
+        self.assertEqual(self.ui.evaluate('AirTizenVideo.debugSnapshot().mode'),'direct-ppapi')
 
     def test_tizen_2_4_shows_the_plugin_before_the_first_picture(self):
         data=self.direct_video('2.4'); module=self.ui.locator('#receiver-module')

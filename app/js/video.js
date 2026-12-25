@@ -68,15 +68,17 @@
   var module, container, timer, attachTimer, active = false, stopped = true, initialized = false;
   var attached = false, sharedActive = false, player = null, mode = 'direct-ppapi', last = {}, epoch = 0, fit = 'zoom';
   function log(message) { if (global.AirTizenBridge) global.AirTizenBridge.log(message); }
-  var shown = null, large = false, esMode = false;
+  var shown = null, large = false, esMode = false, esSurface = false;
   function setEsSurface(on) {
     var root = document.documentElement, body = document.body;
-    if (!root || !body) return;
+    if (on === esSurface || !root || !body) return;
+    esSurface = on;
     var cleanRoot = (' ' + root.className + ' ').replace(' es-video-active ', ' ').replace(/^\s+|\s+$/g, '');
     var cleanBody = (' ' + body.className + ' ').replace(' es-video-active ', ' ').replace(/^\s+|\s+$/g, '');
     root.className = on ? (cleanRoot ? cleanRoot + ' ' : '') + 'es-video-active' : cleanRoot;
     body.className = on ? (cleanBody ? cleanBody + ' ' : '') + 'es-video-active' : cleanBody;
   }
+  function leaveEs() { esMode = false; shown = null; setEsSurface(false); }
   /* The plugin grows to full screen once, for the first picture, and keeps that
    * size: resizing it resets its video view and can freeze the TV app. To hide
    * it, it moves off the screen. With Samsung ESPlayer, video renders on the
@@ -92,13 +94,12 @@
       }
       container.style.position = 'absolute'; container.style.top = '0'; container.style.left = '0';
       container.style.zIndex = '0'; container.style.background = 'transparent';
+      document.getElementById('backdrop').style.zIndex = '1'; /* covers the plugin while nothing plays */
       if (shown === full) return;
       shown = full;
       setEsSurface(full);
       return;
     }
-    setEsSurface(false);
-    container.style.background = '';
     if (shown === full) return;
     shown = full;
     if (full && !large) {
@@ -135,7 +136,9 @@
       module.removeEventListener('message', message);
       module.postMessage('airtizen-video-off');
     }
-    attached = false; active = false; esMode = false; shown = null; setEsSurface(false); size(false);
+    attached = false; active = false;
+    if (esMode) leaveEs();
+    size(false);
   }
   function useFallback(reason) {
     if (player || stopped) return;
@@ -192,7 +195,7 @@
     if (value.backend === 'esplayer') {
       esMode = true;
       if (value.state === 'es-error') {
-        esMode = false; active = false; shown = null; size(false);
+        leaveEs(); active = false; size(false);
         log('ESPlayer failed (code=' + value.code + '); switching to software decoder');
         return;
       }
@@ -205,7 +208,7 @@
       }
       return;
     }
-    if (esMode) { esMode = false; shown = null; setEsSurface(false); }
+    if (esMode) leaveEs();
     if (software) { softwareState(value); if (player) return; }
     if (value.state === 'playing') {
       active = true; size(!sharedActive);

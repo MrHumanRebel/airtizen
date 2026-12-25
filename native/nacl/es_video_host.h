@@ -425,7 +425,8 @@ class EsVideoHost : public pp::MediaEventsListener_Samsung,
     if (!open_ || closing_ || player_.is_null() || width_ <= 0 || height_ <= 0) return;
     int w = 1920, h = 1080;
     float visible = 1.0f;
-    VideoHost::Layout(width_, height_, fit_, &w, &h, &visible);
+    /* The hardware plane cannot crop: zoom would stretch an iPad, so show it whole. */
+    VideoHost::Layout(width_, height_, fit_ == VideoHost::FIT_ZOOM ? VideoHost::FIT_ORIGINAL : fit_, &w, &h, &visible);
     if (w < 16) w = 16;
     if (h < 16) h = 16;
     if (w > 1920) w = 1920;
@@ -742,6 +743,7 @@ class EsVideoHost : public pp::MediaEventsListener_Samsung,
     configure = configure_;
     configure_ = false;
     failed = failed_;
+    if (failed && !enabled) { pthread_mutex_unlock(&mutex_); return; } /* handed over to the software decoder */
     if (configure) {
       new_avcc = pending_config_;
       new_profile = pending_profile_;
