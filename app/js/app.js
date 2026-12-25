@@ -730,6 +730,21 @@
   }
 
   /* ---------- Render ---------- */
+  /* A mirroring sender connects seconds before its first picture. Now playing
+   * waits for it, and comes for music (mirroring sound is AAC-ELD), when the
+   * video fails, or when no picture arrives. Once up, it stays through pauses. */
+  var waitingSince = 0, waitingTimer = 0;
+  function audioOnly(res) {
+    var s = res.status || {}, v = res.video || {}, d = window.AirTizenVideo && window.AirTizenVideo.debugSnapshot ? window.AirTizenVideo.debugSnapshot() : {}, left;
+    clearTimeout(waitingTimer);
+    if (d.fallback || (d.metrics || {}).state === 'error') return true;
+    if (!v.mime && (s.audio === 'playing' || s.audio === 'paused') && s.codec !== 'AAC-ELD') return true;
+    if (!waitingSince) waitingSince = Date.now();
+    left = (v.mime ? 12000 : 5000) - (Date.now() - waitingSince);
+    if (left <= 0) return true;
+    waitingTimer = setTimeout(function () { if (lastResult) render(lastResult); }, left + 50);
+    return false;
+  }
   function render(res) {
     updateClock();
     var s = res.status || {}, caps = res.capabilities || {}, track = res.nowPlaying || {};
@@ -766,7 +781,8 @@
     if (caps.audioOutput === 'host_stub') text('capability-note', 'Host test mode · Audio output is silent; video uses the browser decoder.');
 
     /* Now playing takes the whole screen while a sender streams audio. */
-    nowVisible = !!s.connected && !video;
+    if (!s.connected || video) waitingSince = 0;
+    nowVisible = !!s.connected && !video && (nowVisible || audioOnly(res));
     visible($('now'), nowVisible); visible($('home'), !nowVisible);
     if ($('shell').className !== (nowVisible ? 'mode-now' : 'mode-home')) $('shell').className = nowVisible ? 'mode-now' : 'mode-home';
     setClass(document.body, 'now-mode', nowVisible);

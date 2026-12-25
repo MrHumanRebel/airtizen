@@ -122,12 +122,23 @@ old_dacp = """        if (conn->raop_rtp) {
 assert old_dacp in handlers
 handlers = handlers.replace(old_dacp, old_dacp + """
         airtizen_dacp_session(dacp_id, active_remote_header, conn->remote, conn->remotelen);""", 1)
-handlers = '#include "airtizen_dacp.h"\n' + handlers
+handlers = '#include "airtizen_dacp.h"\n#include "airtizen_h264.h"\n' + handlers
+# The sender's model decides the frame rate asked of it on TVs that decode in software.
+first_setup = 'logger_log(conn->raop->logger, LOGGER_DEBUG, "SETUP 1");'
+assert handlers.count(first_setup) == 1
+handlers = handlers.replace(first_setup, first_setup + """
+        {
+            plist_t model_note = plist_dict_get_item(root_node, "model");
+            char *model = NULL;
+            if (model_note && plist_get_node_type(model_note) == PLIST_STRING) plist_get_string_val(model_note, &model);
+            conn->raop->mirror_fps = airtizen_software_video_fps(model);
+            free(model);
+        }""")
 write("raop_handlers.generated.h", handlers)
 
 raop = read("raop.c").replace('"raop_handlers.h"', '"raop_handlers.generated.h"')
 raop += '\nvoid raop_get_public_key(raop_t *raop, unsigned char key[32]) { pairing_get_public_key(raop->pairing, key); }\n'
-raop = raop.replace('struct raop_s {', 'struct raop_s {\n    struct raop_conn_s *owner;')
+raop = raop.replace('struct raop_s {', 'struct raop_s {\n    struct raop_conn_s *owner;\n    unsigned mirror_fps;')
 raop = raop.replace('struct raop_conn_s {', 'struct raop_conn_s {\n    int session_saved;\n    unsigned short saved_timing;\n    unsigned char saved_aeskey[16], saved_aesiv[16], saved_ecdh[32];\n    char saved_name[128], saved_device[128];\n    int evicted;\n    int photo_seen;\n    unsigned photo_session;\n    int reverse, event_waiting, event_state;\n    unsigned event_generation;\n    uint64_t event_time;\n    char event_session[65];')
 raop = raop.replace('#include "raop_handlers.generated.h"', '#include "raop_handlers.generated.h"\n#include "airtizen_raop_guard.h"\n#include "airtizen_airplay_http.h"\n#include "airtizen_reverse.h"\n#include "airtizen_raop_challenge.h"')
 raop = raop.replace('if (!method || !cseq) {', """if (conn->reverse) { if (!url) conn->event_waiting=0; else conn->reverse=-1; return; }

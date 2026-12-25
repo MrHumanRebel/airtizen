@@ -249,7 +249,7 @@ if(BUILD_TESTING AND NOT AIRTIZEN_BUILD_TIZEN_SERVICE AND NOT AIRTIZEN_BUILD_NAC
   target_compile_options(airtizen_dacp_test PRIVATE -UNDEBUG)
   add_test(NAME dacp_remote_control COMMAND airtizen_dacp_test)
   set_tests_properties(dacp_remote_control PROPERTIES TIMEOUT 15)
-  add_executable(airtizen_core_test ../tests/test_core.c src/airtizen_core.c src/airtizen_eq.c src/airtizen_bitstream.c src/airtizen_hls.c src/airtizen_dacp.c src/airtizen_json.c src/airtizen_video.c src/airtizen_metadata.c src/airtizen_photo.c src/airtizen_playback.c)
+  add_executable(airtizen_core_test ../tests/test_core.c src/airtizen_core.c src/airtizen_eq.c src/airtizen_bitstream.c src/airtizen_hls.c src/airtizen_dacp.c src/airtizen_json.c src/airtizen_h264.c src/airtizen_video.c src/airtizen_metadata.c src/airtizen_photo.c src/airtizen_playback.c)
   target_link_libraries(airtizen_core_test PRIVATE Threads::Threads m PkgConfig::AIRTIZEN_AVCODEC)
   # Assertions remain enabled even when the application is built in Release mode.
   target_compile_options(airtizen_core_test PRIVATE -UNDEBUG)

@@ -56,7 +56,7 @@ class TVInstall(unittest.TestCase):
         app = widget.find('t:application',ns)
         self.assertEqual(app.get('id'),'AirTizen01.AirTizen')
         self.assertEqual(app.get('package'),'AirTizen01')
-        self.assertEqual(app.get('required_version'),'3.0')
+        self.assertEqual(app.get('required_version'),'2.4')
         self.assertEqual([f.get('name') for f in widget.findall('w:feature',ns)],['http://tizen.org/feature/screen.size.all'])
         self.assertEqual(widget.find('t:setting',ns).get('background-support'),'disable')
         self.assertEqual(widget.find('t:profile',ns).get('name'),'tv-samsung')

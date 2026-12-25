@@ -94,7 +94,10 @@ static plist_t airtizen_receiver_info(raop_conn_t *conn, http_request_t *request
         plist_dict_set_item(display, "heightPhysical", plist_new_uint(0));
         plist_dict_set_item(display, "refreshRate", plist_new_real(1.0 / 60.0));
         /* 30 fps leaves the 2017 TVs headroom to catch up after a stall. */
-        plist_dict_set_item(display, "maxFPS", plist_new_uint(30));
+        /* In software the rate depends on the sender: it names its model in the
+         * first SETUP and then asks for /info again. */
+        plist_dict_set_item(display, "maxFPS", plist_new_uint(!airtizen_software_video() ? 30 :
+            conn->raop->mirror_fps ? conn->raop->mirror_fps : airtizen_software_video_fps(NULL)));
         plist_dict_set_item(display, "rotation", plist_new_bool((airtizen_discovery_features() & (1ULL << 8)) != 0));
         plist_dict_set_item(display, "overscanned", plist_new_bool(0));
         plist_array_append_item(displays, display);

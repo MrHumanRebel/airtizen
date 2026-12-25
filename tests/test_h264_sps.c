@@ -39,6 +39,7 @@ static const uint8_t *find_sps(const uint8_t *raw, size_t size, size_t *length) 
     for (i = start; i + 3 < size && !(!raw[i] && !raw[i + 1] && (raw[i + 2] == 1 || !raw[i + 2])); ++i) {}
     *length = i - start; return raw + start;
 }
+static enum AVColorRange decoded_range;
 static unsigned decode(const uint8_t *stream, size_t size, uint32_t *checksum, int *reorder) {
     const AVCodec *h264 = avcodec_find_decoder(AV_CODEC_ID_H264);
     AVCodecContext *ctx = avcodec_alloc_context3(h264);
@@ -70,7 +71,7 @@ static unsigned decode(const uint8_t *stream, size_t size, uint32_t *checksum, i
         if (data_size) { packet->data = data; packet->size = data_size; assert(avcodec_send_packet(ctx, packet) == 0); DRAIN(); }
     }
     avcodec_send_packet(ctx, NULL); DRAIN();
-    *reorder = ctx->has_b_frames;
+    *reorder = ctx->has_b_frames; decoded_range = ctx->color_range;
     av_frame_free(&frame); av_packet_free(&packet); av_parser_close(parser); avcodec_free_context(&ctx); av_free(padded);
     return frames;
 }
@@ -97,6 +98,17 @@ static size_t strip_vui(const uint8_t *sps, size_t size, uint8_t *out) {
     out[0] = sps[0]; z = 0;
     for (i = 0; i < n; ++i) { if (z >= 2 && packed[i] <= 3) { out[used++] = 3; z = 0; } out[used++] = packed[i]; z = packed[i] ? 0 : z + 1; }
     return used;
+}
+
+/* Test-only: the bare SPS as an iPhone sends it, with a VUI declaring full range. */
+static size_t add_full_range(const uint8_t *sps, size_t size, uint8_t *out) {
+    static const char vui[] = "1" "0" "0" "1" "101" "1" "0" "0" "0" "0" "0" "0" "0" "1"; /* ... and the stop bit */
+    size_t i, end = size * 8 - 1, pos;
+    for (i = 0; i + 2 < size; ++i) assert(sps[i] || sps[i + 1] || sps[i + 2] > 3); /* nothing escaped */
+    while (!((sps[end >> 3] >> (7 - (end & 7))) & 1)) --end; /* the stop bit; before it, vui_parameters_present_flag = 0 */
+    memcpy(out, sps, size); memset(out + size, 0, 4); pos = end - 1;
+    for (i = 0; vui[i]; ++i, ++pos) { out[pos >> 3] &= (uint8_t)~(0x80 >> (pos & 7)); if (vui[i] == '1') out[pos >> 3] |= (uint8_t)(0x80 >> (pos & 7)); }
+    return (pos + 7) / 8;
 }
 
 int main(void) {
@@ -134,6 +146,24 @@ int main(void) {
     assert(original_frames == 30 && rewritten_frames == original_frames);
     assert(original_sum == rewritten_sum);
     assert(rewritten_reorder == 0);
+
+    /* Full range is kept for hardware decoders, and declared limited for the
+     * software decoder of Tizen 2.4; the coded pictures do not change. */
+    {
+        uint8_t full[160], *full_stream; size_t full_size = add_full_range(bare, bare_size, full), used; int software;
+        for (software = 0; software < 2; ++software) {
+            uint32_t sum; int reorder;
+            airtizen_software_video_set(software); assert(airtizen_software_video() == software);
+            used = airtizen_h264_sps_low_latency(full, full_size, twice, sizeof(twice)); assert(used);
+            full_stream = replace_sps(raw, size, twice, used, &stream_size);
+            assert(decode(full_stream, stream_size, &sum, &reorder) == 30 && sum == original_sum && reorder == 0);
+            assert(decoded_range == (software ? AVCOL_RANGE_MPEG : AVCOL_RANGE_JPEG));
+            free(full_stream);
+        }
+        airtizen_software_video_set(0);
+        assert(airtizen_software_video_fps("iPhone14,2") == 24 && airtizen_software_video_fps("iPad13,4") == 24);
+        assert(airtizen_software_video_fps("MacBookPro18,3") == 15 && airtizen_software_video_fps(NULL) == 15);
+    }
 
     /* avcC to Annex-B conversion applies the rewrite to the SPS only. */
     {

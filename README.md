@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/MrHumanRebel/airtizen/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/MrHumanRebel/airtizen?include_prereleases&label=release"></a>
-  <img alt="Platform" src="https://img.shields.io/badge/Samsung-Tizen%203.0%2B-1428A0">
+  <img alt="Platform" src="https://img.shields.io/badge/Samsung-Tizen%202.4%2B-1428A0">
   <a href="https://github.com/MrHumanRebel/airtizen/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/MrHumanRebel/airtizen/total?label=downloads&color=success"></a>
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-MIT%20%2B%20third--party-blue"></a>
   <a href="https://buymeacoffee.com/mrhumanrebel"><img alt="Buy me a coffee" src="https://img.shields.io/badge/Buy%20me%20a%20coffee-FFDD00?logo=buymeacoffee&logoColor=black"></a>
@@ -109,6 +109,7 @@ Reported by users in [Issues](https://github.com/MrHumanRebel/airtizen/issues) a
 | TV | Year, Tizen | Report |
 |---|---|---|
 | Samsung UE65MU6100 | 2017, 3.0 | Works (the developer's TV) |
+| Samsung UE55KU6100 | 2016, 2.4 | Music, photos, mirroring from iPhone and Mac at 1080p, decoded in software: see [Tizen 2.4](#tizen-24-2016-tvs). Tested with these changes on 2.5.3; this 3.x version is not tested on the TV yet |
 | Samsung QE49Q7CAM (Q7C) | 2017, 3.0 | Mirroring works, direct hardware decoding ([#27](https://github.com/MrHumanRebel/airtizen/pull/27)) |
 | Samsung UN43MU6100 | 2017, 3.0 | Music, mirroring from iPhone, iPad and Mac work ([#31](https://github.com/MrHumanRebel/airtizen/pull/31)) |
 | Samsung MU8500 (Series 8) | 2017, 3.0 | Works after installing with Apps2Samsung 3.0.0 ([#26](https://github.com/MrHumanRebel/airtizen/issues/26)) |
@@ -119,6 +120,18 @@ Reported by users in [Issues](https://github.com/MrHumanRebel/airtizen/issues) a
 | Samsung QA75Q8CAM (Q8C) | 2017, 3.0 | Receiver starts and is found in 2.2.29, newer versions not reported ([#20](https://github.com/MrHumanRebel/airtizen/issues/20)) |
 
 Other Tizen TVs with NaCl support (2017–2018 models) are likely to work. Please report yours in [Issues](https://github.com/MrHumanRebel/airtizen/issues), working or not, with the TV model and AirTizen version.
+
+### Tizen 2.4 (2016 TVs)
+
+These TVs have no hardware H.264 decoder for NaCl apps, so mirroring is decoded in software. On Tizen 2.x only, AirTizen therefore:
+
+- goes on when the TV refuses the multicast TTL (`mdns_ttl_failed_errno_22`);
+- allows the software decoder (hardware only fails with `code=-12`);
+- declares limited-range colour, because the decoder refuses the full range iPhones send (`code=-15`); the picture is a little more contrasty;
+- asks an iPhone or iPad for 24 fps and other senders for 15, and slows the connection down while frames wait, so the delay stays below about a second;
+- shows the video plugin full screen before the first picture, and restarts itself after a decoder error once the sender has left.
+
+Limits: 1080p at about 13–23 fps, depending on the picture; the first 2–3 seconds lag while the decoder starts. Other TVs use none of this.
 
 ## Installation
 
@@ -271,7 +284,7 @@ The default package is signed with the public AirTizen community author and the 
 
 ### How it works
 
-The WGT contains the TV UI (`app/`, ES5 for Tizen 3.0) and a statically linked ARM NaCl module (`receiver/receiver_arm.nexe`). The module runs the AirPlay/RAOP protocol, mDNS discovery and the ALAC/AAC decoders, and outputs PCM through PPAPI. Mirroring uses the PPAPI hardware H.264 decoder with GLES2 presentation; a TV-local HLS path is the fallback. The UI talks to the receiver over an authenticated loopback control API ([control channel](docs/CONTROL_CHANNEL.md)).
+The WGT contains the TV UI (`app/`, ES5 for Tizen 2.4 and 3.0) and a statically linked ARM NaCl module (`receiver/receiver_arm.nexe`). The module runs the AirPlay/RAOP protocol, mDNS discovery and the ALAC/AAC decoders, and outputs PCM through PPAPI. Mirroring uses the PPAPI hardware H.264 decoder with GLES2 presentation; a TV-local HLS path is the fallback. The UI talks to the receiver over an authenticated loopback control API ([control channel](docs/CONTROL_CHANNEL.md)).
 
 - `app/`: TV UI
 - `native/`: receiver, control API, mDNS, EQ and PPAPI audio/video hosts

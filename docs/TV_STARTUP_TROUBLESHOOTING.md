@@ -270,7 +270,10 @@ Two reproducible defects exist in the pinned Pepper47 UDP implementation:
 
 `prepare-nacl-udp.py` repairs a build copy of the verified SDK source;
 `build-nacl-io.sh` recompiles its UDP object and replaces that member in a
-separate static runtime archive. The downloaded SDK is not modified. The ARM
+separate static runtime archive. `prepare-nacl-tcp.py` does the same for the TCP
+object, so the receiver can choose the receive buffer of accepted connections
+(64 KB instead of 512 KB on Tizen 2.4; unchanged elsewhere). The downloaded SDK
+is not modified. The ARM
 receiver links this corrected archive and retains a versioned UDP compatibility
 symbol, required again by the independent package validator. The complete
 corrected runtime ships inside the WGT. Source archives include the original

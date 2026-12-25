@@ -69,6 +69,7 @@
     module.setAttribute('receiver-token', token);
     module.setAttribute('receiver-ip', network.ipAddress); module.setAttribute('receiver-id', receiverId);
     module.setAttribute('receiver-name', savedName());
+    if (global.AirTizenPlatform && global.AirTizenPlatform.softwareVideo) module.setAttribute('receiver-software-video', '1');
     state.phase = 'loading'; container.appendChild(module); document.body.appendChild(container);
   }
   function start() {

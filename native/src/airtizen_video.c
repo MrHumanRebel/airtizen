@@ -1,4 +1,5 @@
 #include "airtizen_video.h"
+#include "airtizen_h264.h"
 #include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
 #include <libavutil/dict.h>
@@ -12,6 +13,7 @@
 extern void airtizen_nacl_video_configure(const uint8_t *,size_t);
 extern void airtizen_nacl_video_frame(const uint8_t *,size_t);
 extern void airtizen_nacl_video_reset(void);
+extern void airtizen_nacl_video_wait(void);
 #endif
 #define PART_LIMIT (2U*1024U*1024U)
 #define TOTAL_LIMIT (24U*1024U*1024U)
@@ -185,7 +187,9 @@ static void raw_clear_locked(void) {
  * the fallback never waits for a new keyframe. */
 static int lazy_store_locked(const uint8_t *data,size_t size,uint64_t pts,int key) {
     uint8_t *copy;
-    if (!key && !lazy_started) return 0; /* as the muxer: nothing before the first keyframe */
+    /* As the muxer: nothing before the first keyframe. The software decoder takes
+     * such frames, and after a rotation the keyframe may never come. */
+    if (!key && !lazy_started) return airtizen_software_video() ? 2 : 0;
     /* The frames arrive in decoding order over TCP. A clock that went back (the
      * device slept and woke up) moves the time base; dropping the frames until
      * the old time was reached again left a still picture. */
@@ -228,7 +232,11 @@ int airtizen_video_frame(const uint8_t *data,size_t size,uint64_t pts) {
     if (result>0) airtizen_nacl_video_frame(data,size);
 #endif
 end:
-    pthread_mutex_unlock(&lock);return result<0?-1:result;
+    pthread_mutex_unlock(&lock);
+#ifdef __native_client__
+    if (result>0 && airtizen_software_video()) airtizen_nacl_video_wait();
+#endif
+    return result<0?-1:result;
 }
 void airtizen_video_snapshot(airtizen_video_state *out) { pthread_mutex_lock(&lock);*out=state;pthread_mutex_unlock(&lock); }
 size_t airtizen_video_copy(int init,uint64_t seq,uint8_t **data,unsigned *generation) {

@@ -43,6 +43,9 @@ static THREAD_RETVAL raop_rtp_mirror_thread(void *arg) {
             if(!rc)continue;
             client=accept(listener,NULL,NULL);
             if(client<0) { if(errno==EINTR)continue;break; }
+            /* What waits in the network is delay the decoder cannot see: seconds
+             * of it, when little moves on screen and frames are tiny. */
+            if(airtizen_software_video()) { int bytes=32768;setsockopt(client,SOL_SOCKET,SO_RCVBUF,(const void *)&bytes,sizeof(bytes)); }
         }
         if(airtizen_mirror_read(receiver,client,header,sizeof(header))<0) {
             /* The video TCP channel can end between clips while RTSP remains alive.
