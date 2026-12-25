@@ -68,12 +68,38 @@
   var module, container, timer, attachTimer, active = false, stopped = true, initialized = false;
   var attached = false, sharedActive = false, player = null, mode = 'direct-ppapi', last = {}, epoch = 0, fit = 'zoom';
   function log(message) { if (global.AirTizenBridge) global.AirTizenBridge.log(message); }
-  var shown = null, large = false;
+  var shown = null, large = false, esMode = false;
+  function setEsSurface(on) {
+    var root = document.documentElement, body = document.body;
+    if (!root || !body) return;
+    var cleanRoot = (' ' + root.className + ' ').replace(' es-video-active ', ' ').replace(/^\s+|\s+$/g, '');
+    var cleanBody = (' ' + body.className + ' ').replace(' es-video-active ', ' ').replace(/^\s+|\s+$/g, '');
+    root.className = on ? (cleanRoot ? cleanRoot + ' ' : '') + 'es-video-active' : cleanRoot;
+    body.className = on ? (cleanBody ? cleanBody + ' ' : '') + 'es-video-active' : cleanBody;
+  }
   /* The plugin grows to full screen once, for the first picture, and keeps that
    * size: resizing it resets its video view and can freeze the TV app. To hide
-   * it, it moves off the screen. */
+   * it, it moves off the screen. With Samsung ESPlayer, video renders on the
+   * hardware plane behind the page, so the embed stays at z-index 0 while the
+   * page turns transparent. */
   function size(full) {
-    if (!container || !module || shown === full) return;
+    if (!container || !module) return;
+    if (esMode) {
+      if (!large) {
+        large = true;
+        container.style.width = '1920px'; container.style.height = '1080px';
+        module.setAttribute('width', '1920'); module.setAttribute('height', '1080');
+      }
+      container.style.position = 'absolute'; container.style.top = '0'; container.style.left = '0';
+      container.style.zIndex = '0'; container.style.background = 'transparent';
+      if (shown === full) return;
+      shown = full;
+      setEsSurface(full);
+      return;
+    }
+    setEsSurface(false);
+    container.style.background = '';
+    if (shown === full) return;
     shown = full;
     if (full && !large) {
       large = true;
@@ -109,7 +135,7 @@
       module.removeEventListener('message', message);
       module.postMessage('airtizen-video-off');
     }
-    attached = false; active = false; size(false);
+    attached = false; active = false; esMode = false; shown = null; setEsSurface(false); size(false);
   }
   function useFallback(reason) {
     if (player || stopped) return;
@@ -158,9 +184,28 @@
     if (value.type !== 'airtizen-native-video') return;
     last = value;
     if (value.state !== 'playing' || value.frames === 1)
-      log('Video ' + value.state + ' code=' + value.code + ' decoded=' + value.decoded + ' pictures=' + value.pictures +
+      log('Video ' + (value.backend ? '[' + value.backend + '] ' : '') + value.state + ' code=' + value.code + ' decoded=' + value.decoded + ' pictures=' + value.pictures +
           ' shown=' + value.frames + ' queued=' + value.queuedFrames + ' ready=' + value.ready +
-          ' decoding=' + value.decoding + ' painting=' + value.painting);
+          ' decoding=' + value.decoding + ' painting=' + value.painting +
+          (value.width ? ' size=' + value.width + 'x' + value.height : '') +
+          (value.buffering != null ? ' buf=' + value.buffering + '%' : ''));
+    if (value.backend === 'esplayer') {
+      esMode = true;
+      if (value.state === 'es-error') {
+        esMode = false; active = false; shown = null; size(false);
+        log('ESPlayer failed (code=' + value.code + '); switching to software decoder');
+        return;
+      }
+      if (value.state === 'initializing') { size(false); return; }
+      if (value.state === 'playing') {
+        active = true; size(!sharedActive);
+        if (value.frames <= 1) log('Samsung ESPlayer hardware video playing');
+      } else if (value.state === 'idle' || value.state === 'ended') {
+        active = false; size(false);
+      }
+      return;
+    }
+    if (esMode) { esMode = false; shown = null; setEsSurface(false); }
     if (software) { softwareState(value); if (player) return; }
     if (value.state === 'playing') {
       active = true; size(!sharedActive);
@@ -208,6 +253,6 @@
     setFit: function (value) { if (value === fit) return; fit = value; if (module && attached) module.postMessage('airtizen-video-fit-' + value); },
     /* Fewer mirrored frames while the menu is open, so the TV can draw it. */
     menu: function (open) { if (module && attached) module.postMessage(open ? 'airtizen-video-pace-menu' : 'airtizen-video-pace-full'); },
-    debugSnapshot: function () { return {mode:mode, active:active, stopped:stopped, metrics:last, fallback:player ? player.debugSnapshot() : null}; }
+    debugSnapshot: function () { return {mode:esMode ? 'samsung-esplayer' : mode, active:active, stopped:stopped, metrics:last, fallback:player ? player.debugSnapshot() : null}; }
   };
 })(window);

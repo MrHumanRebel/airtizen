@@ -245,9 +245,10 @@
   NativeBridge.prototype.status = function(cb){
     var self = this;
     var now = new Date().getTime();
-    /* Pushed status is current while the receiver keeps its heartbeat. */
+    /* Pushed status is current while the receiver keeps its heartbeat, once
+     * the saved discovery profile has been checked/restored. */
     var pushed = self.pushAt && now - self.pushAt < 3500 && !self.wantLogs;
-    if (cb && self.cached && !self.fresh && (pushed || now - self.cachedAt < 150)) { self.cached.log = logging ? fullLog(self.remoteLogs) : ''; cb(self.cached); return; }
+    if (cb && self.cached && !self.fresh && self.discoveryRestoreAttempted && (pushed || now - self.cachedAt < 150)) { self.cached.log = logging ? fullLog(self.remoteLogs) : ''; cb(self.cached); return; }
     self.fresh = false;
     if (cb) self.statusWaiters.push(cb);
     if (self.statusRequestInFlight) return;
