@@ -1194,6 +1194,60 @@ class GUI(unittest.TestCase):
         self.ui.wait_for_timeout(500)
         self.assertAlmostEqual(self.ui.evaluate("1+new DOMMatrix(getComputedStyle(document.getElementById('progress-fill')).transform).m41/820"),frozen,places=4)
 
+    def direct_video(self, version):
+        """The page on a TV of this Tizen version, with a stand-in for the native module."""
+        with urllib.request.urlopen('http://127.0.0.1:45110/status') as response:
+            data=json.load(response)
+        data['status'].update(connected=False,device='iPhone',audio='idle',codec='AAC-ELD')
+        data['video']['mime']=''
+        self.page.route('http://127.0.0.1:45110/status*',lambda route:route.fulfill(status=200,content_type='application/json',headers={'Access-Control-Allow-Origin':'null'},body=json.dumps(data)))
+        self.page.add_init_script("window.tizen={systeminfo:{getCapability:function(){return '%s';}}};" % version)
+        self.page.set_content('<iframe name="tv" sandbox="allow-scripts" style="width:1920px;height:1080px;border:0" src="http://127.0.0.1:'+str(self.server.server_port)+'/index.html"></iframe>')
+        self.ui=self.page.frame(name='tv')
+        self.ui.get_by_role('heading',name='Receiver test mode').wait_for()
+        self.ui.evaluate("""() => { AirTizenVideo.stop();
+            const box=document.createElement('div'),embed=document.createElement('embed');box.id='receiver-module';box.style.width='1px';box.appendChild(embed);document.body.appendChild(box);
+            embed.postMessage=function(){};AirTizenEmbedded.phase='loaded';AirTizenVideo.start();
+            window.native=function(state,frames){embed.dispatchEvent(new MessageEvent('message',{data:JSON.stringify({type:'airtizen-native-video',state:state,frames:frames,code:0})}));}; }""")
+        return data
+
+    def test_now_playing_waits_for_the_first_picture(self):
+        data=self.direct_video('3.0'); now=self.ui.locator('#now'); module=self.ui.locator('#receiver-module')
+        self.assertFalse(self.ui.evaluate('AirTizenPlatform.softwareVideo'))
+        # Mirroring: home stays up until the picture; the plugin is untouched before it.
+        data['status']['connected']=True; data['video']['mime']='video/mp4'
+        expect(self.ui.locator('#connection-state')).to_have_text('Connected')
+        self.ui.evaluate("native('initializing',0);native('waiting',0)")
+        self.ui.wait_for_timeout(1000)
+        expect(now).to_be_hidden(); expect(module).to_have_css('width','1px')
+        self.ui.evaluate("native('playing',1)")
+        expect(module).to_have_css('width','1920px'); expect(now).to_be_hidden()
+        self.ui.evaluate("native('parked',1)")
+        expect(module).to_have_css('left','-1920px')
+        # Music comes up at once, also in the same session, and stays through a pause.
+        data['video']['mime']=''; data['status'].update(audio='playing',codec='ALAC')
+        expect(now).to_be_visible(timeout=2500)
+        data['status']['audio']='idle'; self.ui.wait_for_timeout(1500)
+        expect(now).to_be_visible()
+        # A sender that sends nothing gets it after five seconds.
+        data['status']['connected']=False; expect(now).to_be_hidden()
+        data['status']['connected']=True
+        self.ui.wait_for_timeout(3000); expect(now).to_be_hidden()
+        expect(now).to_be_visible(timeout=5000)
+
+    def test_tizen_2_4_shows_the_plugin_before_the_first_picture(self):
+        data=self.direct_video('2.4'); module=self.ui.locator('#receiver-module')
+        self.assertTrue(self.ui.evaluate('AirTizenPlatform.softwareVideo'))
+        data['status']['connected']=True; data['video']['mime']='video/mp4'
+        expect(self.ui.locator('#connection-state')).to_have_text('Connected')
+        self.ui.evaluate("native('initializing',0)")
+        expect(module).to_have_css('width','1920px')
+        self.ui.evaluate("native('error',0)")
+        # The restart waits until the sender has left.
+        self.ui.wait_for_timeout(1500); expect(module).to_have_count(1)
+        self.assertEqual(self.ui.evaluate('AirTizenVideo.debugSnapshot().mode'),'native-hls-fallback')
+        expect(self.ui.locator('#now')).to_be_visible()
+
     def playing_state(self, **audio):
         with urllib.request.urlopen('http://127.0.0.1:45110/status') as response:
             data=json.load(response)
