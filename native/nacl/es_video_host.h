@@ -186,32 +186,19 @@ class EsVideoHost : public pp::MediaEventsListener_Samsung,
       if (is_key) has_idr_ = true;
       if (has_idr_) {
         if (queue_.size() >= 300 || queued_bytes_ + avcc_len > 32U * 1024U * 1024U) {
-          size_t keep = 0;
-          bool found_idr = false;
-          if (is_key) {
-            keep = queue_.size();
-            found_idr = true;
-          } else {
+          size_t keep = queue_.size(), first = 0;
+          if (!is_key) {
             for (size_t i = queue_.size(); i-- > 1;) {
-              if (queue_[i].key) { keep = i; found_idr = true; break; }
+              if (queue_[i].key) { keep = i; break; }
             }
+            /* iOS does not repeat its keyframe, so waiting for the next one would
+             * freeze the picture. Keep an IDR the player has not had yet and go
+             * on: brief artefacts beat a freeze. */
+            if (keep == queue_.size() && queue_.front().key) first = 1;
           }
-          if (found_idr) {
-            for (size_t i = 0; i < keep; ++i) {
-              queued_bytes_ -= queue_.front().bytes.size();
-              queue_.pop_front();
-              ++dropped_;
-            }
-          } else {
-            /* Never silently drop the sole initial IDR and leave orphaned
-             * P-frames in the queue with has_idr_ == true. */
-            dropped_ += (uint32_t)queue_.size() + 1;
-            queue_.clear();
-            queued_bytes_ = 0;
-            has_idr_ = false;
-            pthread_mutex_unlock(&mutex_);
-            return;
-          }
+          for (size_t i = first; i < keep; ++i) queued_bytes_ -= queue_[i].bytes.size();
+          queue_.erase(queue_.begin() + first, queue_.begin() + keep);
+          dropped_ += (uint32_t)(keep - first);
         }
         try {
           Packet p;
@@ -501,9 +488,9 @@ class EsVideoHost : public pp::MediaEventsListener_Samsung,
     }
   }
 
-  void Fail(int code) {
-    bool can_rebuild = (ever_played_ && rebuilds_ < 3) ||
-                       (!ever_played_ && attached_ && code == PP_ERROR_TIMEDOUT && rebuilds_ < 2);
+  void Fail(int code, bool retry = true) {
+    bool can_rebuild = retry && ((ever_played_ && rebuilds_ < 3) ||
+                       (!ever_played_ && attached_ && code == PP_ERROR_TIMEDOUT && rebuilds_ < 2));
     if (can_rebuild && !avcc_.empty() && open_ && !closing_ && !shutting_down_) {
       ++rebuilds_;
       Message("es-rebuild", code);
@@ -930,7 +917,8 @@ class EsVideoHost : public pp::MediaEventsListener_Samsung,
     ++packets_;
     if (play_started_ && packets_ >= 60) {
       ever_played_ = true;
-      rebuilds_ = 0;
+      /* More than a rebuild can replay at once, so a lasting error still ends in software. */
+      if (packets_ >= 600) rebuilds_ = 0;
     }
     if (packets_ <= 3) Message("decoded");
     CheckPauseRefillDone();
@@ -964,6 +952,7 @@ class EsVideoHost : public pp::MediaEventsListener_Samsung,
     if (reset || !enabled) {
       pending_open_ = false;
       rebuild_delay_ = false;
+      rebuilds_ = 0;
       avcc_.clear();
       if (open_) ClosePlayer();
       else {
@@ -973,7 +962,7 @@ class EsVideoHost : public pp::MediaEventsListener_Samsung,
       return;
     }
     if (failed) {
-      Fail(PP_ERROR_BADARGUMENT);
+      Fail(PP_ERROR_BADARGUMENT, false); /* failed_ refuses all frames: a reopened player would stay empty */
       return;
     }
     if (configure) {
@@ -985,6 +974,7 @@ class EsVideoHost : public pp::MediaEventsListener_Samsung,
         width_ = new_w;
         height_ = new_h;
         rebuild_delay_ = false;
+        rebuilds_ = 0;
         if (open_ || closing_) {
           pending_open_ = true;
           ClosePlayer();

@@ -1280,8 +1280,12 @@ class GUI(unittest.TestCase):
         expect(self.ui.locator('#sidebar')).to_be_visible()
         self.ui.evaluate("native('idle',0,'esplayer')")
         self.assertFalse(shows())
+        # Reopening the hardware player keeps the picture on its plane.
+        self.ui.evaluate("native('playing',2,'esplayer');native('es-rebuild',2,'esplayer')")
+        self.assertTrue(shows()); self.assertEqual(self.ui.evaluate('AirTizenVideo.debugSnapshot().mode'),'samsung-esplayer')
         # A failure hands over to the software decoder, in front of the page.
-        self.ui.evaluate("native('playing',2,'esplayer');native('es-error',0,'esplayer')")
+        self.ui.evaluate("native('es-error',0,'esplayer')")
+        self.assertEqual(self.ui.evaluate('AirTizenVideo.debugSnapshot().esFallbackCode'),0)
         self.assertFalse(shows()); expect(module).to_have_css('left','-1920px')
         self.ui.evaluate("native('playing',1)")
         expect(module).to_have_css('left','0px'); expect(module).to_have_css('z-index','5')
