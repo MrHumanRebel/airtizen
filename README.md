@@ -39,98 +39,6 @@ Crypto donations are welcome too.
 
 Send each coin only on the network listed next to it.
 
-## Features
-
-- **AirPlay music** with lossless ALAC and AAC, a full-screen Now Playing view with artwork, an artwork-colored background, progress and codec info.
-- **Screen mirroring** from iPhone, iPad and Mac, decoded by the TV's hardware H.264 decoder. It recovers by itself from stalls, rotation, a sleeping sender screen and new streams. Pictures squarer than the TV (an iPad in landscape) can fill, stretch or keep their shape; the **Green** button switches while mirroring.
-- **Video and photo sharing:** AirPlay video from apps, including the YouTube app (HLS up to 1080p H.264), and photos.
-- **Five Now Playing styles** with music-reactive visualizers, plus Dark and Light appearance.
-- **Equalizer, graphic or parametric** (**Mode** in the Equalizer): a 32-band graphic EQ, 20 Hz–20 kHz, ±12 dB, with presets; or a parametric EQ with only the points you add, up to 32, each a peak, low or high shelf, low pass or high pass, 10 Hz–22 kHz, −24 to +12 dB, Q 0.1–20 (RBJ biquads, in order). Both are on the phone remote too. It processes in 64-bit floating point with dither and is bit-perfect when flat or off. Settings are saved on the TV.
-- **Audio engine:** loudness normalization (BS.1770) before the EQ that only turns loud tracks down, once per track, so dynamics stay intact; level match after the EQ (0 dB line level); a lookahead limiter at −1 dBFS against clipping; an optional volume boost (+6 or +10 dB, off by default).
-- **Dolby Digital and DTS output** (optional, **Audio output** menu): music goes to a decoder on the TV's optical or HDMI ARC output, for example a Logitech Z906, as a 2.1 or 4.1 AC-3 (448 kb/s) or DTS (1.4 Mb/s) bitstream, played by the TV's own media player, which passes it on. The stereo source is resampled to 48 kHz and upmixed (rear ambience from the stereo difference with an adjustable rear delay in ms or metres, bass below an adjustable crossover, 60–120 Hz in 10 Hz steps, default 120 Hz, Linkwitz-Riley with a slope of 12, 24 (default) or 48 dB per octave, only to the subwoofer and the rest only to the speakers). Time alignment for speakers at different distances: front and subwoofer delay 0–20 ms each, the rear delay counted from the fronts, in 1 ms, 0.1 ms or 0.1 m steps, and the rears' and the subwoofer's polarity can be inverted. **Speaker levels** for the front pair, the rear pair and the subwoofer, −12 to +6 dB in 0.5 dB steps, set the balance; the volume moves them all together. A **test signal** (pink noise, or a sine at 20 Hz–20 kHz, −20 dBFS RMS) plays on each speaker on its own or on any together, through the same alignment, to set level, distance and phase by ear or with a meter. **Align speakers** on the phone remote measures the delays and polarities with the phone's microphone and sets them. EQ and volume run before the encoder. Screen mirroring, video and photos stay PCM.
-- **Output meter** (optional, any style): peak and RMS level of what goes to the TV; red only at 0 dBFS.
-- **Govee light** (optional): a Govee light in the room shows the album's main colours while music plays, over Govee's LAN API. Off by default; when off, its code is not even loaded.
-- **WLED light** (optional): the same album colours on a WLED strip, found by mDNS and driven by WLED's realtime UDP protocol; WLED returns to its own effect two seconds after AirTizen stops. Off by default.
-- **DLNA / UPnP renderer**: Android and Windows can cast to AirTizen too: BubbleUPnP and other DLNA apps, or **Cast to Device** in Windows Explorer and Media Player. Videos and music are played by the TV's media player, as AirPlay video is; photos are not shown.
-- **Snapcast multiroom**: AirTizen joins a Snapcast server as a client and plays in sync with the other rooms, through the EQ and the Dolby Digital / DTS output like AirPlay music. Home Assistant's Snapcast integration (and Music Assistant) controls its volume, mute and group like any other room. FLAC and 16-bit PCM streams.
-- **AirTizen Remote**: scan the QR code on the TV with an iPhone or Android phone, or sign in on a computer's browser with the 6-digit code the TV shows, and control the equalizer, output, lighting, receiver and settings. Any number of phones and computers at once; only those that scanned or signed in get in. Off by default.
-- **AutoEq and REW import, backup:** the phone remote loads a headphone or room correction file into the parametric EQ, and saves every setting to a file for a reinstall.
-- **One sender at a time.** A new device takes over cleanly. Skipping tracks keeps the connection.
-- **Remote-first UI.** Arrows, OK and Back reach every control. A pointer or mouse works too.
-- **Light on old TVs.** Nothing is logged unless Developer mode is on. If the receiver crashes or stops responding, the app restarts itself.
-- **Reset:** Settings can reset every setting or delete all logs.
-- **One `.wgt` file.** The native receiver and codecs are bundled, so the TV needs nothing else installed.
-
-## Screenshots
-
-### Now Playing styles
-
-Seven styles, chosen in **Settings → Style**. The visualizers react to the music itself, measured before EQ and volume; Analog VU shows an amplifier with two needle meters, the cover rising out of the slot on top: output per channel (after EQ and volume), real VU ballistics (300 ms, slight overshoot), 0 = −14 dBFS RMS (AES-17), and each channel's held peak, red at −1 dBFS.
-
-**Lyrics** shows the song's time-synced lyrics beside a smaller cover: the sung line lights word by word, the next lines wait below, and a short gap shows as three dots. The lyrics come from [LRCLIB](https://lrclib.net), a free community database with no account or key; only in this style does the TV send it the song's artist, title, album and length. Only the current song's lyrics are held in memory, nothing is stored. Songs LRCLIB does not know keep the Elegant layout. Word timing is estimated across each line, since LRCLIB times lines, not words.
-
-| Elegant Android Auto (default) | Dual Colour |
-|---|---|
-| <img src="docs/screenshots/now-playing.jpg" alt="Elegant Android Auto style with wave progress" width="440"> | <img src="docs/screenshots/style-dual.jpg" alt="Dual Colour style with an artwork-coloured visualizer" width="440"> |
-| **Vinyl Expand** | **Modern Bars** |
-| <img src="docs/screenshots/style-expand.jpg" alt="Vinyl Expand style with the record out of its sleeve" width="440"> | <img src="docs/screenshots/style-bars.jpg" alt="Modern Bars style with a bar visualizer" width="440"> |
-| **Vinyl** | **Analog VU** |
-| <img src="docs/screenshots/style-vinyl.jpg" alt="Vinyl style with a ring visualizer around a spinning record" width="440"> | <img src="docs/screenshots/style-vu.jpg" alt="Analog VU style: the cover rising out of an amplifier with two needle meters" width="440"> |
-| **Lyrics** | |
-| <img src="docs/screenshots/style-lyrics.jpg" alt="Lyrics style: synced lyrics beside the cover, the sung line lit word by word" width="440"> | |
-
-### Home and menus
-
-Dark and Light appearance; the menu blurs the screen behind it.
-
-| Home (Dark) | Home (Light) |
-|---|---|
-| <img src="docs/screenshots/home.jpg" alt="Home screen, dark" width="440"> | <img src="docs/screenshots/home-light.jpg" alt="Home screen, light" width="440"> |
-| **Menu** | **Settings** |
-| <img src="docs/screenshots/menu.jpg" alt="Sidebar menu" width="440"> | <img src="docs/screenshots/settings.jpg" alt="Settings with style and appearance" width="440"> |
-| **Phone remote** | **Receiver** |
-| <img src="docs/screenshots/phone-remote.jpg" alt="Phone remote pairing: QR code and 6-digit sign-in code" width="440"> | <img src="docs/screenshots/receiver.jpg" alt="Receiver: AirPlay name, track change and iPad screen fit" width="440"> |
-| **Equalizer (graphic)** | **Equalizer (parametric)** |
-| <img src="docs/screenshots/equalizer.jpg" alt="32-band graphic equalizer" width="440"> | <img src="docs/screenshots/equalizer-parametric.jpg" alt="Parametric equalizer with three points" width="440"> |
-| **Audio output** | |
-| <img src="docs/screenshots/audio-output.jpg" alt="Audio output: Dolby Digital 4.1, speaker levels, time alignment and test signal" width="440"> | |
-
-## Compatibility
-
-| | |
-|---|---|
-| Senders | iPhone, iPad, Mac (AirPlay audio, screen mirroring, video, photos) |
-| Not supported | AirPlay 2 multiroom, DRM-protected video (for example streaming apps that block AirPlay), photo slideshows |
-
-### Tested TVs
-
-Reported by users in [Issues](https://github.com/MrHumanRebel/airtizen/issues) and [pull requests](https://github.com/MrHumanRebel/airtizen/pulls?q=is%3Apr). The last column is the newest report.
-
-| TV | Year, Tizen | Report |
-|---|---|---|
-| Samsung UE65MU6100 | 2017, 3.0 | Works (the developer's TV) |
-| Samsung UE55KU6100 | 2016, 2.4 | Music, photos, mirroring from iPhone and Mac at 1080p, decoded in software: see [Tizen 2.4](#tizen-24-2016-tvs). Mirroring tested with this 3.x version; music and photos with the same changes on 2.5.3 |
-| Samsung QE49Q7CAM (Q7C) | 2017, 3.0 | Mirroring works, direct hardware decoding ([#27](https://github.com/MrHumanRebel/airtizen/pull/27)) |
-| Samsung UN43MU6100 | 2017, 3.0 | Music, mirroring from iPhone, iPad and Mac work ([#31](https://github.com/MrHumanRebel/airtizen/pull/31)) |
-| Samsung MU8500 (Series 8) | 2017, 3.0 | Works after installing with Apps2Samsung 3.0.0 ([#26](https://github.com/MrHumanRebel/airtizen/issues/26)) |
-| Samsung UA43N5300 | 2018, 4.0 | Mirroring works with the start-up keyframe fix ([#29](https://github.com/MrHumanRebel/airtizen/pull/29)) |
-| Samsung UN55MU7000 | 2017, 3.0 | Mirroring froze after the first frames in 2.5.3; fixes in 2.5.4, not yet confirmed ([#30](https://github.com/MrHumanRebel/airtizen/issues/30)) |
-| Samsung UE55MU6170 | 2017, 3.0 | Same mirroring freeze in 2.5.3; fixes in 2.5.4, not yet confirmed ([#30](https://github.com/MrHumanRebel/airtizen/issues/30)) |
-| Samsung UE65MU6405 | 2017, 3.0 | Receiver starts and is found; mirroring failed in 2.2.31, newer versions not reported ([#22](https://github.com/MrHumanRebel/airtizen/issues/22)) |
-| Samsung QA75Q8CAM (Q8C) | 2017, 3.0 | Receiver starts and is found in 2.2.29, newer versions not reported ([#20](https://github.com/MrHumanRebel/airtizen/issues/20)) |
-
-Other Tizen TVs with NaCl support (2017–2018 models) are likely to work. Please report yours in [Issues](https://github.com/MrHumanRebel/airtizen/issues), working or not, with the TV model and AirTizen version.
-
-### Tizen 2.4 (2016 TVs)
-
-These TVs lack a hardware `PPB_VideoDecoder` for NaCl apps (hardware-only fails with `code=-12`), so on Tizen 2.x only AirTizen:
-
-- goes on when the TV refuses the multicast TTL (`mdns_ttl_failed_errno_22`);
-- decodes mirroring in hardware at 1080p / 30 fps through Samsung's `PPB_MediaPlayer_Samsung` + `PPB_ESDataSource_Samsung` (`1.0`) elementary-stream player, rendering behind the transparent page while menus and overlays remain visible on top;
-- automatically falls back to software `PPB_VideoDecoder` if the Samsung media player interface is unavailable or returns an error (rewriting full-range SPS to limited range to avoid `code=-15`, capping to 24/15 fps, throttling TCP receive buffers, and restarting once idle after a decoder error).
-
-Other TVs use none of this.
-
 ## Installation
 
 You need a computer on the same network as the TV.
@@ -222,6 +130,98 @@ AirTizen then appears under **Apps**. You can move it to the home bar.
 - **The receiver does not appear on the iPhone.** Keep AirTizen open on the TV, check that both devices use the same Wi-Fi, and reopen the AirPlay menu. See [startup troubleshooting](docs/TV_STARTUP_TROUBLESHOOTING.md).
 - **The TV menu still shows an old AirTizen icon after upgrading.** The TV caches app icons. Uninstall AirTizen, unplug the TV for 30 seconds, then install again.
 - **Developer Mode turned itself off.** Some firmware disables it after a while. Turn it on again; AirTizen stays installed.
+
+## Features
+
+- **AirPlay music** with lossless ALAC and AAC, a full-screen Now Playing view with artwork, an artwork-colored background, progress and codec info.
+- **Screen mirroring** from iPhone, iPad and Mac, decoded by the TV's hardware H.264 decoder. It recovers by itself from stalls, rotation, a sleeping sender screen and new streams. Pictures squarer than the TV (an iPad in landscape) can fill, stretch or keep their shape; the **Green** button switches while mirroring.
+- **Video and photo sharing:** AirPlay video from apps, including the YouTube app (HLS up to 1080p H.264), and photos.
+- **Five Now Playing styles** with music-reactive visualizers, plus Dark and Light appearance.
+- **Equalizer, graphic or parametric** (**Mode** in the Equalizer): a 32-band graphic EQ, 20 Hz–20 kHz, ±12 dB, with presets; or a parametric EQ with only the points you add, up to 32, each a peak, low or high shelf, low pass or high pass, 10 Hz–22 kHz, −24 to +12 dB, Q 0.1–20 (RBJ biquads, in order). Both are on the phone remote too. It processes in 64-bit floating point with dither and is bit-perfect when flat or off. Settings are saved on the TV.
+- **Audio engine:** loudness normalization (BS.1770) before the EQ that only turns loud tracks down, once per track, so dynamics stay intact; level match after the EQ (0 dB line level); a lookahead limiter at −1 dBFS against clipping; an optional volume boost (+6 or +10 dB, off by default).
+- **Dolby Digital and DTS output** (optional, **Audio output** menu): music goes to a decoder on the TV's optical or HDMI ARC output, for example a Logitech Z906, as a 2.1 or 4.1 AC-3 (448 kb/s) or DTS (1.4 Mb/s) bitstream, played by the TV's own media player, which passes it on. The stereo source is resampled to 48 kHz and upmixed (rear ambience from the stereo difference with an adjustable rear delay in ms or metres, bass below an adjustable crossover, 60–120 Hz in 10 Hz steps, default 120 Hz, Linkwitz-Riley with a slope of 12, 24 (default) or 48 dB per octave, only to the subwoofer and the rest only to the speakers). Time alignment for speakers at different distances: front and subwoofer delay 0–20 ms each, the rear delay counted from the fronts, in 1 ms, 0.1 ms or 0.1 m steps, and the rears' and the subwoofer's polarity can be inverted. **Speaker levels** for the front pair, the rear pair and the subwoofer, −12 to +6 dB in 0.5 dB steps, set the balance; the volume moves them all together. A **test signal** (pink noise, or a sine at 20 Hz–20 kHz, −20 dBFS RMS) plays on each speaker on its own or on any together, through the same alignment, to set level, distance and phase by ear or with a meter. **Align speakers** on the phone remote measures the delays and polarities with the phone's microphone and sets them. EQ and volume run before the encoder. Screen mirroring, video and photos stay PCM.
+- **Output meter** (optional, any style): peak and RMS level of what goes to the TV; red only at 0 dBFS.
+- **Govee light** (optional): a Govee light in the room shows the album's main colours while music plays, over Govee's LAN API. Off by default; when off, its code is not even loaded.
+- **WLED light** (optional): the same album colours on a WLED strip, found by mDNS and driven by WLED's realtime UDP protocol; WLED returns to its own effect two seconds after AirTizen stops. Off by default.
+- **DLNA / UPnP renderer**: Android and Windows can cast to AirTizen too: BubbleUPnP and other DLNA apps, or **Cast to Device** in Windows Explorer and Media Player. Videos and music are played by the TV's media player, as AirPlay video is; photos are not shown.
+- **Snapcast multiroom**: AirTizen joins a Snapcast server as a client and plays in sync with the other rooms, through the EQ and the Dolby Digital / DTS output like AirPlay music. Home Assistant's Snapcast integration (and Music Assistant) controls its volume, mute and group like any other room. FLAC and 16-bit PCM streams.
+- **AirTizen Remote**: scan the QR code on the TV with an iPhone or Android phone, or sign in on a computer's browser with the 6-digit code the TV shows, and control the equalizer, output, lighting, receiver and settings. Any number of phones and computers at once; only those that scanned or signed in get in. Off by default.
+- **AutoEq and REW import, backup:** the phone remote loads a headphone or room correction file into the parametric EQ, and saves every setting to a file for a reinstall.
+- **One sender at a time.** A new device takes over cleanly. Skipping tracks keeps the connection.
+- **Remote-first UI.** Arrows, OK and Back reach every control. A pointer or mouse works too.
+- **Light on old TVs.** Nothing is logged unless Developer mode is on. If the receiver crashes or stops responding, the app restarts itself.
+- **Reset:** Settings can reset every setting or delete all logs.
+- **One `.wgt` file.** The native receiver and codecs are bundled, so the TV needs nothing else installed.
+
+## Screenshots
+
+### Now Playing styles
+
+Seven styles, chosen in **Settings → Style**. The visualizers react to the music itself, measured before EQ and volume; Analog VU shows an amplifier with two needle meters, the cover rising out of the slot on top: output per channel (after EQ and volume), real VU ballistics (300 ms, slight overshoot), 0 = −14 dBFS RMS (AES-17), and each channel's held peak, red at −1 dBFS.
+
+**Lyrics** shows the song's time-synced lyrics beside a smaller cover: the sung line lights word by word, the next lines wait below, and a short gap shows as three dots. The lyrics come from [LRCLIB](https://lrclib.net), a free community database with no account or key; only in this style does the TV send it the song's artist, title, album and length. Only the current song's lyrics are held in memory, nothing is stored. Songs LRCLIB does not know keep the Elegant layout. Word timing is estimated across each line, since LRCLIB times lines, not words.
+
+| Elegant Android Auto (default) | Dual Colour |
+|---|---|
+| <img src="docs/screenshots/now-playing.jpg" alt="Elegant Android Auto style with wave progress" width="440"> | <img src="docs/screenshots/style-dual.jpg" alt="Dual Colour style with an artwork-coloured visualizer" width="440"> |
+| **Vinyl Expand** | **Modern Bars** |
+| <img src="docs/screenshots/style-expand.jpg" alt="Vinyl Expand style with the record out of its sleeve" width="440"> | <img src="docs/screenshots/style-bars.jpg" alt="Modern Bars style with a bar visualizer" width="440"> |
+| **Vinyl** | **Analog VU** |
+| <img src="docs/screenshots/style-vinyl.jpg" alt="Vinyl style with a ring visualizer around a spinning record" width="440"> | <img src="docs/screenshots/style-vu.jpg" alt="Analog VU style: the cover rising out of an amplifier with two needle meters" width="440"> |
+| **Lyrics** | |
+| <img src="docs/screenshots/style-lyrics.jpg" alt="Lyrics style: synced lyrics beside the cover, the sung line lit word by word" width="440"> | |
+
+### Home and menus
+
+Dark and Light appearance; the menu blurs the screen behind it.
+
+| Home (Dark) | Home (Light) |
+|---|---|
+| <img src="docs/screenshots/home.jpg" alt="Home screen, dark" width="440"> | <img src="docs/screenshots/home-light.jpg" alt="Home screen, light" width="440"> |
+| **Menu** | **Settings** |
+| <img src="docs/screenshots/menu.jpg" alt="Sidebar menu" width="440"> | <img src="docs/screenshots/settings.jpg" alt="Settings with style and appearance" width="440"> |
+| **Phone remote** | **Receiver** |
+| <img src="docs/screenshots/phone-remote.jpg" alt="Phone remote pairing: QR code and 6-digit sign-in code" width="440"> | <img src="docs/screenshots/receiver.jpg" alt="Receiver: AirPlay name, track change and iPad screen fit" width="440"> |
+| **Equalizer (graphic)** | **Equalizer (parametric)** |
+| <img src="docs/screenshots/equalizer.jpg" alt="32-band graphic equalizer" width="440"> | <img src="docs/screenshots/equalizer-parametric.jpg" alt="Parametric equalizer with three points" width="440"> |
+| **Audio output** | |
+| <img src="docs/screenshots/audio-output.jpg" alt="Audio output: Dolby Digital 4.1, speaker levels, time alignment and test signal" width="440"> | |
+
+## Compatibility
+
+| | |
+|---|---|
+| Senders | iPhone, iPad, Mac (AirPlay audio, screen mirroring, video, photos) |
+| Not supported | AirPlay 2 multiroom, DRM-protected video (for example streaming apps that block AirPlay), photo slideshows |
+
+### TVs
+
+AirTizen has run on these Samsung TVs:
+
+| TV | Year | Tizen |
+|---|---|---|
+| UE65MU6100 | 2017 | 3.0 |
+| UE55KU6100 | 2016 | 2.4 |
+| QE49Q7CAM (Q7C) | 2017 | 3.0 |
+| UN43MU6100 | 2017 | 3.0 |
+| MU8500 (Series 8) | 2017 | 3.0 |
+| UA43N5300 | 2018 | 4.0 |
+| UN55MU7000 | 2017 | 3.0 |
+| UE55MU6170 | 2017 | 3.0 |
+| UE65MU6405 | 2017 | 3.0 |
+| QA75Q8CAM (Q8C) | 2017 | 3.0 |
+
+Other 2016–2018 models are likely to work. Please report yours in [Issues](https://github.com/MrHumanRebel/airtizen/issues), with the TV model and AirTizen version.
+
+### Tizen 2.4 (2016 TVs)
+
+These TVs lack a hardware `PPB_VideoDecoder` for NaCl apps (hardware-only fails with `code=-12`), so on Tizen 2.x only AirTizen:
+
+- goes on when the TV refuses the multicast TTL (`mdns_ttl_failed_errno_22`);
+- decodes mirroring in hardware at 1080p / 30 fps through Samsung's `PPB_MediaPlayer_Samsung` + `PPB_ESDataSource_Samsung` (`1.0`) elementary-stream player, rendering behind the transparent page while menus and overlays remain visible on top;
+- automatically falls back to software `PPB_VideoDecoder` if the Samsung media player interface is unavailable or returns an error (rewriting full-range SPS to limited range to avoid `code=-15`, capping to 24/15 fps, throttling TCP receive buffers, and restarting once idle after a decoder error).
+
+Other TVs use none of this.
 
 ## Using AirTizen
 
