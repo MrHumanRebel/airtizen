@@ -175,6 +175,7 @@ jobs:
           # Only the package goes on the release page (GitHub shows each asset's
           # SHA-256); checksums and source bundles stay in the run's artifact.
           files=(release/AirTizen.wgt)
+          cat docs/RELEASE_NOTES.md docs/RELEASE_INSTALLER.md > notes.md
           if [ "$EVENT" = release ]; then
             # Attach to the release the user published; its tag, title and notes stay as they are.
             gh release upload "$RELEASE_TAG" "${files[@]}" --clobber
@@ -186,7 +187,7 @@ jobs:
               gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber
             else
               gh release create "$GITHUB_REF_NAME" "${files[@]}" --verify-tag \
-                --title "AirTizen $VERSION" --notes-file docs/RELEASE_NOTES.md
+                --title "AirTizen $VERSION" --notes-file notes.md
             fi
             exit 0
           fi
@@ -196,4 +197,17 @@ jobs:
           fi
           gh release create "v$VERSION" "${files[@]}" \
             --target "$COMMIT" --prerelease --title "AirTizen $VERSION (experimental)" \
-            --notes-file docs/RELEASE_NOTES.md
+            --notes-file notes.md
+      - name: Add the installer links to every release that lacks them
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          releases="repos/$GITHUB_REPOSITORY/releases"
+          ids="$(gh api --paginate "$releases" --jq '.[] | select((.body // "") | contains("AirTizen-Installer.exe") | not) | .id')"
+          for id in $ids; do
+            gh api "$releases/$id" --jq '.body // ""' > old.md
+            { tr -d '\r' < old.md | sed '/^Installation: see the README\.$/d'; cat docs/RELEASE_INSTALLER.md; } | cat -s > notes.md
+            # legacy: the newest version stays "Latest".
+            gh api -X PATCH "$releases/$id" -F body=@notes.md -f make_latest=legacy --silent
+          done
