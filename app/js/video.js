@@ -68,7 +68,7 @@
   var module, container, timer, attachTimer, active = false, stopped = true, initialized = false;
   var attached = false, sharedActive = false, player = null, mode = 'direct-ppapi', last = {}, epoch = 0, fit = 'zoom';
   function log(message) { if (global.AirTizenBridge) global.AirTizenBridge.log(message); }
-  var shown = null, large = false, esMode = false, esSurface = false;
+  var shown = null, large = false, esMode = false, esSurface = false, esFallbackCode = null;
   function setEsSurface(on) {
     var root = document.documentElement, body = document.body;
     if (on === esSurface || !root || !body) return;
@@ -195,12 +195,18 @@
     if (value.backend === 'esplayer') {
       esMode = true;
       if (value.state === 'es-error') {
+        esFallbackCode = value.code != null ? value.code : -1;
         leaveEs(); active = false; size(false);
         log('ESPlayer failed (code=' + value.code + '); switching to software decoder');
         return;
       }
+      if (value.state === 'es-rebuild') {
+        log('ESPlayer transient error (code=' + value.code + '); reopening hardware player');
+        return;
+      }
       if (value.state === 'initializing') { size(false); return; }
       if (value.state === 'playing') {
+        esFallbackCode = null;
         active = true; size(!sharedActive);
         if (value.frames <= 1) log('Samsung ESPlayer hardware video playing');
       } else if (value.state === 'idle' || value.state === 'ended') {
@@ -231,7 +237,7 @@
   global.AirTizenVideo = {
     start: function () {
       if (!stopped) return;
-      stopped = false; player = null; last = {}; epoch++;
+      stopped = false; player = null; last = {}; esFallbackCode = null; epoch++;
       if (!initialized) {
         if (global.AirTizenShare) global.AirTizenShare.start();
         if (global.AirTizenPhoto) global.AirTizenPhoto.start();
@@ -256,6 +262,6 @@
     setFit: function (value) { if (value === fit) return; fit = value; if (module && attached) module.postMessage('airtizen-video-fit-' + value); },
     /* Fewer mirrored frames while the menu is open, so the TV can draw it. */
     menu: function (open) { if (module && attached) module.postMessage(open ? 'airtizen-video-pace-menu' : 'airtizen-video-pace-full'); },
-    debugSnapshot: function () { return {mode:esMode ? 'samsung-esplayer' : mode, active:active, stopped:stopped, metrics:last, fallback:player ? player.debugSnapshot() : null}; }
+    debugSnapshot: function () { return {mode:esMode ? 'samsung-esplayer' : mode, active:active, stopped:stopped, metrics:last, esFallbackCode:esFallbackCode, fallback:player ? player.debugSnapshot() : null}; }
   };
 })(window);
