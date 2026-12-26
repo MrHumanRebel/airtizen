@@ -36,7 +36,8 @@ static int airtizen_airplay_http(http_request_t *request,http_response_t **respo
     if(!strcmp(method,"PUT") && !strcmp(url,"/photo")){
         const char *action=http_request_get_header(request,"X-Apple-AssetAction");
         int result=airtizen_photo_put(action,http_request_get_header(request,"X-Apple-AssetKey"),http_request_get_header(request,"X-Apple-Session-ID"),http_request_get_header(request,"X-Apple-Transition"),data,(size_t)length);
-        if(result==200 && (!action || strcmp(action,"cacheOnly"))){airtizen_playback_stop();airtizen_video_reset();}
+        /* Mirroring goes on behind the photo: a reset would lose its parameter sets, which the sender does not repeat. */
+        if(result==200 && (!action || strcmp(action,"cacheOnly")))airtizen_playback_stop();
         airtizen_http_reply(response,result,NULL,NULL,0);return 1;
     }
     if(!strcmp(method,"POST") && !strcmp(url,"/play")){

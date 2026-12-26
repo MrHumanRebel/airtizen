@@ -265,6 +265,17 @@ if(BUILD_TESTING AND NOT AIRTIZEN_BUILD_TIZEN_SERVICE AND NOT AIRTIZEN_BUILD_NAC
   target_compile_options(airtizen_h264_sps_test PRIVATE -UNDEBUG)
   target_compile_definitions(airtizen_h264_sps_test PRIVATE AIRTIZEN_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures")
   add_test(NAME h264_low_latency_sps COMMAND airtizen_h264_sps_test)
+  # The mirroring decoder host on a simulated PPAPI; its headers all stand for ppapi_sim.h.
+  set(SIM_DIR "${CMAKE_CURRENT_BINARY_DIR}/ppapi-sim")
+  foreach(header GLES2/gl2.h GLES2/gl2ext.h ppapi/c/ppb_opengles2.h ppapi/c/pp_errors.h ppapi/cpp/video_decoder.h ppapi/cpp/core.h
+      ppapi/cpp/graphics_3d.h ppapi/cpp/instance.h ppapi/cpp/module.h ppapi/cpp/var.h ppapi/utility/completion_callback_factory.h)
+    file(WRITE "${SIM_DIR}/${header}" "#include \"ppapi_sim.h\"\n")
+  endforeach()
+  add_executable(airtizen_video_host_test ../tests/test_video_host.cc)
+  target_include_directories(airtizen_video_host_test PRIVATE "${SIM_DIR}" ../tests/fixtures/ppapi nacl include)
+  target_link_libraries(airtizen_video_host_test PRIVATE Threads::Threads)
+  target_compile_options(airtizen_video_host_test PRIVATE -UNDEBUG -Wno-reorder)
+  add_test(NAME mirror_decoder_changes COMMAND airtizen_video_host_test)
   add_executable(airtizen_video_test ../tests/test_video.c)
   target_link_libraries(airtizen_video_test PRIVATE airtizen_runtime_lib PkgConfig::AIRTIZEN_AVCODEC)
   target_compile_options(airtizen_video_test PRIVATE -UNDEBUG)

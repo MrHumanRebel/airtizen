@@ -116,6 +116,14 @@ int main(int argc,char **argv) {
             airtizen_video_set_lazy(1);
             assert(airtizen_video_frame(packets[1].data,packets[1].size,1)==0); /* before a keyframe: skipped, as before */
             for(j=0;j<count;++j)assert(airtizen_video_frame(packets[j].data,packets[j].size,(uint64_t)j*33333)>0);
+            { /* New parameter sets while it runs (rotation, photos): goes on without a keyframe. A stop ends that. */
+                uint8_t other[1024];assert(config_size<sizeof(other));memcpy(other,config,config_size);other[config_size]=0x80;
+                assert(airtizen_video_configure(other,config_size+1)==0);
+                assert(airtizen_video_frame(packets[1].data,packets[1].size,1)>0);
+                airtizen_video_reset();assert(airtizen_video_configure(config,config_size)==0);
+                assert(airtizen_video_frame(packets[1].data,packets[1].size,1)==0);
+                for(j=0;j<count;++j)assert(airtizen_video_frame(packets[j].data,packets[j].size,(uint64_t)j*33333)>0);
+            }
             airtizen_video_snapshot(&state);assert(!state.available && state.latest==0);
             assert(airtizen_video_copy(0,1,&data,&generation)==0);
             airtizen_video_set_lazy(0);

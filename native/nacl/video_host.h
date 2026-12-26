@@ -27,7 +27,7 @@
 class VideoHost {
  struct Packet {std::vector<uint8_t> bytes;double received;};
  public:
- explicit VideoHost(pp::Instance *instance):instance_(instance),dispatch_(this),callbacks_(this),enabled_(false),closing_(false),posted_(false),configure_(false),reset_(false),failed_(false),ready_(false),decoding_(false),painting_(false),pending_(false),queued_bytes_(0),gl_(NULL),program_(0),target_(0),buffer_(0),scale_(-1),offset_(-1),next_id_(0),frames_(0),dropped_(0),last_ms_(0),sum_ms_(0),decoded_(0),pictures_(0),heartbeats_(0),rebuild_(false),switched_(true),replayable_(false),history_bytes_(0),switch_token_(0),switch_id_(0),rebuilds_(0),open_(false),draining_(false),drain_waits_(0),waiting_(false),pace_(0.01),painted_at_(0),fit_(FIT_ZOOM),decode_at_(0),paint_at_(0),picture_at_(0),picture_id_(0),park_token_(0),parked_(false) {
+ explicit VideoHost(pp::Instance *instance):instance_(instance),dispatch_(this),callbacks_(this),enabled_(false),closing_(false),posted_(false),configure_(false),reset_(false),failed_(false),ready_(false),decoding_(false),painting_(false),pending_(false),queued_bytes_(0),gl_(NULL),program_(0),target_(0),buffer_(0),scale_(-1),offset_(-1),next_id_(0),frames_(0),dropped_(0),last_ms_(0),sum_ms_(0),decoded_(0),pictures_(0),heartbeats_(0),rebuild_(false),switched_(true),replayable_(false),history_bytes_(0),switch_token_(0),switch_id_(0),rebuilds_(0),open_(false),draining_(false),drain_waits_(0),waiting_(false),pace_(0.01),painted_at_(0),fit_(FIT_ZOOM),decode_at_(0),paint_at_(0),picture_at_(0),picture_id_(0),park_token_(0),parked_(false),starting_(false),replayed_(false),need_key_(false) {
   pthread_mutex_init(&mutex_,NULL);memset(received_,0,sizeof(received_));
  }
  ~VideoHost(){Shutdown();pthread_mutex_destroy(&mutex_);}
@@ -45,7 +45,8 @@ class VideoHost {
  void Frame(const uint8_t *data,size_t size) {
   if(!data || !size || size>2U*1024U*1024U)return;
   pthread_mutex_lock(&mutex_);
-  if(enabled_&&!closing_&&!failed_&&!reset_) {
+  if(need_key_&&HasIdr(data,size))need_key_=false;
+  if(enabled_&&!closing_&&!failed_&&!reset_&&!need_key_) {
    /* iOS sends one keyframe at the start of a stream and does not repeat it,
     * so dropping compressed frames and waiting for the next keyframe froze
     * the picture for good after any short stall. The backlog is kept and
@@ -99,7 +100,7 @@ class VideoHost {
   for(size_t i=0;i+3<size;++i) if(!data[i]&&!data[i+1]&&data[i+2]==1&&(data[i+3]&31)==5)return true;
   return false;
  }
- void ClearLocked(){queue_.clear();queued_bytes_=0;history_.clear();history_bytes_=0;replayable_=false;}
+ void ClearLocked(){queue_.clear();queued_bytes_=0;history_.clear();history_bytes_=0;replayable_=false;need_key_=false;}
  /* Access units since the last keyframe, so a rebuilt decoder can start from
   * that keyframe: the sender does not repeat it. */
  void RememberLocked(const Packet &p) {
@@ -128,6 +129,10 @@ class VideoHost {
     if(!configure_) {
      config_=current_config_;configure_=true;
      if(replayable_){queue_=history_;queued_bytes_=history_bytes_;}
+     else if(!airtizen_software_video()){
+      /* Without its keyframe the stream only makes a new decoder fail again. */
+      queue_.clear();queued_bytes_=0;need_key_=true;
+     }
     }
     rebuild_=true;posted=true;PostLocked();
    }catch(const std::bad_alloc&){posted=false;}
@@ -166,7 +171,7 @@ class VideoHost {
   callbacks_.CancelAll();draining_=false;drain_waits_=0;waiting_=false;parked_=false;++park_token_;
   if(!open_)return;
   Message("closing");
-  open_=false;ready_=false;decoding_=false;painting_=false;pending_=false;
+  open_=false;ready_=false;starting_=false;decoding_=false;painting_=false;pending_=false;
   decoder_=pp::VideoDecoder();instance_->BindGraphics(pp::Graphics3D());graphics_=pp::Graphics3D();program_=target_=buffer_=0;
   Message("closed");
  }
@@ -190,8 +195,11 @@ class VideoHost {
   if(configure&&parked_&&!rebuild) {
    /* A new session soon after a stop: go on with the same decoder. */
    wait=Drain();
-   if(!wait){parked_=false;++park_token_;draining_=false;drain_waits_=0;ready_=true;frames_=0;sum_ms_=0;}
+   if(!wait){parked_=false;++park_token_;draining_=false;drain_waits_=0;ready_=!starting_;frames_=0;sum_ms_=0;current_config_.clear(); /* so that Watch checks it */}
   }
+  /* Changes in quick succession while the decoder still starts: it takes the
+   * newest parameter sets first (config_), so it need not be replaced. */
+  if(configure&&starting_&&!rebuild&&!reset&&enabled&&pp::Module::Get()->core()->GetTimeTicks()-picture_at_<3){current_config_=config;return;}
   if(wait||((reset||!enabled||(configure&&(rebuild||!ready_)))&&Drain())) {
    /* Try again shortly with the same request, unless a newer one came in. */
    pthread_mutex_lock(&mutex_);
@@ -205,10 +213,11 @@ class VideoHost {
    * resolution change, e.g. opening photos): the running decoder takes them
    * in-band. Tearing it down each time made the TV create hardware decoders
    * faster than it frees them, and mirroring froze. If the decoder fails or
-   * shows no picture of the new stream within 1 s, it is rebuilt. */
+   * shows no picture of the new stream (see Watch), it is rebuilt. Each change
+   * may be repaired anew: photos bring many, with few frames in between. */
   if(configure && ready_ && !rebuild){
    if(config!=current_config_){
-    current_config_.swap(config);switched_=false;switch_id_=next_id_+1;
+    current_config_.swap(config);switched_=replayed_=false;switch_id_=next_id_+1;rebuilds_=0;picture_at_=pp::Module::Get()->core()->GetTimeTicks();picture_id_=next_id_;
     pp::Module::Get()->core()->CallOnMainThread(1000,callbacks_.NewCallback(&VideoHost::Watch,++switch_token_));
    }
    configure=false;
@@ -225,7 +234,7 @@ class VideoHost {
    static const float vertices[]={-1,-1,-1,1,1,-1,1,1, 0,1,0,0,1,1,1,0};
    PP_Resource c=graphics_.pp_resource();gl_->GenBuffers(c,1,&buffer_);gl_->BindBuffer(c,GL_ARRAY_BUFFER,buffer_);gl_->BufferData(c,GL_ARRAY_BUFFER,sizeof(vertices),vertices,GL_STATIC_DRAW);
    decoder_=pp::VideoDecoder(instance_);if(decoder_.is_null()){Error(PP_ERROR_NOINTERFACE);return;}
-   decoder_.Initialize(graphics_,PP_VIDEOPROFILE_H264HIGH,airtizen_software_video()?PP_HARDWAREACCELERATION_WITHFALLBACK:PP_HARDWAREACCELERATION_ONLY,0,callbacks_.NewCallback(&VideoHost::Initialized));
+   decoder_.Initialize(graphics_,PP_VIDEOPROFILE_H264HIGH,airtizen_software_video()?PP_HARDWAREACCELERATION_WITHFALLBACK:PP_HARDWAREACCELERATION_ONLY,0,callbacks_.NewCallback(&VideoHost::Initialized));starting_=true;
    Message("initializing");
    pp::Module::Get()->core()->CallOnMainThread(2000,callbacks_.NewCallback(&VideoHost::Heartbeat));return;
   }
@@ -241,7 +250,7 @@ class VideoHost {
   decoder_.Decode(id,(uint32_t)packet.bytes.size(),&packet.bytes[0],callbacks_.NewCallback(&VideoHost::Decoded));
  }
  void Initialized(int32_t result) {
-  if(result!=PP_OK){Error(result);return;}ready_=true;Message("decoder-ready");
+  starting_=false;if(result!=PP_OK){Error(result);return;}ready_=true;Message("decoder-ready");
   decoder_.GetPicture(callbacks_.NewCallbackWithOutput(&VideoHost::Picture));Pump();
  }
  void Decoded(int32_t result) {decoding_=false;if(result==PP_ERROR_ABORTED||draining_)return;if(result!=PP_OK){Error(result);return;}if(++decoded_<=3)Message("decoded");Pump();}
@@ -259,7 +268,18 @@ class VideoHost {
  }
  void Watch(int32_t result,uint32_t token) {
   if(result==PP_ERROR_ABORTED||token!=switch_token_||!ready_||switched_)return;
-  Rebuild(0);
+  /* No picture of the new stream after 1 s. Its keyframe may still be on the
+   * way: wait. A still photo is one frame, which a decoder may hold back until
+   * the next: send it the stream again. Only then replace the decoder. */
+  bool replayable;
+  pthread_mutex_lock(&mutex_);replayable=replayable_;
+  if(replayable&&!replayed_) try {
+   queue_=history_;queued_bytes_=history_bytes_;config_=current_config_;PostLocked();
+  }catch(const std::bad_alloc&){}
+  pthread_mutex_unlock(&mutex_);
+  if(replayable&&replayed_){Rebuild(0);return;}
+  if(replayable){replayed_=true;Message("replay");}
+  pp::Module::Get()->core()->CallOnMainThread(1000,callbacks_.NewCallback(&VideoHost::Watch,token));
  }
  /* Diagnostics while no frame has been shown: which stage is stuck. */
  void Heartbeat(int32_t result) {
@@ -319,7 +339,7 @@ class VideoHost {
  void PaintLater(int32_t result){waiting_=false;if(result!=PP_ERROR_ABORTED)PaintNext();}
  pp::Instance *instance_;pp::CompletionCallbackFactory<VideoHost> dispatch_,callbacks_;
  pthread_mutex_t mutex_;bool enabled_,closing_,posted_,configure_,reset_,failed_,ready_,decoding_,painting_,pending_;size_t queued_bytes_;
- std::deque<Packet> queue_,history_;std::vector<uint8_t> config_,current_config_;bool rebuild_,switched_,replayable_;size_t history_bytes_;uint32_t switch_token_,switch_id_;int rebuilds_;bool open_,draining_;int drain_waits_;bool waiting_;double pace_,painted_at_;Fit fit_;double decode_at_,paint_at_,picture_at_;uint32_t picture_id_,park_token_;bool parked_;pp::Graphics3D graphics_;pp::VideoDecoder decoder_;
+ std::deque<Packet> queue_,history_;std::vector<uint8_t> config_,current_config_;bool rebuild_,switched_,replayable_;size_t history_bytes_;uint32_t switch_token_,switch_id_;int rebuilds_;bool open_,draining_;int drain_waits_;bool waiting_;double pace_,painted_at_;Fit fit_;double decode_at_,paint_at_,picture_at_;uint32_t picture_id_,park_token_;bool parked_,starting_,replayed_,need_key_;pp::Graphics3D graphics_;pp::VideoDecoder decoder_;
  const PPB_OpenGLES2 *gl_;GLuint program_,target_,buffer_;GLint scale_,offset_;uint32_t next_id_,frames_,dropped_;double received_[128],last_ms_,sum_ms_;uint32_t decoded_,pictures_,heartbeats_;
  PP_VideoPicture current_picture_,next_picture_;
 };

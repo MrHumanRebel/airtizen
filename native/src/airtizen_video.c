@@ -76,7 +76,7 @@ void airtizen_video_reset(void) {
 #endif
 }
 int airtizen_video_configure(const uint8_t *data,size_t size) {
-    unsigned generation;size_t i;
+    unsigned generation;size_t i;int running;
     if (!data || size<8 || size>65536 || !nalu_type(data,size,7) || !nalu_type(data,size,8)) return -1;
     pthread_mutex_lock(&lock);
     if (lazy && lazy_started && config && config_size==size && !memcmp(config,data,size)) {
@@ -84,7 +84,10 @@ int airtizen_video_configure(const uint8_t *data,size_t size) {
          * sender may go on without a new keyframe, so keep the decoder going. */
         pthread_mutex_unlock(&lock);return 0;
     }
-    generation=state.generation+1;clear_locked();state.generation=generation;
+    /* New parameter sets of a running stream (a photo opened, the phone turned):
+     * the keyframe may never come, and waiting for it left a still picture. */
+    running=lazy && lazy_started && config;
+    generation=state.generation+1;clear_locked();state.generation=generation;lazy_started=running;
     config=av_mallocz(size+AV_INPUT_BUFFER_PADDING_SIZE);
     if (!config) { pthread_mutex_unlock(&lock);return -1; }
     memcpy(config,data,size);config_size=size;
