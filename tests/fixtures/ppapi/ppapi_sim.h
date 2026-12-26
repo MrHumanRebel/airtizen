@@ -61,7 +61,7 @@ struct VideoDecoder {
  static void Deliver(const std::shared_ptr<State> &s){if(!s->wanted||s->ready.empty())return;std::function<void(int32_t,PP_VideoPicture)> f=s->wanted;s->wanted=nullptr;PP_VideoPicture p=s->ready.front();s->ready.erase(s->ready.begin());f(PP_OK,p);}
  int32_t Decode(uint32_t id,uint32_t size,const void *data,const CompletionCallback &f){
   bool picture=false;int result=sim.decode(static_cast<const uint8_t *>(data),size,&picture);std::shared_ptr<State> s=state;
-  sim.at(0.002,[f,result]{f(result);});
+  if(result!=PP_OK_COMPLETIONPENDING)sim.at(0.002,[f,result]{f(result);}); /* else: no answer, ever */
   if(result==PP_OK&&picture)sim.at(0.01,[s,id]{PP_VideoPicture p={id,1,GL_TEXTURE_2D,{1920,1088},{{0,0},{1920,1080}}};s->ready.push_back(p);Deliver(s);});
   return PP_OK_COMPLETIONPENDING;
  }

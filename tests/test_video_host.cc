@@ -69,5 +69,28 @@ int main(){
   VideoHost h(&instance);h.Enable(true);configure(h,1);frames(h,90,true);h.Reset();sim.run(5);assert(count("idle")>=1);
   configure(h,1);frames(h,30,true);assert(sim.decoders==2);assert(alive(h));
  }
- puts("PASS: photo changes, quick changes, late keyframe, stops and failures");
+ /* One photo watched for long, then a swipe to the next without new parameter
+  * sets or a keyframe, and a still picture again. The decoder stops working
+  * after a pause: it no longer answers (0), or gives no more pictures (1). The
+  * sender is silent meanwhile (pause 0), or repeats the picture (1). */
+ for(int kind=0;kind<4;++kind){
+  sim=Sim();int dead=0,seen=0;bool key=false;
+  sim.decode=[&](const uint8_t *d,size_t n,bool *p){
+   if(seen!=sim.decoders){seen=sim.decoders;key=false;}
+   if(sim.decoders==dead)return kind&1?(int)PP_OK:(int)PP_OK_COMPLETIONPENDING;
+   key=key||type(d)==5;int r=normal(d,n,p);if(!key&&*p){*p=false;--shown;}return r;};
+  VideoHost h(&instance);h.Enable(true);configure(h,1);frames(h,90,true);
+  for(int photo=0;photo<(kind&2?3:8);++photo){
+   if(kind&2)frames(h,900,false);else sim.run(60);
+   dead=sim.decoders;frames(h,20,false);int before=shown;sim.run(kind&2?12:4);
+   if(shown<before+1){printf("kind %d, photo %d: the picture stays frozen\n",kind,photo);assert(!"frozen");break;}
+  }
+  assert(alive(h));
+ }
+ {/* A healthy decoder is left alone after long views, also when many frames come at once. */
+  sim=Sim();sim.decode=normal;VideoHost h(&instance);h.Enable(true);configure(h,1);frames(h,90,true);
+  for(int photo=0;photo<5;++photo){sim.run(60);for(int i=0;i<60;++i){uint8_t d[]={0,0,0,1,0x41,9};h.Frame(d,sizeof(d));}sim.run(3);}
+  assert(sim.decoders==1);assert(!count("rebuild"));assert(alive(h));
+ }
+ puts("PASS: photo changes, quick changes, late keyframe, long views, stops and failures");
 }
