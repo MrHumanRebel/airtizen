@@ -1,4 +1,4 @@
-AirTizen 3.1.1
+AirTizen 3.1.2
 
-- AirTizen Installer for Windows, macOS and Linux: finds your TV and installs or updates AirTizen without Tizen Studio.
-- Tizen 2.4: smoother screen mirroring. The hardware player refills when it runs low and reopens after an error instead of dropping to software decoding. Thanks to numbereleven-a.
+- Screen mirroring keeps going while you browse photos: changes between portrait and landscape, and leaving Photos, no longer end it.
+- Quick changes no longer restart the TV's video decoder each time.
