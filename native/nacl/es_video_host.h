@@ -63,11 +63,18 @@ class EsVideoHost : public pp::MediaEventsListener_Samsung,
         open_(false),
         closing_(false),
         pending_open_(false),
+        rebuild_delay_(false),
         notify_fallback_(false),
+        ever_played_(false),
         fallback_code_(0),
+        rebuilds_(0),
+        pause_attempts_(0),
         attached_(false),
         play_started_(false),
         buffering_(false),
+        paused_refill_(false),
+        pause_confirmed_(false),
+        pause_supported_(true),
         need_(true),
         append_pending_(false),
         appending_(false),
@@ -89,12 +96,20 @@ class EsVideoHost : public pp::MediaEventsListener_Samsung,
         prime_count_(0),
         heartbeats_(0),
         buffering_pct_(0),
+        motion_streak_(0),
+        pause_gen_(0),
         last_wall_(0),
         last_pts_(0),
         last_src_s_(0),
         pending_pts_(0),
         pending_src_s_(0),
         pending_wall_(0),
+        pending_src_dt_(0),
+        pending_wall_dt_(0),
+        last_refill_(0),
+        pause_start_(0),
+        pause_base_pts_(0),
+        pause_target_s_(0.80),
         submitted_(0),
         position_(0),
         pos_wall_(0),
@@ -170,17 +185,32 @@ class EsVideoHost : public pp::MediaEventsListener_Samsung,
     if (enabled_ && !shutting_down_ && !failed_ && !reset_) {
       if (is_key) has_idr_ = true;
       if (has_idr_) {
-        if (queue_.size() >= 120 || queued_bytes_ + avcc_len > 16U * 1024U * 1024U) {
-          size_t keep = queue_.size();
-          if (!is_key) {
+        if (queue_.size() >= 300 || queued_bytes_ + avcc_len > 32U * 1024U * 1024U) {
+          size_t keep = 0;
+          bool found_idr = false;
+          if (is_key) {
+            keep = queue_.size();
+            found_idr = true;
+          } else {
             for (size_t i = queue_.size(); i-- > 1;) {
-              if (queue_[i].key) { keep = i; break; }
+              if (queue_[i].key) { keep = i; found_idr = true; break; }
             }
           }
-          for (size_t i = 0; i < keep; ++i) {
-            queued_bytes_ -= queue_.front().bytes.size();
-            queue_.pop_front();
-            ++dropped_;
+          if (found_idr) {
+            for (size_t i = 0; i < keep; ++i) {
+              queued_bytes_ -= queue_.front().bytes.size();
+              queue_.pop_front();
+              ++dropped_;
+            }
+          } else {
+            /* Never silently drop the sole initial IDR and leave orphaned
+             * P-frames in the queue with has_idr_ == true. */
+            dropped_ += (uint32_t)queue_.size() + 1;
+            queue_.clear();
+            queued_bytes_ = 0;
+            has_idr_ = false;
+            pthread_mutex_unlock(&mutex_);
+            return;
           }
         }
         try {
@@ -237,11 +267,13 @@ class EsVideoHost : public pp::MediaEventsListener_Samsung,
   /* pp::ElementaryStreamListener_Samsung */
   virtual void OnNeedData(int32_t) {
     need_ = true;
+    CheckPauseRefillDone();
     AppendNext();
   }
   virtual void OnEnoughData() { need_ = false; }
   virtual void OnSeekData(PP_TimeTicks) {
     need_ = true;
+    CheckPauseRefillDone();
     AppendNext();
   }
 
@@ -255,6 +287,7 @@ class EsVideoHost : public pp::MediaEventsListener_Samsung,
     last_ms_ = (submitted_ - position_) * 1000.0;
     sum_ms_ += last_ms_;
     ++ms_samples_;
+    if (last_ms_ >= 280.0 && !paused_refill_) pause_attempts_ = 0;
     if (play_started_ && (last_report_wall_ == 0.0 || now - last_report_wall_ >= 0.95)) {
       last_report_wall_ = now;
       Message("playing");
@@ -308,7 +341,7 @@ class EsVideoHost : public pp::MediaEventsListener_Samsung,
       raw_bytes_ = 0;
     }
     if (raw_history_.empty() && !key) return;
-    if (raw_history_.size() >= 60 || raw_bytes_ + size > 4U * 1024U * 1024U) {
+    if (raw_history_.size() >= 180 || raw_bytes_ + size > 12U * 1024U * 1024U) {
       raw_history_.clear();
       raw_bytes_ = 0;
       return;
@@ -354,6 +387,8 @@ class EsVideoHost : public pp::MediaEventsListener_Samsung,
     attached_ = false;
     play_started_ = false;
     buffering_ = false;
+    paused_refill_ = false;
+    pause_confirmed_ = false;
     need_ = true;
     append_pending_ = false;
     appending_ = false;
@@ -362,6 +397,11 @@ class EsVideoHost : public pp::MediaEventsListener_Samsung,
     prime_count_ = 0;
     heartbeats_ = 0;
     buffering_pct_ = 0;
+    motion_streak_ = 0;
+    last_refill_ = 0;
+    pause_start_ = 0;
+    pause_base_pts_ = 0;
+    pause_attempts_ = 0;
     pending_packet_.bytes.clear();
     last_idr_.clear();
   }
@@ -372,41 +412,116 @@ class EsVideoHost : public pp::MediaEventsListener_Samsung,
       ReleasePlayer();
       return;
     }
+    int32_t stop_timeout_ms = play_started_ ? 2500 : 1200;
     closing_ = true;
     attached_ = false;
     append_pending_ = false;
+    paused_refill_ = false;
+    pause_confirmed_ = false;
     callbacks_.CancelAll();
     pp::CompletionCallback cb = callbacks_.NewCallback(&EsVideoHost::Closed);
     cb.MayForce(player_.Stop(cb));
     if (closing_) {
-      pp::Module::Get()->core()->CallOnMainThread(2500, callbacks_.NewCallback(&EsVideoHost::Closed));
+      pp::Module::Get()->core()->CallOnMainThread(stop_timeout_ms, callbacks_.NewCallback(&EsVideoHost::Closed));
     }
+  }
+
+  void OpenPlayerCb(int32_t result) {
+    if (result == PP_ERROR_ABORTED || shutting_down_ || open_ || closing_) return;
+    OpenPlayer();
   }
 
   void Closed(int32_t) {
     if (!closing_) return;
     bool reopen = pending_open_ && !shutting_down_;
+    bool delay = rebuild_delay_;
     bool do_fallback = notify_fallback_ && !shutting_down_;
     int code = fallback_code_;
     pending_open_ = false;
+    rebuild_delay_ = false;
     notify_fallback_ = false;
     ReleasePlayer();
     if (do_fallback) {
       if (fallback_) fallback_(fallback_ctx_, code);
     } else if (reopen) {
-      OpenPlayer();
+      if (delay) {
+        pp::Module::Get()->core()->CallOnMainThread(250, callbacks_.NewCallback(&EsVideoHost::OpenPlayerCb));
+      } else {
+        OpenPlayer();
+      }
     } else if (!shutting_down_) {
       Message("idle");
     }
   }
 
+  void SeedRebuildQueueLocked() {
+    for (size_t i = queue_.size(); i-- > 0;) {
+      if (queue_[i].key) {
+        for (size_t j = 0; j < i; ++j) {
+          queued_bytes_ -= queue_.front().bytes.size();
+          queue_.pop_front();
+        }
+        has_idr_ = true;
+        return;
+      }
+    }
+    std::deque<Packet> seeded;
+    size_t seeded_bytes = 0;
+    if (!raw_history_.empty()) {
+      for (size_t i = 0; i < raw_history_.size(); ++i) {
+        const std::vector<uint8_t> &raw = raw_history_[i];
+        std::vector<uint8_t> avcc(raw.size() + 256);
+        int is_key = 0;
+        size_t n = airtizen_h264_annexb_to_avcc(&raw[0], raw.size(), &avcc[0], avcc.size(), &is_key);
+        if (!n) continue;
+        avcc.resize(n);
+        Packet p;
+        p.bytes.swap(avcc);
+        p.src_pts_us = (uint64_t)i * 33333ULL;
+        p.key = is_key != 0;
+        seeded_bytes += p.bytes.size();
+        seeded.push_back(p);
+      }
+    } else if (!last_idr_.empty()) {
+      Packet p;
+      p.bytes = last_idr_;
+      p.src_pts_us = 0;
+      p.key = true;
+      seeded_bytes = p.bytes.size();
+      seeded.push_back(p);
+      for (size_t i = 0; i < queue_.size() && seeded.size() < 300; ++i) {
+        seeded_bytes += queue_[i].bytes.size();
+        seeded.push_back(queue_[i]);
+      }
+    }
+    if (!seeded.empty()) {
+      queue_.swap(seeded);
+      queued_bytes_ = seeded_bytes;
+      has_idr_ = true;
+    }
+  }
+
   void Fail(int code) {
+    bool can_rebuild = (ever_played_ && rebuilds_ < 3) ||
+                       (!ever_played_ && attached_ && code == PP_ERROR_TIMEDOUT && rebuilds_ < 2);
+    if (can_rebuild && !avcc_.empty() && open_ && !closing_ && !shutting_down_) {
+      ++rebuilds_;
+      Message("es-rebuild", code);
+      pthread_mutex_lock(&mutex_);
+      try { SeedRebuildQueueLocked(); } catch (const std::bad_alloc &) {}
+      pthread_mutex_unlock(&mutex_);
+      pending_open_ = true;
+      rebuild_delay_ = true;
+      ClosePlayer();
+      return;
+    }
     pthread_mutex_lock(&mutex_);
     failed_ = true;
     enabled_ = false;
     pthread_mutex_unlock(&mutex_);
     Message("es-error", code);
     pending_open_ = false;
+    rebuild_delay_ = false;
     if (open_ && !player_.is_null()) {
       notify_fallback_ = true;
       fallback_code_ = code;
@@ -421,6 +536,10 @@ class EsVideoHost : public pp::MediaEventsListener_Samsung,
     if (result != PP_ERROR_ABORTED) ApplyDisplayRect();
   }
 
+  void DisplayRectDone(int32_t) {
+    /* Layout calls during state transitions must not kill hardware decoding. */
+  }
+
   void ApplyDisplayRect() {
     if (!open_ || closing_ || player_.is_null() || width_ <= 0 || height_ <= 0) return;
     int w = 1920, h = 1080;
@@ -432,7 +551,7 @@ class EsVideoHost : public pp::MediaEventsListener_Samsung,
     if (w > 1920) w = 1920;
     if (h > 1080) h = 1080;
     PP_Rect rect = {{(1920 - w) / 2, (1080 - h) / 2}, {w, h}};
-    pp::CompletionCallback cb = callbacks_.NewCallback(&EsVideoHost::Operation);
+    pp::CompletionCallback cb = callbacks_.NewCallback(&EsVideoHost::DisplayRectDone);
     cb.MayForce(player_.SetDisplayRect(rect, cb));
   }
 
@@ -451,6 +570,8 @@ class EsVideoHost : public pp::MediaEventsListener_Samsung,
     attached_ = false;
     play_started_ = false;
     buffering_ = true;
+    paused_refill_ = false;
+    pause_confirmed_ = false;
     need_ = true;
     append_pending_ = false;
     has_pts_ = false;
@@ -460,9 +581,15 @@ class EsVideoHost : public pp::MediaEventsListener_Samsung,
     prime_count_ = 0;
     heartbeats_ = 0;
     buffering_pct_ = 0;
+    motion_streak_ = 0;
     last_wall_ = 0;
     last_pts_ = 0;
     last_src_s_ = 0;
+    last_refill_ = 0;
+    pause_start_ = 0;
+    pause_base_pts_ = 0;
+    pause_attempts_ = 0;
+    pause_target_s_ = 0.80;
     submitted_ = 0;
     position_ = 0;
     pos_wall_ = 0;
@@ -505,7 +632,7 @@ class EsVideoHost : public pp::MediaEventsListener_Samsung,
   }
 
   void TrimStartupQueueLocked() {
-    if (queue_.size() <= 12) return;
+    if (queue_.size() <= 16) return;
     size_t best_idr = 0;
     for (size_t i = queue_.size(); i-- > 1;) {
       if (queue_[i].key) {
@@ -529,6 +656,7 @@ class EsVideoHost : public pp::MediaEventsListener_Samsung,
     Message("decoder-ready");
     pp::Module::Get()->core()->CallOnMainThread(2000, callbacks_.NewCallback(&EsVideoHost::Heartbeat));
     pp::Module::Get()->core()->CallOnMainThread(120, callbacks_.NewCallback(&EsVideoHost::PrimeCheck));
+    CheckPauseRefillDone();
     AppendNext();
   }
 
@@ -537,17 +665,15 @@ class EsVideoHost : public pp::MediaEventsListener_Samsung,
     if (code != PP_OK) Fail(code);
   }
 
-  void Operation(int32_t code) {
-    if (code == PP_ERROR_ABORTED || closing_ || shutting_down_) return;
-    if (code != PP_OK) Fail(code);
-  }
-
   void Heartbeat(int32_t result) {
     if (result == PP_ERROR_ABORTED || !open_ || closing_ || play_started_ || shutting_down_) return;
     Message("waiting");
-    if (packets_ > 0 && ++heartbeats_ >= 5) {
-      Fail(PP_ERROR_TIMEDOUT);
-      return;
+    if (packets_ > 0) {
+      ++heartbeats_;
+      if ((buffering_pct_ == 0 && submitted_ >= 2.0 && heartbeats_ >= 2) || heartbeats_ >= 5) {
+        Fail(PP_ERROR_TIMEDOUT);
+        return;
+      }
     }
     pp::Module::Get()->core()->CallOnMainThread(2000, callbacks_.NewCallback(&EsVideoHost::Heartbeat));
   }
@@ -575,29 +701,90 @@ class EsVideoHost : public pp::MediaEventsListener_Samsung,
     pp::Module::Get()->core()->CallOnMainThread(100, callbacks_.NewCallback(&EsVideoHost::PrimeCheck));
   }
 
+  void StartPauseRefill(double now) {
+    if (!open_ || closing_ || !play_started_ || buffering_ || paused_refill_ || !pause_supported_ || player_.is_null()) return;
+    paused_refill_ = true;
+    pause_confirmed_ = false;
+    pause_start_ = now;
+    pause_base_pts_ = submitted_;
+    pause_target_s_ = pause_attempts_ == 0 ? 0.80 : 1.20;
+    if (pause_attempts_ < 2) ++pause_attempts_;
+    uint32_t gen = ++pause_gen_;
+    pp::CompletionCallback cb = callbacks_.NewCallback(&EsVideoHost::PauseDone);
+    cb.MayForce(player_.Pause(cb));
+    int32_t timeout_ms = (int32_t)(pause_target_s_ * 1000.0) + 450;
+    pp::Module::Get()->core()->CallOnMainThread(timeout_ms,
+        callbacks_.NewCallback(&EsVideoHost::ResumeRefillTimeout, gen));
+  }
+
+  void PauseDone(int32_t code) {
+    if (code == PP_ERROR_ABORTED || closing_ || shutting_down_) return;
+    if (code != PP_OK) {
+      pause_supported_ = false;
+      paused_refill_ = false;
+      pause_confirmed_ = false;
+      last_refill_ = pp::Module::Get()->core()->GetTimeTicks();
+      return;
+    }
+    if (!paused_refill_) return;
+    pause_confirmed_ = true;
+    pause_start_ = pp::Module::Get()->core()->GetTimeTicks();
+    pause_base_pts_ = submitted_;
+  }
+
+  void ResumeRefillTimeout(int32_t result, uint32_t gen) {
+    if (result == PP_ERROR_ABORTED || gen != pause_gen_) return;
+    ResumeRefill();
+  }
+
+  void ResumeRefill() {
+    if (!paused_refill_ || !open_ || closing_ || shutting_down_) return;
+    paused_refill_ = false;
+    pause_confirmed_ = false;
+    last_refill_ = pp::Module::Get()->core()->GetTimeTicks();
+    pos_wall_ = last_refill_;
+    pp::CompletionCallback cb = callbacks_.NewCallback(&EsVideoHost::ResumeDone);
+    cb.MayForce(player_.Play(cb));
+    AppendNext();
+  }
+
+  void ResumeDone(int32_t code) {
+    if (code == PP_ERROR_ABORTED || closing_ || shutting_down_) return;
+    if (code != PP_OK) Fail(code);
+  }
+
+  void CheckPauseRefillDone() {
+    if (!paused_refill_ || !pause_confirmed_) return;
+    double now = pp::Module::Get()->core()->GetTimeTicks();
+    size_t qsize = 0;
+    pthread_mutex_lock(&mutex_);
+    qsize = queue_.size();
+    pthread_mutex_unlock(&mutex_);
+    size_t target_q = pause_target_s_ > 1.0 ? 36U : 24U;
+    if ((submitted_ - pause_base_pts_ >= pause_target_s_) ||
+        qsize >= target_q ||
+        (now - pause_start_ >= pause_target_s_ + 0.35)) {
+      ResumeRefill();
+    }
+  }
+
   void ContinueAppend(int32_t result) {
     if (result != PP_ERROR_ABORTED) AppendNext();
   }
 
   void SubmitPacket(Packet &pkt, bool is_primer, size_t remaining_after) {
     static const double kDefaultDur = 1.0 / 30.0;
-    static const double kTargetLead = 0.40;
-    static const double kMinLead = 0.25;
-    static const double kEmergencyLead = 0.08;
-    static const double kMaxLead = 0.60;
+    static const double kLowLead = 0.22;
+    static const double kMaxLead = 0.70;
+    static const double kRefillCooldown = 3.0;
     static const double kCatchupStep = 0.008;
 
     double now = pp::Module::Get()->core()->GetTimeTicks();
     double src_s = (double)pkt.src_pts_us * 1e-6;
     double pts = 0.0;
     double dur = kDefaultDur;
-
-    double est_pos = position_;
-    bool pos_fresh = play_started_ && has_pos_ && !buffering_ && (now - pos_wall_ < 1.5);
-    if (pos_fresh) {
-      est_pos = position_ + std::max(0.0, now - pos_wall_);
-      if (est_pos > submitted_) est_pos = submitted_;
-    }
+    double src_dt = 0.0;
+    double wall_dt = last_wall_ > 0.0 ? (now - last_wall_) : 0.0;
 
     if (!has_pts_) {
       pts = 0.0;
@@ -605,33 +792,37 @@ class EsVideoHost : public pp::MediaEventsListener_Samsung,
     } else if (is_primer) {
       pts = last_pts_ + kDefaultDur;
       dur = kDefaultDur;
-    } else if (!has_pos_ && remaining_after >= 10) {
-      /* Drain startup backlog accumulated during OpenPlayer without adding 2 s lag. */
+    } else if (!has_pos_ && remaining_after >= 12) {
+      /* Drain startup backlog accumulated during OpenPlayer while keeping the
+       * latest ~12 frames (~400 ms) at natural sender cadence. */
       pts = last_pts_ + kCatchupStep;
       dur = kCatchupStep;
     } else {
-      double src_dt = src_s - last_src_s_;
+      src_dt = src_s - last_src_s_;
       if (src_dt <= 0.0 || src_dt > 0.25) {
-        /* Pause, static screen, or new clip: keep playback contiguous if
-         * rebuffering, otherwise restore the target jitter cushion. */
+        /* Pause, static photo, or clip change: keep timestamps contiguous so
+         * static images render immediately and video wakes ESPlayer cleanly. */
         dur = kDefaultDur;
-        if (!buffering_ && pos_fresh) {
-          pts = std::max(last_pts_ + kDefaultDur, est_pos + kTargetLead);
-        } else {
-          pts = last_pts_ + kDefaultDur;
-        }
+        pts = std::max(last_pts_ + kDefaultDur, position_ + kDefaultDur);
       } else {
         double step = src_dt;
         dur = std::min(0.10, std::max(0.015, step));
-        pts = last_pts_ + step;
-        if (pos_fresh) {
+        pts = std::max(last_pts_ + step, position_ + step);
+        if (play_started_ && has_pos_ && !buffering_ && !paused_refill_ &&
+            remaining_after == 0 && (now - pos_wall_ < 1.5)) {
+          double est_pos = position_ + std::max(0.0, now - pos_wall_);
+          if (est_pos > submitted_) est_pos = submitted_;
           double lead = pts - est_pos;
-          if (lead < kEmergencyLead) {
-            pts = std::max(last_pts_ + dur, est_pos + kTargetLead);
-          } else if (lead < kMinLead) {
-            pts += 0.002;
-            dur += 0.002;
-          } else if (lead > kMaxLead && remaining_after == 0) {
+          if (lead < kLowLead && last_ms_ < 200.0 && motion_streak_ >= 6 &&
+              wall_dt > 0.0 && wall_dt <= 0.09 && pause_supported_ &&
+              (now - last_refill_ >= kRefillCooldown)) {
+            /* Samsung Tizen 2.4 video-only ESPlayer snaps its clock across PTS
+             * gaps when starved (~100-145 ms) and keeps advancing its clock if
+             * frames are held while playing. Briefly Pause() ESPlayer so its
+             * internal clock stops while ~800-1200 ms of contiguous frames fill
+             * the hardware buffer, then Play() smoothly without PTS jumps. */
+            StartPauseRefill(now);
+          } else if (lead > kMaxLead && (now - last_refill_ >= kRefillCooldown)) {
             double trimmed = std::max(last_pts_ + 0.015, pts - 0.002);
             dur = std::max(0.015, trimmed - last_pts_);
             pts = trimmed;
@@ -647,6 +838,8 @@ class EsVideoHost : public pp::MediaEventsListener_Samsung,
     pending_pts_ = pts;
     pending_src_s_ = src_s;
     pending_wall_ = now;
+    pending_src_dt_ = src_dt;
+    pending_wall_dt_ = wall_dt;
     pending_is_primer_ = is_primer;
     append_pending_ = true;
 
@@ -667,7 +860,7 @@ class EsVideoHost : public pp::MediaEventsListener_Samsung,
   void AppendNext() {
     if (!open_ || closing_ || !attached_ || !stream_.get() || appending_) return;
     appending_ = true;
-    for (int burst = 0; burst < 16 && open_ && !closing_ && attached_ && need_ && !append_pending_; ++burst) {
+    for (int burst = 0; burst < 24 && open_ && !closing_ && attached_ && need_ && !append_pending_; ++burst) {
       Packet next;
       size_t remaining = 0;
       pthread_mutex_lock(&mutex_);
@@ -718,13 +911,29 @@ class EsVideoHost : public pp::MediaEventsListener_Samsung,
       Fail(code);
       return;
     }
+    bool had_pts = has_pts_;
     has_pts_ = true;
     last_pts_ = pending_pts_;
-    if (!pending_is_primer_) last_src_s_ = pending_src_s_;
+    if (!pending_is_primer_) {
+      last_src_s_ = pending_src_s_;
+      if (had_pts && play_started_) {
+        if (pending_src_dt_ > 0.0 && pending_src_dt_ <= 0.10 &&
+            pending_wall_dt_ > 0.0 && pending_wall_dt_ <= 0.09) {
+          ++motion_streak_;
+        } else {
+          motion_streak_ = 0;
+        }
+      }
+    }
     last_wall_ = pending_wall_;
     submitted_ = pending_pts_;
     ++packets_;
+    if (play_started_ && packets_ >= 60) {
+      ever_played_ = true;
+      rebuilds_ = 0;
+    }
     if (packets_ <= 3) Message("decoded");
+    CheckPauseRefillDone();
     if (need_ && !appending_) AppendNext();
   }
 
@@ -754,9 +963,13 @@ class EsVideoHost : public pp::MediaEventsListener_Samsung,
 
     if (reset || !enabled) {
       pending_open_ = false;
+      rebuild_delay_ = false;
       avcc_.clear();
       if (open_) ClosePlayer();
-      else Message("idle");
+      else {
+        callbacks_.CancelAll();
+        Message("idle");
+      }
       return;
     }
     if (failed) {
@@ -771,15 +984,18 @@ class EsVideoHost : public pp::MediaEventsListener_Samsung,
         profile_ = new_profile;
         width_ = new_w;
         height_ = new_h;
+        rebuild_delay_ = false;
         if (open_ || closing_) {
           pending_open_ = true;
           ClosePlayer();
         } else {
+          callbacks_.CancelAll();
           OpenPlayer();
         }
         return;
       }
     }
+    CheckPauseRefillDone();
     AppendNext();
   }
 
@@ -789,9 +1005,9 @@ class EsVideoHost : public pp::MediaEventsListener_Samsung,
   pp::CompletionCallbackFactory<EsVideoHost> dispatch_, callbacks_;
   pthread_mutex_t mutex_;
   bool enabled_, shutting_down_, posted_, configure_, reset_, failed_;
-  bool open_, closing_, pending_open_, notify_fallback_;
-  int fallback_code_;
-  bool attached_, play_started_, buffering_, need_, append_pending_, appending_;
+  bool open_, closing_, pending_open_, rebuild_delay_, notify_fallback_, ever_played_;
+  int fallback_code_, rebuilds_, pause_attempts_;
+  bool attached_, play_started_, buffering_, paused_refill_, pause_confirmed_, pause_supported_, need_, append_pending_, appending_;
   bool has_pts_, has_pos_, has_idr_, pending_is_primer_;
   std::deque<Packet> queue_;
   size_t queued_bytes_;
@@ -805,8 +1021,9 @@ class EsVideoHost : public pp::MediaEventsListener_Samsung,
   pp::MediaPlayer_Samsung player_;
   std::unique_ptr<pp::ESDataSource_Samsung> source_;
   std::unique_ptr<pp::VideoElementaryStream_Samsung> stream_;
-  uint32_t packets_, dropped_, prime_count_, heartbeats_, buffering_pct_;
+  uint32_t packets_, dropped_, prime_count_, heartbeats_, buffering_pct_, motion_streak_, pause_gen_;
   double last_wall_, last_pts_, last_src_s_, pending_pts_, pending_src_s_, pending_wall_;
+  double pending_src_dt_, pending_wall_dt_, last_refill_, pause_start_, pause_base_pts_, pause_target_s_;
   double submitted_, position_, pos_wall_, last_report_wall_;
   double last_ms_, sum_ms_;
   uint32_t ms_samples_;

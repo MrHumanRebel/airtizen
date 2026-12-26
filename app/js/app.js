@@ -829,8 +829,15 @@
       if (codec !== 'pcm' && window.AirTizenAudioStream) details += '\nBitstream player: ' + window.AirTizenAudioStream.debugSnapshot().detail;
       if (window.AirTizenVideo && window.AirTizenVideo.debugSnapshot) {
         var presentation = window.AirTizenVideo.debugSnapshot(), metrics = presentation.metrics || {};
-        details += '\nVideo: ' + presentation.mode + '   State: ' + (metrics.state || 'idle') + (metrics.code != null ? '   Code: ' + metrics.code : '');
-        if (metrics.frames != null) details += '\nPresented: ' + metrics.frames + '   Queued: ' + metrics.queuedFrames + '   Dropped pictures: ' + metrics.droppedPictures + '\nTV presentation average: ' + metrics.averageMs + ' ms   Last: ' + metrics.lastMs + ' ms (excludes sender/network/panel)';
+        details += '\nVideo: ' + presentation.mode + '   State: ' + (metrics.state || 'idle') + (metrics.code != null ? '   Code: ' + metrics.code : '') +
+          (presentation.mode !== 'samsung-esplayer' && presentation.esFallbackCode != null ? '   ESPlayer fallback: code ' + presentation.esFallbackCode : '');
+        if (metrics.frames != null) {
+          if (presentation.mode === 'samsung-esplayer') {
+            details += '\nAppended: ' + metrics.frames + '   Queued: ' + metrics.queuedFrames + '   Dropped: ' + metrics.droppedPictures + '\nESPlayer buffer average: ' + metrics.averageMs + ' ms   Last: ' + metrics.lastMs + ' ms';
+          } else {
+            details += '\nPresented: ' + metrics.frames + '   Queued: ' + metrics.queuedFrames + '   Dropped pictures: ' + metrics.droppedPictures + '\nTV presentation average: ' + metrics.averageMs + ' ms   Last: ' + metrics.lastMs + ' ms (excludes sender/network/panel)';
+          }
+        }
       }
       text('runtime-details', details);
       var logText = res.log || (developer ? 'No recent log entries.' : 'Logging is off. Turn on Developer mode to record logs.'), logEl = $('full-log');
