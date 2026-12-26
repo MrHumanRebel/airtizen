@@ -1,4 +1,4 @@
-AirTizen 3.1.2
+AirTizen 3.1.3
 
-- Screen mirroring keeps going while you browse photos: changes between portrait and landscape, and leaving Photos, no longer end it.
-- Quick changes no longer restart the TV's video decoder each time.
+- Screen mirroring recovers by itself when the TV's video decoder stops after a long still picture, for example a photo you look at for minutes before you swipe on or leave Photos.
+- After such a recovery the newest picture is shown at once, not the ones before it.
