@@ -23,6 +23,7 @@ struct Sim {
  double now;uint64_t order;std::map<std::pair<double,uint64_t>,std::function<void()> > tasks;std::vector<std::string> states;
  int decoders;double start_delay;
  std::function<int(const uint8_t *,size_t,bool *)> decode; /* result; *picture: one comes out */
+ std::function<int()> start; /* result of starting a decoder; PENDING: no answer, ever */
  Sim():now(1),order(0),decoders(0),start_delay(0.05){}
  void at(double delay,std::function<void()> f){tasks[std::make_pair(now+delay,order++)]=f;}
  void run(double seconds){double until=now+seconds;while(!tasks.empty()&&tasks.begin()->first.first<=until){std::function<void()> f=tasks.begin()->second;now=tasks.begin()->first.first;tasks.erase(tasks.begin());f();}now=until;}
@@ -57,7 +58,7 @@ struct VideoDecoder {
  std::shared_ptr<State> state;
  VideoDecoder(){}explicit VideoDecoder(Instance *):state(new State){++sim.decoders;}
  bool is_null() const {return !state;}
- int32_t Initialize(const Graphics3D &,int,int,uint32_t,const CompletionCallback &f){sim.at(sim.start_delay,[f]{f(0);});return PP_OK_COMPLETIONPENDING;}
+ int32_t Initialize(const Graphics3D &,int,int,uint32_t,const CompletionCallback &f){int result=sim.start?sim.start():(int)PP_OK;if(result!=PP_OK_COMPLETIONPENDING)sim.at(sim.start_delay,[f,result]{f(result);});return PP_OK_COMPLETIONPENDING;}
  static void Deliver(const std::shared_ptr<State> &s){if(!s->wanted||s->ready.empty())return;std::function<void(int32_t,PP_VideoPicture)> f=s->wanted;s->wanted=nullptr;PP_VideoPicture p=s->ready.front();s->ready.erase(s->ready.begin());f(PP_OK,p);}
  int32_t Decode(uint32_t id,uint32_t size,const void *data,const CompletionCallback &f){
   bool picture=false;int result=sim.decode(static_cast<const uint8_t *>(data),size,&picture);std::shared_ptr<State> s=state;

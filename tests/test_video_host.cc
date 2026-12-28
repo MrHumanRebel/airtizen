@@ -92,5 +92,35 @@ int main(){
   for(int photo=0;photo<5;++photo){sim.run(60);for(int i=0;i<60;++i){uint8_t d[]={0,0,0,1,0x41,9};h.Frame(d,sizeof(d));}sim.run(3);}
   assert(sim.decoders==1);assert(!count("rebuild"));assert(alive(h));
  }
+ {/* Long use with one keyframe, more than is kept, then a decoder that stops: the picture must move again. */
+  sim=Sim();int dead=0,seen=0;bool key=false;
+  sim.decode=[&](const uint8_t *d,size_t n,bool *p){
+   if(seen!=sim.decoders){seen=sim.decoders;key=false;}
+   if(sim.decoders==dead)return (int)PP_OK;
+   key=key||type(d)==5;int r=normal(d,n,p);if(!key&&*p){*p=false;--shown;}return r;};
+  VideoHost h(&instance);h.Enable(true);configure(h,1);frames(h,8000,true);
+  dead=sim.decoders;frames(h,60,false);sim.run(3);assert(sim.decoders==2);assert(alive(h));
+ }
+ {/* Leaving Photos: a short animation, then a still screen. Its first picture comes, the rest do not. */
+  sim=Sim();int after=-1,dead=0;
+  sim.decode=[&](const uint8_t *d,size_t n,bool *p){if(type(d)==5&&after==0)after=1;else if(after>0&&sim.decoders==dead)return (int)PP_OK;return normal(d,n,p);};
+  VideoHost h(&instance);h.Enable(true);configure(h,1);frames(h,90,true);
+  after=0;dead=sim.decoders;configure(h,2);frames(h,10,true);int before=shown;sim.run(4);
+  assert(shown>before);assert(sim.decoders==2);assert(alive(h));
+ }
+ {/* A decoder that always holds pictures back is healthy: still pictures must not replace it. */
+  sim=Sim();int fed=0;sim.decode=[&](const uint8_t *d,size_t,bool *p){*p=type(d)!=7&&++fed>4;shown+=*p;return (int)PP_OK;};
+  VideoHost h(&instance);h.Enable(true);configure(h,1);frames(h,90,true);
+  for(int i=0;i<10;++i){frames(h,10,false);sim.run(5);}
+  assert(sim.decoders==1);
+ }
+ /* The TV is still freeing the old decoder: the new one never starts (0), or fails for a second (1). */
+ for(int kind=0;kind<2;++kind){
+  sim=Sim();bool broken=false;double freed=0;
+  sim.decode=[&](const uint8_t *d,size_t n,bool *p){if(broken){broken=false;freed=sim.now+1;return (int)PP_ERROR_FAILED;}return normal(d,n,p);};
+  sim.start=[&]{return !freed||sim.now>freed?(int)PP_OK:kind?(int)PP_ERROR_FAILED:(int)PP_OK_COMPLETIONPENDING;};
+  VideoHost h(&instance);h.Enable(true);configure(h,1);frames(h,90,true);
+  broken=true;frames(h,20,false);sim.run(7);assert(!count("error"));assert(alive(h));
+ }
  puts("PASS: photo changes, quick changes, late keyframe, long views, stops and failures");
 }
