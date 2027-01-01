@@ -154,6 +154,21 @@
     text('fit-hud', 'iPad fit: ' + FIT_NAMES[value]); visible($('fit-hud'), true);
     clearTimeout(fitTimer); fitTimer = setTimeout(function () { visible($('fit-hud'), false); }, 1800);
   }
+  /* Mirroring: the picture can wait for a later sound, and another player can show it. */
+  var mirrorDelay = 0, mirrorPlayer = 'direct';
+  function setMirrorDelay(ms) {
+    mirrorDelay = ms >= 0 && ms <= 1000 ? Math.round(ms / 50) * 50 : 0;
+    try { localStorage.setItem('airtizen.mirror-delay', String(mirrorDelay)); } catch (ignore) {}
+    text('mirror-value', 'Picture delay: ' + mirrorDelay + ' ms');
+    $('mirror-down').disabled = mirrorDelay === 0; $('mirror-up').disabled = mirrorDelay === 1000;
+    if (window.AirTizenVideo && window.AirTizenVideo.setDelay) window.AirTizenVideo.setDelay(mirrorDelay);
+  }
+  function setMirrorPlayer(value) {
+    mirrorPlayer = value === 'compatible' ? value : 'direct';
+    try { localStorage.setItem('airtizen.mirror-player', mirrorPlayer); } catch (ignore) {}
+    text('mirror-player', 'Mirroring player: ' + (mirrorPlayer === 'direct' ? 'Direct' : 'Compatible'));
+    if (window.AirTizenVideo && window.AirTizenVideo.setCompatible) window.AirTizenVideo.setCompatible(mirrorPlayer === 'compatible');
+  }
   /* Destructive buttons act on the second OK within 4 s. */
   /* Audio codec: music as PCM (default) or as a Dolby Digital/DTS bitstream
    * for a decoder on the TV's optical/HDMI output. A bitstream through the TV
@@ -915,6 +930,10 @@
     else if (name === 'snapcast-save') snapcastSend();
     else if (name === 'mqtt') { mqttOn = !mqttOn; mqttSend(); }
     else if (name === 'mqtt-save') mqttSend();
+    else if (name === 'mirror-down') setMirrorDelay(mirrorDelay - 50);
+    else if (name === 'mirror-up') setMirrorDelay(mirrorDelay + 50);
+    else if (name === 'mirror-reset') setMirrorDelay(0);
+    else if (name === 'mirror-player') setMirrorPlayer(mirrorPlayer === 'direct' ? 'compatible' : 'direct');
     else if (name === 'fit') setFit(el.getAttribute('data-fit'));
     else if (name === 'codec') setCodec(el.getAttribute('data-codec'), channels, el);
     else if (name === 'channels') setCodec(codec, el.getAttribute('data-channels'));
@@ -1034,6 +1053,8 @@
     } catch (ignore10) {}
     try { var snap = /^([01])(?:,([\d.:]{7,21}))?$/.exec(localStorage.getItem('airtizen.snapcast') || ''); if (snap) { $('snapcast-host').value = snap[2] || ''; if (snap[1] === '1') { snapcastOn = true; snapcastSend(); } } } catch (ignore8) {}
     try { setFit(localStorage.getItem('airtizen.fit')); } catch (ignore5) { setFit('zoom'); }
+    try { setMirrorDelay(Number(localStorage.getItem('airtizen.mirror-delay'))); setMirrorPlayer(localStorage.getItem('airtizen.mirror-player')); } catch (ignore10) { setMirrorDelay(0); setMirrorPlayer('direct'); }
+    visible($('mirror-compatible'), !!(window.AirTizenVideo && window.AirTizenVideo.hasCompatible));
     try { var out = /^(ac3|dts)-([24]\.1)$/.exec(localStorage.getItem('airtizen.output') || ''); if (out) { codec = out[1]; channels = out[2]; } out = /^(\d{1,5}),(\d{2,3}),(ms|m|fine)(?:,(\d{1,5}),(\d{1,5}),([01]),([01])(?:,(-?\d{1,3}),(-?\d{1,3}),(-?\d{1,3})(?:,(12|24|48))?)?)?$/.exec(localStorage.getItem('airtizen.output-tuning') || ''); if (out) { rearDelay = Math.min(40000, Number(out[1])); setCrossover(Number(out[2])); delayUnit = out[3]; if (out[4]) { frontDelay = Math.min(20000, Number(out[4])); subDelay = Math.min(20000, Number(out[5])); rearInvert = out[6] === '1'; subInvert = out[7] === '1'; } if (out[8]) levels = { front: clampLevel(Number(out[8])), rear: clampLevel(Number(out[9])), sub: clampLevel(Number(out[10])) }; slope = out[11] || '24'; } } catch (ignore7) {}
     renderCodec();
     try { setStyle(localStorage.getItem('airtizen.style') || 'elegant'); setTheme(localStorage.getItem('airtizen.theme')); setMeter(localStorage.getItem('airtizen.meter') === '1'); } catch (ignore4) { setStyle('elegant'); setTheme('dark'); setMeter(false); }

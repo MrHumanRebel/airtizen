@@ -1291,6 +1291,42 @@ class GUI(unittest.TestCase):
         expect(module).to_have_css('left','0px'); expect(module).to_have_css('z-index','5')
         self.assertEqual(self.ui.evaluate('AirTizenVideo.debugSnapshot().mode'),'direct-ppapi')
 
+    def test_mirroring_delay_and_compatible_player(self):
+        data=self.direct_video('3.0'); data['video']['available']=False
+        self.ui.evaluate("window.sent=[];document.querySelector('#receiver-module embed').postMessage=function(v){sent.push(v);}")
+        self.open_panel('#nav-receiver')
+        expect(self.ui.locator('#mirror-down')).to_be_disabled()
+        for _ in range(3): self.ui.locator('#mirror-up').click()
+        self.ui.locator('#mirror-down').click()
+        expect(self.ui.locator('#mirror-value')).to_have_text('Picture delay: 100 ms')
+        self.assertEqual(self.ui.evaluate("sent.filter(function(v){return /delay/.test(v);})"),['airtizen-video-delay-'+n for n in ('50','100','150','100')])
+        # The other player, and back: the delay is sent again with the direct one.
+        self.ui.locator('#mirror-player').click()
+        expect(self.ui.locator('#mirror-player')).to_have_text('Mirroring player: Compatible')
+        self.assertEqual(self.ui.evaluate('[AirTizenVideo.debugSnapshot().mode,sent[sent.length-1]]'),['native-hls-fallback','airtizen-video-off'])
+        # A photo stays on screen until the next stream can be opened.
+        self.page.route('**/video/live.m3u8*',lambda route:None) # loads for ever: Chrome has no such player
+        generation=lambda: self.ui.evaluate('AirTizenVideo.debugSnapshot().fallback.generation')
+        active=lambda: self.ui.evaluate('AirTizenVideo.isActive()')
+        data['status']['connected']=True; data['video'].update(available=True,generation=5,latest=20)
+        for _ in range(40):
+            if generation()==5: break
+            self.ui.wait_for_timeout(50)
+        self.ui.evaluate("document.getElementById('mirror-video').dispatchEvent(new Event('playing'))")
+        self.assertTrue(active())
+        data['video'].update(available=False,latest=0); self.ui.wait_for_timeout(700)
+        self.assertTrue(active()); expect(self.ui.locator('#video-overlay')).to_be_visible()
+        data['video'].update(available=True,generation=7,latest=3); self.ui.wait_for_timeout(700)
+        self.assertEqual([active(),generation()],[True,5])
+        data['video']['latest']=15; self.ui.wait_for_timeout(700)
+        self.assertEqual([active(),generation()],[True,7])
+        # The sender left: nothing is held.
+        data['status']['connected']=False; data['video']['available']=False; self.ui.wait_for_timeout(700)
+        self.assertEqual([active(),generation()],[False,-1])
+        self.ui.evaluate('sent.length=0'); self.ui.locator('#mirror-player').click()
+        self.assertEqual(self.ui.evaluate("sent.filter(function(v){return /delay|on$/.test(v);})"),['airtizen-video-delay-100','airtizen-video-on'])
+        self.ui.locator('#mirror-value').click(); expect(self.ui.locator('#mirror-value')).to_have_text('Picture delay: 0 ms')
+
     def test_tizen_2_4_shows_the_plugin_before_the_first_picture(self):
         data=self.direct_video('2.4'); module=self.ui.locator('#receiver-module')
         self.assertTrue(self.ui.evaluate('AirTizenPlatform.softwareVideo'))

@@ -27,7 +27,7 @@
    * key of the TV's certificate and the MQTT password (the file is plain text),
    * the last log and the probed Dolby/DTS type. */
   var FLAG = /^[01]$/, WORD = /^[a-z-]{1,20}$/, LIGHT = /^[01],(100|60|30),[0-7]$/;
-  var SETTINGS = { eq: null, mqtt: null, receiverName: null, style: WORD, theme: WORD, fit: WORD, transition: WORD, 'discovery-profile': WORD,
+  var SETTINGS = { eq: null, mqtt: null, receiverName: null, style: WORD, theme: WORD, fit: WORD, 'mirror-player': WORD, 'mirror-delay': /^\d{1,4}$/, transition: WORD, 'discovery-profile': WORD,
     meter: FLAG, burnin: FLAG, updates: FLAG, developer: FLAG, dlna: FLAG, lights: LIGHT, wled: LIGHT,
     snapcast: /^[01](,[\d.:]{7,21})?$/, output: /^(pcm|(ac3|dts)-[24]\.1)$/, 'output-tuning': /^\d{1,5},\d{2,3},(ms|m|fine)(,-?\d{1,5}){0,8}$/ };
   var reply = null, replyTimer = null;

@@ -1,15 +1,23 @@
 /* Legacy Tizen 3.0: use the native HLS decoder instead of the broken MSE path. */
 (function (global) {
   'use strict';
-  var video, overlay, timer, epoch = 0, generation = -1, active = false, stopped = true;
+  var video, overlay, timer, epoch = 0, generation = -1, active = false, stopped = true, held = 0;
   var initialized = false, updateShared, lastError = '', base = 'http://127.0.0.1:45110';
   function log(message) { if (global.AirTizenBridge) global.AirTizenBridge.log(message); }
   function schedule(ms) { clearTimeout(timer); if (!stopped) timer = setTimeout(poll, ms); }
   function dispose(reason) {
-    epoch++; generation = -1; active = false;
+    epoch++; generation = -1; active = false; held = 0;
     if (video) { video.pause(); video.removeAttribute('src'); video.load(); }
     if (overlay) overlay.className = 'hidden';
     if (reason) log('HLS reset: ' + reason);
+  }
+  /* Between two photos the sender ends one stream and starts the next: the last
+   * picture stays until then, or for 5 s when none comes. */
+  function hold(ending) {
+    var now = new Date().getTime();
+    if (!active) { dispose('stream ended'); return; }
+    if (!held) { held = now; video.pause(); log('HLS picture held'); }
+    if (!ending) held = now; else if (now - held > 5000) dispose('stream ended');
   }
   function poll() {
     var xhr = new XMLHttpRequest(), token = epoch;
@@ -22,11 +30,14 @@
       try { result = JSON.parse(xhr.responseText); } catch (ignore) { schedule(300); return; }
       if (updateShared(result)) { if (generation !== -1) dispose('shared media'); schedule(200); return; }
       state = result.video;
-      if (!state || !state.available) { if (generation !== -1) dispose('stream ended'); schedule(200); return; }
+      if (!state || !state.available) {
+        if (generation !== -1) { if (result.status && result.status.connected) hold(true); else dispose('stream ended'); }
+        schedule(200); return;
+      }
       if (state.generation !== generation) {
-        if (generation !== -1) dispose('generation changed');
+        if (generation !== -1) hold(false);
         if (state.latest >= 15) {
-          generation = state.generation;
+          generation = state.generation; held = 0;
           video.src = global.AirTizenControl ? global.AirTizenControl.url(base + '/video/live.m3u8') : base + '/video/live.m3u8';
           video.load();
           var playing = video.play(); if (playing && playing.catch) playing.catch(function () {});
@@ -48,7 +59,7 @@
           if (!stopped && generation !== -1) { active = true; overlay.className = ''; log('HLS playing time=' + video.currentTime); }
         });
         video.addEventListener('error', function () {
-          if (!stopped && generation !== -1) {
+          if (!stopped && generation !== -1 && !held) {
             lastError = 'HLS decoder error code=' + (video.error ? video.error.code : 0);
             log(lastError); dispose(); schedule(1000);
           }
@@ -66,7 +77,7 @@
 (function (global) {
   'use strict';
   var module, container, timer, attachTimer, active = false, stopped = true, initialized = false;
-  var attached = false, sharedActive = false, player = null, mode = 'direct-ppapi', last = {}, epoch = 0, fit = 'zoom';
+  var attached = false, sharedActive = false, player = null, mode = 'direct-ppapi', last = {}, epoch = 0, fit = 'zoom', delay = 0, compatible = false;
   function log(message) { if (global.AirTizenBridge) global.AirTizenBridge.log(message); }
   var shown = null, large = false, esMode = false, esSurface = false, esFallbackCode = null;
   function setEsSurface(on) {
@@ -232,6 +243,7 @@
     if (typeof module.postMessage !== 'function') { useFallback('module messaging unavailable'); return; }
     module.addEventListener('message', message); attached = true;
     if (fit !== 'zoom') module.postMessage('airtizen-video-fit-' + fit); /* zoom is the receiver's default */
+    if (delay) module.postMessage('airtizen-video-delay-' + delay);
     module.postMessage('airtizen-video-on'); log('Direct hardware video enabled');
   }
   global.AirTizenVideo = {
@@ -245,7 +257,8 @@
       }
       if (!global.AirTizenEmbedded || global.AirTizenEmbedded.phase === 'host') {
         mode = 'browser-mse'; player = global.AirTizenMSEVideo; player.start(updateShared);
-      } else {
+      } else if (compatible && !software) useFallback('chosen in Receiver');
+      else {
         mode = 'direct-ppapi'; attach(); schedule();
         if (global.AirTizenBridge) global.AirTizenBridge.onPushVideo = function (result) { if (!stopped && !player) updateShared(result); };
       }
@@ -260,6 +273,16 @@
     isActive: function () { return (player ? player.isActive() : active) || sharedActive; },
     /* original, zoom or stretch, for pictures squarer than the TV (iPad). */
     setFit: function (value) { if (value === fit) return; fit = value; if (module && attached) module.postMessage('airtizen-video-fit-' + value); },
+    /* Milliseconds the picture waits for a sound that comes later. */
+    setDelay: function (value) { if (value === delay) return; delay = value; if (module && attached) module.postMessage('airtizen-video-delay-' + value); },
+    /* The TV's own HLS player instead of the direct decoder, for a TV whose
+     * decoder shows blocks. Tizen 2.4 has no such player that works. */
+    hasCompatible: !software,
+    setCompatible: function (on) {
+      if (on === compatible) return;
+      compatible = on;
+      if (!stopped) { this.stop(); this.start(); }
+    },
     /* Fewer mirrored frames while the menu is open, so the TV can draw it. */
     menu: function (open) { if (module && attached) module.postMessage(open ? 'airtizen-video-pace-menu' : 'airtizen-video-pace-full'); },
     debugSnapshot: function () { return {mode:esMode ? 'samsung-esplayer' : mode, active:active, stopped:stopped, metrics:last, esFallbackCode:esFallbackCode, fallback:player ? player.debugSnapshot() : null}; }

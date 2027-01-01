@@ -269,6 +269,8 @@ Other TVs use none of this.
 
 **Backup** (phone remote, **Settings → Backup**): **Save settings to a file** stores every setting: equalizer, output, speaker delays and levels, style, lights and protocols. After a reinstall, pair the phone again and choose **Restore from a file**; AirTizen restarts with those settings. The phone pairing and the MQTT password are not in the file.
 
+**Mirroring out of step or with coloured blocks** (**Receiver → Mirroring**): **Picture delay** holds the picture back in steps of 50 ms, for a TV whose sound comes later. **Mirroring player: Compatible** uses the TV's own HLS player instead of the direct decoder (Tizen 3.0 and later); the picture then comes a few seconds late.
+
 **Diagnostics:** **Settings → Developer mode** shows receiver logs, protocol state, audio gaps and mirroring latency. With Developer mode off, nothing is logged. The log of the previous run is kept, so a freeze can be read after a restart.
 
 ## Building from source

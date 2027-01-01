@@ -3,6 +3,7 @@
  * picture after each, and stops. Bytes: 7 = parameter sets, 5 = keyframe, 1 = other. */
 #include "ppapi_sim.h"
 #include "video_host.h"
+#include "video_delay.h"
 #include <assert.h>
 #include <algorithm>
 Sim sim;
@@ -15,7 +16,24 @@ static void frames(VideoHost &h,int n,bool key){for(int i=0;i<n;++i)frame(h,key&
 static int shown;
 static int normal(const uint8_t *d,size_t,bool *picture){*picture=type(d)!=7;shown+=*picture;return PP_OK;}
 static bool alive(VideoHost &h){int before=shown;frames(h,30,false);return shown>=before+25&&!count("error");}
+static std::vector<std::pair<double,uint64_t> > passed;
+static void pass(const uint8_t *,size_t,uint64_t pts,bool config){passed.push_back(std::make_pair(sim.now,config?1000:pts));}
+static void delays(){
+ uint8_t b[]={1};sim=Sim();passed.clear();VideoDelay d(&pass);
+ d.Put(b,1,1,false);assert(passed.size()==1&&passed[0].first==sim.now); /* off: at once */
+ d.Set(0.2);double start=sim.now;d.Put(b,1,0,true);
+ for(uint64_t i=2;i<12;++i){d.Put(b,1,i,false);sim.run(0.033);}
+ sim.run(1);assert(passed.size()==12&&passed[1].second==1000);
+ for(size_t i=2;i<12;++i){double late=passed[i].first-(start+(i-2)*0.033);assert(passed[i].second==i&&late>=0.198&&late<0.205);}
+ /* Shorter or off while frames wait: none lost, none overtaken. */
+ for(uint64_t i=20;i<24;++i)d.Put(b,1,i,false);
+ d.Set(0);d.Put(b,1,24,false);assert(passed.size()==17&&passed[12].second==20&&passed[16].second==24);
+ /* The stream ended: what waits is gone. */
+ d.Set(0.5);d.Put(b,1,30,false);d.Clear();sim.run(1);assert(passed.size()==17);
+ d.Put(b,1,31,false);sim.run(0.6);assert(passed.size()==18&&passed[17].second==31);
+}
 int main(){
+ delays();
  pp::Instance instance;
  {/* Many still photos: the decoder gives a picture out only when the next data arrives. */
   sim=Sim();bool held=false;sim.decode=[&](const uint8_t *d,size_t,bool *p){*p=held;held=type(d)!=7;shown+=*p;return (int)PP_OK;};
