@@ -27,7 +27,7 @@
 class VideoHost {
  struct Packet {std::vector<uint8_t> bytes;double received;};
  public:
- explicit VideoHost(pp::Instance *instance):instance_(instance),dispatch_(this),callbacks_(this),enabled_(false),closing_(false),posted_(false),configure_(false),reset_(false),failed_(false),ready_(false),decoding_(false),painting_(false),pending_(false),queued_bytes_(0),gl_(NULL),program_(0),target_(0),buffer_(0),scale_(-1),offset_(-1),next_id_(0),frames_(0),dropped_(0),last_ms_(0),sum_ms_(0),decoded_(0),pictures_(0),heartbeats_(0),rebuild_(false),switched_(true),replayable_(false),history_bytes_(0),switch_token_(0),switch_id_(0),rebuilds_(0),open_(false),draining_(false),drain_waits_(0),waiting_(false),pace_(0.01),painted_at_(0),fit_(FIT_ZOOM),decode_at_(0),paint_at_(0),picture_at_(0),fed_(0),park_token_(0),parked_(false),starting_(false),replayed_(false),need_key_(false),checking_(false),catching_up_(false),rebuilt_at_(0) {
+ explicit VideoHost(pp::Instance *instance):instance_(instance),dispatch_(this),callbacks_(this),enabled_(false),closing_(false),posted_(false),configure_(false),reset_(false),failed_(false),ready_(false),decoding_(false),painting_(false),pending_(false),queued_bytes_(0),gl_(NULL),program_(0),target_(0),buffer_(0),scale_(-1),offset_(-1),next_id_(0),frames_(0),dropped_(0),last_ms_(0),sum_ms_(0),decoded_(0),pictures_(0),heartbeats_(0),rebuild_(false),switched_(true),replayable_(false),history_bytes_(0),switch_token_(0),switch_id_(0),rebuilds_(0),open_(false),draining_(false),drain_waits_(0),waiting_(false),pace_(0.01),painted_at_(0),fit_(FIT_ZOOM),decode_at_(0),paint_at_(0),picture_at_(0),fed_(0),park_token_(0),parked_(false),starting_(false),replayed_(false),need_key_(false),checking_(false),catching_up_(false),rebuilt_at_(0),kept_(false),kept_id_(0) {
   pthread_mutex_init(&mutex_,NULL);memset(received_,0,sizeof(received_));
  }
  ~VideoHost(){Shutdown();pthread_mutex_destroy(&mutex_);}
@@ -181,7 +181,7 @@ class VideoHost {
   if(!open_)return false;
   ready_=false;draining_=true;
   if(pending_){pending_=false;decoder_.RecyclePicture(next_picture_);++dropped_;}
-  if((painting_||decoding_)&&drain_waits_<25) {
+  if((painting_||decoding_||kept_)&&drain_waits_<25) {
    ++drain_waits_;pp::Module::Get()->core()->CallOnMainThread(20,dispatch_.NewCallback(&VideoHost::Pump));return true;
   }
   return false;
@@ -189,14 +189,14 @@ class VideoHost {
  /* The idle time after a stop is over; a new session cancels this. */
  void Release(int32_t result,uint32_t token) {
   if(result==PP_ERROR_ABORTED||token!=park_token_||!parked_||closing_)return;
-  if((painting_||decoding_)&&drain_waits_<25){++drain_waits_;pp::Module::Get()->core()->CallOnMainThread(20,dispatch_.NewCallback(&VideoHost::Release,token));return;}
+  if((painting_||decoding_||kept_)&&drain_waits_<25){++drain_waits_;pp::Module::Get()->core()->CallOnMainThread(20,dispatch_.NewCallback(&VideoHost::Release,token));return;}
   CloseDecoder();rebuilds_=0;current_config_.clear();Message("idle");
  }
  void CloseDecoder() {
   callbacks_.CancelAll();draining_=false;drain_waits_=0;waiting_=false;parked_=false;++park_token_;
   if(!open_)return;
   Message("closing");
-  open_=false;ready_=false;starting_=checking_=false;decoding_=false;painting_=false;pending_=false;
+  open_=false;ready_=false;starting_=checking_=false;decoding_=false;painting_=false;pending_=false;kept_=false;
   decoder_=pp::VideoDecoder();instance_->BindGraphics(pp::Graphics3D());graphics_=pp::Graphics3D();program_=target_=buffer_=0;
   Message("closed");
  }
@@ -355,10 +355,22 @@ class VideoHost {
   if(gl_->GetError(c)!=GL_NO_ERROR){decoder_.RecyclePicture(picture);Error(PP_ERROR_FAILED);return;}
   painting_=true;paint_at_=pp::Module::Get()->core()->GetTimeTicks();current_picture_=picture;graphics_.SwapBuffers(callbacks_.NewCallback(&VideoHost::Painted));
  }
+ /* The swap is reported when the page has the frame, but the GPU may still be
+  * reading the picture. This API has no fence, and the TV's decoder writes to a
+  * returned picture at once: the screen then mixed two frames, with green where
+  * the colours were missing. So a picture goes back one swap later, or after
+  * 50 ms: a decoder that waits for this one must not wait for ever. */
+ void Keep(const PP_VideoPicture *picture) {
+  PP_VideoPicture last=kept_picture_;bool back=kept_;
+  kept_=picture!=NULL;
+  if(picture){kept_picture_=*picture;pp::Module::Get()->core()->CallOnMainThread(50,callbacks_.NewCallback(&VideoHost::Kept,++kept_id_));}
+  if(back)decoder_.RecyclePicture(last);
+ }
+ void Kept(int32_t result,uint32_t id) {if(result!=PP_ERROR_ABORTED&&kept_&&id==kept_id_)Keep(NULL);}
  void Painted(int32_t result) {
-  painting_=false;if(result==PP_ERROR_ABORTED)return;if(draining_){decoder_.RecyclePicture(current_picture_);return;}if(result!=PP_OK){Error(result);return;}
+  painting_=false;if(result==PP_ERROR_ABORTED)return;if(draining_){Keep(&current_picture_);return;}if(result!=PP_OK){Error(result);return;}
   last_ms_=1000*(pp::Module::Get()->core()->GetTimeTicks()-received_[current_picture_.decode_id%128]);sum_ms_+=last_ms_;++frames_;if(frames_==60)rebuilds_=0;
-  decoder_.RecyclePicture(current_picture_);if(frames_==1||frames_%30==0)Message("playing");
+  Keep(&current_picture_);if(frames_==1||frames_%30==0)Message("playing");
   painted_at_=pp::Module::Get()->core()->GetTimeTicks();PaintNext();
  }
  /* Paint the newest picture, but not before the pause since the last one. */
@@ -373,6 +385,6 @@ class VideoHost {
  pthread_mutex_t mutex_;bool enabled_,closing_,posted_,configure_,reset_,failed_,ready_,decoding_,painting_,pending_;size_t queued_bytes_;
  std::deque<Packet> queue_,history_;std::vector<uint8_t> config_,current_config_;bool rebuild_,switched_,replayable_;size_t history_bytes_;uint32_t switch_token_,switch_id_;int rebuilds_;bool open_,draining_;int drain_waits_;bool waiting_;double pace_,painted_at_;Fit fit_;double decode_at_,paint_at_,picture_at_;uint32_t fed_,park_token_;bool parked_,starting_,replayed_,need_key_,checking_,catching_up_;double rebuilt_at_;pp::Graphics3D graphics_;pp::VideoDecoder decoder_;
  const PPB_OpenGLES2 *gl_;GLuint program_,target_,buffer_;GLint scale_,offset_;uint32_t next_id_,frames_,dropped_;double received_[128],last_ms_,sum_ms_;uint32_t decoded_,pictures_,heartbeats_;
- PP_VideoPicture current_picture_,next_picture_;
+ PP_VideoPicture current_picture_,next_picture_,kept_picture_;bool kept_;uint32_t kept_id_;
 };
 #endif

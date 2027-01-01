@@ -140,5 +140,17 @@ int main(){
   VideoHost h(&instance);h.Enable(true);configure(h,1);frames(h,90,true);
   broken=true;frames(h,20,false);sim.run(7);assert(!count("error"));assert(alive(h));
  }
+ /* A slow GPU still reads a picture after its swap is reported: the decoder must
+  * not write to it yet. And keeping it must not starve a decoder with few pictures,
+  * also through bursts, a stop and a new start. */
+ for(int pool=1;pool<=6;++pool){
+  sim=Sim();sim.pool=pool;sim.gpu_lag=0.012;sim.decode=normal;
+  VideoHost h(&instance);h.Enable(true);configure(h,1);frames(h,200,true);
+  for(int i=0;i<20;++i){for(int k=0;k<4;++k){uint8_t d[]={0,0,0,1,0x41,9};h.Frame(d,sizeof(d));}sim.run(0.133);}
+  int before=sim.torn,pictures=shown;frames(h,90,false);pictures=shown-pictures;h.Reset();sim.run(0.5);configure(h,1);frames(h,60,true);
+  for(int i=0;i<12;++i){h.Reset();sim.run(0.003*i);configure(h,(uint8_t)(1+i%2));frames(h,20,true);}
+  printf("%d pictures: %d torn, %d of 90 out, %d decoders, %d playing\n",pool,sim.torn,pictures,sim.decoders,count("playing"));
+  assert(!before&&!sim.torn);assert(sim.decoders==1);assert(alive(h));assert(count("playing")>(pool>1?10:5)); /* one picture: slow, but it goes on */
+ }
  puts("PASS: photo changes, quick changes, late keyframe, long views, stops and failures");
 }
