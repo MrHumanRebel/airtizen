@@ -417,6 +417,8 @@ class GUI(unittest.TestCase):
         # MQTT: on shows the broker fields; a broker nobody listens on is reported, the password never.
         self.ui.locator('#mqtt-toggle').click()
         expect(self.ui.locator('#mqtt-state')).to_contain_text('Broker: an IPv4 address')
+        self.page.wait_for_timeout(2500)  # the status poll must not replace the hint
+        expect(self.ui.locator('#mqtt-state')).to_contain_text('Broker: an IPv4 address')
         self.ui.locator('#mqtt-broker').fill('127.0.0.1:1'); self.ui.locator('#mqtt-user').fill('ha'); self.ui.locator('#mqtt-pass').fill('hunter2')
         self.ui.locator('#mqtt-save').click()
         expect(self.ui.locator('#mqtt-state')).to_have_text(re.compile('Connecting|Error: broker not reachable'))

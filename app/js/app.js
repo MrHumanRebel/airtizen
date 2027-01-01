@@ -672,9 +672,10 @@
     window.AirTizenBridge.remote(command);
   }
   /* ---------- MQTT (Home Assistant) ---------- */
-  var mqttOn = false, mqttPolled = 0;
+  var mqttOn = false, mqttPolled = 0, mqttSent = false; /* false: the fields need a correction, and the hint stays */
   var MQTT_STATES = { off: 'Off', connecting: 'Connecting…', connected: 'Connected', error: 'Error' };
   function mqttRender(res) {
+    if (!mqttSent) return;
     if (!res || !res.ok) { text('mqtt-state', 'Not available'); return; }
     if (res.state === 'off' && mqttOn) { mqttSend(); return; } /* the receiver restarted */
     text('mqtt-state', (MQTT_STATES[res.state] || res.state) + (res.state === 'connected' ? ' to ' + res.broker + ' · topic ' + res.base : '') + (res.error ? ': ' + res.error : ''));
@@ -682,6 +683,7 @@
   function mqttSend() {
     var broker = ($('mqtt-broker').value || '').replace(/\s+/g, ''), m = /^(\d{1,3}(?:\.\d{1,3}){3})(?::(\d{1,5}))?$/.exec(broker),
       topic = ($('mqtt-topic').value || '').replace(/\s+/g, ''), user = $('mqtt-user').value || '', pass = $('mqtt-pass').value || '', saved;
+    mqttSent = false;
     text('mqtt-toggle', 'MQTT: ' + (mqttOn ? 'On' : 'Off'));
     $('mqtt-toggle').setAttribute('aria-pressed', mqttOn ? 'true' : 'false');
     visible($('mqtt-fields'), mqttOn);
@@ -690,13 +692,13 @@
     if (/[^\x20-\x7e]/.test(user + pass)) { text('mqtt-state', 'User and password: plain ASCII characters'); return; }
     saved = { on: mqttOn, broker: broker, topic: topic, user: user, pass: pass };
     try { localStorage.setItem('airtizen.mqtt', JSON.stringify(saved)); } catch (ignore) {}
-    mqttPolled = new Date().getTime();
+    mqttPolled = new Date().getTime(); mqttSent = true;
     if (window.AirTizenBridge && window.AirTizenBridge.mqtt)
       window.AirTizenBridge.mqtt([mqttOn ? '1' : '0', m ? m[1] : '', m && m[2] ? m[2] : '', user, pass, topic].join('\n'), mqttRender);
   }
   function mqttPoll() {
     var now = new Date().getTime();
-    if (!mqttOn || !window.AirTizenBridge || !window.AirTizenBridge.mqtt || now - mqttPolled < (panel === 'protocols-panel' ? 1500 : 10000)) return;
+    if (!mqttOn || !mqttSent || !window.AirTizenBridge || !window.AirTizenBridge.mqtt || now - mqttPolled < (panel === 'protocols-panel' ? 1500 : 10000)) return;
     mqttPolled = now; window.AirTizenBridge.mqtt(null, mqttRender);
   }
 
