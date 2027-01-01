@@ -1,5 +1,4 @@
-AirTizen 3.1.4
+AirTizen 3.1.7
 
-- Screen mirroring recovers when you go back from a photo to the screen and the TV's video decoder has stopped.
-- New in Receiver → Mirroring: **Picture delay**, for a TV whose sound comes later than the picture.
-- New in Receiver → Mirroring: **Mirroring player: Compatible**, for a TV that shows coloured blocks (Tizen 3.0 and later). The picture then comes a few seconds late.
+- Screen mirroring: a fix for green areas and mixed pictures on some TVs. We could not test it on an affected TV, so please tell us if it helps.
+- MQTT: the hint about a missing broker address stays on screen.

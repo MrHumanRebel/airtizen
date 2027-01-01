@@ -1122,7 +1122,7 @@ class GUI(unittest.TestCase):
         self.assertEqual(cover.evaluate('e => e.naturalWidth'),720)
         # Dual Colour: with every band at the same level the wave is full in the middle and ends on the line.
         top=self.ui.evaluate("""() => new Promise(done => { AirTizenViz.setStyle('dual'); AirTizenViz.show(true); let n=0;
-            const t=setInterval(() => { AirTizenViz.levels('m'.repeat(32)); n++;
+            const t=setInterval(() => { AirTizenViz.show(true); /* the app stops it under the menu */ AirTizenViz.levels('m'.repeat(32)); n++;
               const c=document.getElementById('viz'), x=c.getContext('2d'), rows=p => { const d=x.getImageData(p,0,1,c.height).data; let k=0; for(let i=3;i<d.length;i+=4) if(d[i]>20) k++; return k; };
               const r=[rows(1),rows(100),rows(205),rows(310),rows(408)]; if(r[2]<=15 && n<400) return; /* a busy computer draws later */ clearInterval(t); AirTizenViz.show(false); AirTizenViz.setStyle('elegant'); done(r); },30); })""")
         self.assertTrue(min(top[1:4])>15,top); self.assertTrue(max(top[0],top[4])<8,top)
