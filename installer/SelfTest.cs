@@ -9,6 +9,7 @@ using System.Net.Sockets;
 using System.Text;
 using System.Threading;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
@@ -228,6 +229,10 @@ namespace AirTizen.Installer
                 main.Window.Height = 620;
                 await System.Threading.Tasks.Task.Delay(300);
                 save("readme");
+                var row = (StackPanel)((DockPanel)main.Window.FindName("Support")).Children[0];
+                main.ShowCoin((Button)row.Children[1], true);
+                await System.Threading.Tasks.Task.Delay(300);
+                save("support");
                 main.Window.Close();
             };
             new Application().Run(main.Window);

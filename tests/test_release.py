@@ -13,6 +13,13 @@ def load(name,file):
 version=load('version','version.py');stage=load('stage','stage-web.py');wgt=load('wgt','verify-wgt.py')
 
 class Release(unittest.TestCase):
+    def test_support_addresses_are_the_same_everywhere(self):
+        import re
+        coins=re.findall(r'^\| (BTC|ETH|USDT) \| (\w+).* \| `(\w+)` \|$',(ROOT/'README.md').read_text(),re.M)
+        self.assertEqual(len(coins),3)
+        page=(ROOT/'installer/unix/index.html').read_text();window=(ROOT/'installer/Window.xaml').read_text(encoding='utf-8-sig')
+        self.assertEqual(re.findall(r'data-name="(\w+) \((\w+) network\)" data-address="(\w+)"',page),coins)
+        self.assertEqual(re.findall(r'Uid="(\w+) \((\w+) network\)" Tag="(\w+)"',window),coins)
     def test_versions(self):
         self.assertEqual(version.calculate('2.2.2',[],lambda ref:10),'2.2.12')
         tags=[('v2.2.9','a'),('v2.2.10','b'),('v1.0.0','c'),('v99.0.0-rc1','d')]

@@ -127,6 +127,20 @@
         </Border>
       </DockPanel>
       <TextBlock x:Name="AddressNote" Foreground="#AEAEB2" FontSize="13" Margin="2,8,0,0" TextWrapping="Wrap" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
+      <Border Height="1" Background="#2C2C2E" Margin="0,18,0,14"/>
+      <DockPanel x:Name="Support">
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="12,0,0,0">
+          <Button x:Name="Coffee" Padding="12,6" ToolTip="Opens buymeacoffee.com"><StackPanel Orientation="Horizontal"><Viewbox Width="18" Height="18"><Path Width="24" Height="24" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Data="M4.5 9 L16 9 L16 15 A4 4 0 0 1 12 19 L8.5 19 A4 4 0 0 1 4.5 15 Z M16 10.5 L17.5 10.5 A2.5 2.5 0 0 1 17.5 15.5 L16 15.5 M8 3.5 L8 6 M12.5 3.5 L12.5 6"/></Viewbox><TextBlock Margin="7,0,0,0" VerticalAlignment="Center">Buy me a coffee</TextBlock></StackPanel></Button>
+          <Button Style="{StaticResource Quiet}" Padding="7,6" Margin="4,0,0,0" Uid="BTC (Bitcoin network)" Tag="bc1qw8067uqjgn5j95tfmtk3pghn9r94qvsvz936kx" ToolTip="Copy the BTC address" AutomationProperties.Name="Copy the BTC address"><Viewbox Width="18" Height="18"><Path Width="24" Height="24" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Data="M8.5 6 L13.5 6 A3 3 0 0 1 13.5 12 L8.5 12 Z M8.5 12 L14.5 12 A3 3 0 0 1 14.5 18 L8.5 18 Z M6.5 6 L8.5 6 M6.5 18 L8.5 18 M10 3.5 L10 6 M13 3.5 L13 6 M10 18 L10 20.5 M13 18 L13 20.5"/></Viewbox></Button>
+          <Button Style="{StaticResource Quiet}" Padding="7,6" Margin="4,0,0,0" Uid="ETH (Ethereum network)" Tag="0x833fDa46498C7346B88C1166053Cb277f2299a38" ToolTip="Copy the ETH address" AutomationProperties.Name="Copy the ETH address"><Viewbox Width="18" Height="18"><Path Width="24" Height="24" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Data="M12 3 L17.5 12 L12 15.3 L6.5 12 Z M6.5 15 L12 21 L17.5 15 L12 18.3 Z"/></Viewbox></Button>
+          <Button Style="{StaticResource Quiet}" Padding="7,6" Margin="4,0,0,0" Uid="USDT (Ethereum network)" Tag="0x833fDa46498C7346B88C1166053Cb277f2299a38" ToolTip="Copy the USDT address" AutomationProperties.Name="Copy the USDT address"><Viewbox Width="18" Height="18"><Path Width="24" Height="24" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Data="M6.5 5 L17.5 5 M12 5 L12 19.5 M12 9.5 A6.5 2.4 0 0 1 12 14.3 A6.5 2.4 0 0 1 12 9.5"/></Viewbox></Button>
+        </StackPanel>
+        <TextBlock Foreground="#AEAEB2" FontSize="13" TextWrapping="Wrap" VerticalAlignment="Center">AirTizen is free. Support keeps it going.</TextBlock>
+      </DockPanel>
+      <StackPanel x:Name="Coin" Visibility="Collapsed" Margin="0,10,0,0">
+        <TextBlock x:Name="CoinNote" Foreground="#AEAEB2" FontSize="13" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+        <TextBox x:Name="CoinAddress" IsReadOnly="True" Background="Transparent" Foreground="#F5F5F7" BorderThickness="0" Padding="0" Margin="-2,3,0,0" FontFamily="Consolas" FontSize="13" TextWrapping="Wrap" AutomationProperties.Name="Address"/>
+      </StackPanel>
     </StackPanel>
   </Grid>
 </Window>

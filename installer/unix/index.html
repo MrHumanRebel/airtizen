@@ -43,6 +43,15 @@ progress::-moz-progress-bar { background:#f5f5f7; }
 form { display:flex; gap:10px; margin-top:20px; }
 input[type=text] { flex:1; min-width:0; font:inherit; font-size:13px; color:#f5f5f7; background:#2c2c2e; border:0; border-radius:9px; padding:9px 14px; }
 input::placeholder { color:#98989d; opacity:1; }
+#support { gap:4px; margin-top:20px; padding-top:16px; border-top:1px solid #2c2c2e; flex-wrap:wrap; }
+#support p { flex:1; min-width:150px; }
+#support svg { width:18px; height:18px; display:block; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
+.coffee { display:flex; align-items:center; gap:7px; font-size:13px; font-weight:600; color:#f5f5f7; background:#3a3a3c; border-radius:9px; padding:8px 14px; text-decoration:none; }
+.coffee:hover { opacity:.86; }
+.coffee:focus-visible { outline:2px solid #98989d; outline-offset:2px; }
+button.coin { padding:8px; }
+#coin { margin-top:10px; }
+#coin code { color:#f5f5f7; font-size:13px; overflow-wrap:anywhere; }
 [hidden] { display:none !important; }
 </style>
 </head>
@@ -58,6 +67,14 @@ input::placeholder { color:#98989d; opacity:1; }
   <div id="list"></div>
   <form id="add"><input id="ip" type="text" maxlength="15" aria-label="IP address of the TV" placeholder="TV not listed? Type its IP address"><button>Add TV</button></form>
   <p id="note" class="soft small" aria-live="polite" style="margin-top:8px"></p>
+  <div id="support" class="row">
+    <p class="soft small">AirTizen is free. Support keeps it going.</p>
+    <a class="coffee" href="https://buymeacoffee.com/mrhumanrebel" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 9 L16 9 L16 15 A4 4 0 0 1 12 19 L8.5 19 A4 4 0 0 1 4.5 15 Z M16 10.5 L17.5 10.5 A2.5 2.5 0 0 1 17.5 15.5 L16 15.5 M8 3.5 L8 6 M12.5 3.5 L12.5 6"/></svg> Buy me a coffee</a>
+    <button class="quiet coin" data-name="BTC (Bitcoin network)" data-address="bc1qw8067uqjgn5j95tfmtk3pghn9r94qvsvz936kx" title="Copy the BTC address" aria-label="Copy the BTC address"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 6 L13.5 6 A3 3 0 0 1 13.5 12 L8.5 12 Z M8.5 12 L14.5 12 A3 3 0 0 1 14.5 18 L8.5 18 Z M6.5 6 L8.5 6 M6.5 18 L8.5 18 M10 3.5 L10 6 M13 3.5 L13 6 M10 18 L10 20.5 M13 18 L13 20.5"/></svg></button>
+    <button class="quiet coin" data-name="ETH (Ethereum network)" data-address="0x833fDa46498C7346B88C1166053Cb277f2299a38" title="Copy the ETH address" aria-label="Copy the ETH address"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 L17.5 12 L12 15.3 L6.5 12 Z M6.5 15 L12 21 L17.5 15 L12 18.3 Z"/></svg></button>
+    <button class="quiet coin" data-name="USDT (Ethereum network)" data-address="0x833fDa46498C7346B88C1166053Cb277f2299a38" title="Copy the USDT address" aria-label="Copy the USDT address"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 5 L17.5 5 M12 5 L12 19.5 M12 9.5 A6.5 2.4 0 0 1 12 14.3 A6.5 2.4 0 0 1 12 9.5"/></svg></button>
+  </div>
+  <p id="coin" class="soft small" aria-live="polite" hidden><span></span><br><code></code></p>
 </main>
 <script>
 'use strict';
@@ -158,6 +175,13 @@ $('add').onsubmit = async e => {
   $('note').textContent = answer;
   if (!answer) $('ip').value = '';
   update();
+};
+for (const coin of document.querySelectorAll('.coin')) coin.onclick = async () => {
+  let copied = ': address copied. Send only on this network.';
+  try { await navigator.clipboard.writeText(coin.dataset.address); } catch (e) { copied = ': send only on this network.'; }
+  $('coin').firstChild.textContent = coin.dataset.name + copied;
+  $('coin').lastChild.textContent = coin.dataset.address;
+  $('coin').hidden = false;
 };
 update();
 (async () => { for (;;) { await new Promise(r => setTimeout(r, 500)); await update(); if (failures >= 3) return; } })();

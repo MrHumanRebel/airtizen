@@ -18,7 +18,7 @@ using System.Windows.Threading;
 
 [assembly: AssemblyTitle("AirTizen Installer")]
 [assembly: AssemblyProduct("AirTizen")]
-[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.6.2")]
 
 namespace AirTizen.Installer
@@ -148,6 +148,13 @@ namespace AirTizen.Installer
                 var card = (TvCard)button.DataContext;
                 if (button.Name == "CopyLog") Copy(card.Log); else await card.Install(package);
             }));
+            Part<DockPanel>("Support").AddHandler(Button.ClickEvent, new RoutedEventHandler((s, e) =>
+            {
+                var button = (Button)e.OriginalSource;
+                if (button.Tag != null) { ShowCoin(button, Copy((string)button.Tag)); return; }
+                try { System.Diagnostics.Process.Start("https://buymeacoffee.com/mrhumanrebel"); }
+                catch (Win32Exception) { } // no browser
+            }));
             Window.Closing += (s, e) =>
             {
                 if (Cards.Any(c => c.Busy))
@@ -173,10 +180,17 @@ namespace AirTizen.Installer
 
         void Show(string part, bool visible) { Part<UIElement>(part).Visibility = visible ? Visibility.Visible : Visibility.Collapsed; }
 
-        static void Copy(string text)
+        static bool Copy(string text)
         {
-            try { Clipboard.SetDataObject(text, true); }
-            catch (ExternalException) { } // another program holds the clipboard
+            try { Clipboard.SetDataObject(text, true); return true; }
+            catch (ExternalException) { return false; } // another program holds the clipboard
+        }
+
+        public void ShowCoin(Button coin, bool copied)
+        {
+            Part<TextBlock>("CoinNote").Text = coin.Uid + (copied ? ": address copied. Send only on this network." : ": send only on this network.");
+            Part<TextBox>("CoinAddress").Text = (string)coin.Tag;
+            Show("Coin", true);
         }
 
         public void Use(Func<Package> source, string label)
